@@ -74,18 +74,64 @@ function buildComments(shots, th) {
 }
 
 // ---------- 음성 ----------
-let koVoice = null;
-function voices() { const v = speechSynthesis.getVoices(); koVoice = v.find(x => /^ko/i.test(x.lang)) || null; }
-if ("speechSynthesis" in window) { voices(); speechSynthesis.onvoiceschanged = voices; }
-function say(text, { force = false } = {}) {
-  if (!("speechSynthesis" in window) || !text) return;
-  if (!force && speechSynthesis.speaking) return;  // 말하는 중이면 큐는 건너뜀(코멘트가 더 중요)
+// 폰에 깔린 목소리 중 가장 자연스러운 것을 고름 (2026-12-19, 사용자 요청 '컴퓨터 같지 않게').
+// 브라우저 음성(speechSynthesis)은 폰 OS의 음성 엔진을 씀 → 기기마다 목소리가 다름. 신경망·고품질 음성이 있으면 그것을 우선.
+// 직접 고른 목소리는 localStorage `tennis-coach`.voiceName.
+let allKo = [];
+const QUAL = [
+  [/natural|neural|premium|enhanced|고품질|향상|wavenet|studio/i, 6],  // 신경망·고품질 (Edge 'Online (Natural)', 아이폰 'Yuna (고품질)')
+  [/google/i, 3], [/samsung|삼성/i, 3], [/online/i, 2],
+  [/heami|desktop|compact|eloquence|espeak/i, -4],                         // 오래된 합성 음성
+];
+function rank(v) { let s = v.localService === false ? 1 : 0; for (const [re, w] of QUAL) if (re.test(v.name) || re.test(v.voiceURI || "")) s += w; if (/^ko-KR$/i.test(v.lang.replace("_", "-"))) s += 1; return s; }
+function loadVoices() { allKo = speechSynthesis.getVoices().filter(x => /^ko/i.test(x.lang)).sort((a, b) => rank(b) - rank(a)); }
+if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.addEventListener("voiceschanged", loadVoices); }
+export const koVoices = () => allKo;
+function pickVoice() { const P = pref(); return allKo.find(v => v.name === P.voiceName) || allKo[0] || null; }
+
+// 말투: 한 번에 길게 읽지 않고 문장마다 나눠 읽음(사이에 자연스러운 쉼), 문장 끝을 말하듯이.
+function spoken(text) {
+  return String(text).replace(/[“”"]/g, "").replace(/\s*!\s*/g, "! ").replace(/(\d+)°/g, "$1도").replace(/(\d+)%/g, "$1퍼센트")
+    .replace(/·/g, ", ").replace(/\s+/g, " ").trim();
+}
+function say(parts, { force = false } = {}) {
+  if (!("speechSynthesis" in window)) return;
+  const list = (Array.isArray(parts) ? parts : [parts]).map(spoken).filter(Boolean);
+  if (!list.length) return;
+  if (!force && (speechSynthesis.speaking || speechSynthesis.pending)) return;  // 말하는 중이면 큐는 건너뜀(코멘트가 더 중요)
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "ko-KR"; if (koVoice) u.voice = koVoice; u.rate = 1.08;
-  speechSynthesis.speak(u);
+  const v = pickVoice();
+  list.forEach((s, i) => {
+    const u = new SpeechSynthesisUtterance(s);
+    u.lang = v ? v.lang : "ko-KR"; if (v) u.voice = v;
+    u.rate = 1.0; u.pitch = 1.04;                       // 너무 빠르면 기계 같음
+    if (i && /^\d/.test(s)) u.pitch = 1.0;
+    speechSynthesis.speak(u);
+  });
 }
 const hush = () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); };
+const LEAD = ["자,", "이번엔", "기억하세요.", "좋아요,", ""];
+const SCORE_SAY = (n) => n >= 85 ? [`${n}점! 아주 좋아요.`, `와, ${n}점이에요.`, `${n}점, 훌륭해요.`] : n >= 70 ? [`${n}점이에요.`, `${n}점, 좋아요.`, `이번 샷은 ${n}점.`] : n >= 50 ? [`${n}점이에요.`, `음, ${n}점.`, `이번엔 ${n}점이에요.`] : [`${n}점.`, `이번엔 ${n}점이에요.`];
+
+// 목소리 고르기 창 (코칭 화면 안)
+function voicePanel(P, onClose) {
+  const box = document.createElement("div");
+  box.className = "cvp";
+  const list = koVoices(), cur = pickVoice();
+  box.innerHTML = `<div class="spread"><b>코칭 목소리</b><button class="btn sm" data-x>닫기</button></div>
+    <label class="cvon"><input type="checkbox" id="cvOn" ${P.voice ? "checked" : ""}> 음성으로 코칭 듣기</label>
+    ${list.length ? `<ul>${list.map((v, i) => `<li><label><input type="radio" name="cvv" value="${i}" ${cur && v.name === cur.name ? "checked" : ""}><span>${esc(v.name.replace(/Microsoft |Google |\(Korean.*?\)|- Korean/gi, "").trim() || v.name)}${i === 0 ? " <em>추천</em>" : ""}</span></label><button class="btn sm" data-try="${i}">▶ 듣기</button></li>`).join("")}</ul>`
+      : `<p class="hint">이 폰에서 한국어 목소리를 찾지 못했어요.</p>`}
+    <p class="hint">목소리는 폰에 깔린 음성 엔진을 써서 기기마다 달라요. 더 자연스러운 목소리를 받으려면:<br>
+    · 갤럭시: 설정 → 일반 → 글자 읽어주기(텍스트 음성 변환) → 기본 엔진 'Google' → ⚙ → 음성 데이터 설치 → 한국어에서 마음에 드는 목소리 받기<br>
+    · 아이폰: 설정 → 손쉬운 사용 → 읽기 및 말하기 → 음성 → 한국어 → 'Yuna (고품질)' 같은 고품질 음성 받기<br>받은 뒤 이 창을 다시 열면 목록에 나와요.</p>`;
+  const tryV = (i) => { const v = list[i]; if (!v) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance("좋아요! 팔꿈치를 굽힌 채로 준비했어요. 이 느낌 그대로 가 볼까요?"); u.voice = v; u.lang = v.lang; u.rate = 1.0; u.pitch = 1.04; speechSynthesis.speak(u); };
+  box.querySelectorAll("[data-try]").forEach(b => b.onclick = () => tryV(+b.dataset.try));
+  box.querySelectorAll("input[name=cvv]").forEach(r => r.onchange = () => { P.voiceName = list[+r.value].name; setPref(P); tryV(+r.value); });
+  box.querySelector("#cvOn").onchange = (e) => { P.voice = e.target.checked; setPref(P); if (!P.voice) hush(); };
+  box.querySelector("[data-x]").onclick = () => { box.remove(); onClose(); };
+  return box;
+}
 
 // ---------- 화면 ----------
 // sess: results.js와 같은 것 (summary.shots·th·cues, prev), clip(ci) → { D, url, label }
@@ -93,7 +139,7 @@ export function openCoach(sess, clip, start = null) {
   const S = sess.summary, th = S.th || { el: 130, spLo: 0.35, spHi: 0.55 }, cues = S.cues || {};
   const P = pref();
   const all = [...S.shots].sort((a, b) => a.ci - b.ci || a.contact - b.contact);
-  const said = buildComments(all, th);
+  const said = buildComments(all, th), pickL = phraser();
   const cis = [...new Set(all.map(x => x.ci))];
   const el = $("coach");
   el.hidden = false; document.body.style.overflow = "hidden";
@@ -133,7 +179,11 @@ export function openCoach(sess, clip, start = null) {
   $("cPlay").onclick = toggle; $("cBig").onclick = toggle; v.onclick = toggle;
   v.onplay = () => { $("cPlay").textContent = "❚❚"; $("cBig").hidden = true; loop(); };
   v.onpause = () => { $("cPlay").textContent = "▶"; $("cBig").hidden = false; };
-  $("cVoice").onclick = () => { P.voice = !P.voice; setPref(P); $("cVoice").textContent = P.voice ? "🔊" : "🔇"; $("cVoice").classList.toggle("on", P.voice); if (!P.voice) hush(); };
+  $("cVoice").onclick = () => {
+    const old = el.querySelector(".cvp"); if (old) { old.remove(); return; }
+    loadVoices();
+    el.appendChild(voicePanel(P, () => { $("cVoice").textContent = P.voice ? "🔊" : "🔇"; $("cVoice").classList.toggle("on", P.voice); }));
+  };
   $("cZoom").onclick = () => { P.zoom = !P.zoom; setPref(P); $("cZoom").textContent = "확대"; $("cZoom").classList.toggle("on", P.zoom); cam = null; draw(); };
   $("cSlow").onclick = () => { P.slow = !P.slow; setPref(P); $("cSlow").textContent = "느리게"; $("cSlow").classList.toggle("on", P.slow); if (!P.slow) v.playbackRate = 1; };
   el.querySelectorAll("[data-ci]").forEach(b => b.onclick = () => { v.pause(); load(+b.dataset.ci); });
@@ -248,7 +298,7 @@ export function openCoach(sess, clip, start = null) {
       cue(isGround(x.kind) ? `<span>다음 샷 · ${kindTxt}</span><b>${esc(unq(cu))}</b>` : `<span>${kindTxt}</span><b>아직 채점하지 않는 샷이에요</b>`);
       const look = x.kind === "포핸드" ? `준비 자세에서 팔꿈치를 볼게요 (${th.el}° 이하면 굽힘)` : isBH(x.kind) ? `공과 몸 사이 거리를 볼게요 (키의 ${Math.round(100 * th.spLo)}~${Math.round(100 * th.spHi)}%)` : "아직 채점하지 않는 샷이에요";
       card("다음 샷 · " + kindTxt, esc(look), isGround(x.kind) ? "영상 위 큐를 떠올리며 보세요" : "");
-      if (P.voice && isGround(x.kind) && !v.paused) say(unq(cu).replace(/,/g, " "));
+      if (P.voice && isGround(x.kind) && !v.paused) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`]); }
     } else if (phase === "set") {
       cue("");
       if (ve) card("준비 자세", esc(ve.t), ve.warn ? "팔이 화면에서 짧게 찍혀서 각도는 참고만 하세요" : "", "c-" + ve.c);
@@ -261,7 +311,7 @@ export function openCoach(sess, clip, start = null) {
       cue("");
       card(`${kindTxt} · ${x.score == null ? "점수 없음" : `<b class="sc-${x.cls}">${x.score}점</b> ${esc(s.grade || "")}`}`, esc(s.main), s.extra ? `<b class="cext">${esc(s.extra)}</b>` : "", "c-" + ({ g: "g", r: "r", m: "m" }[x.cls] || "n"));
       logShot(x, s);
-      if (P.voice && !v.paused) say([x.score != null ? `${x.score}점.` : "", s.main, s.extra].filter(Boolean).join(" "), { force: true });
+      if (P.voice && !v.paused) say([x.score != null ? pickL("sc" + Math.floor(x.score / 15), SCORE_SAY(x.score)) : "", s.main, s.extra], { force: true });
     }
   }
   function label(p, text, col) {
@@ -281,7 +331,7 @@ export function openCoach(sess, clip, start = null) {
     const top = S.top && S.top[0];
     card("영상 끝 · 오늘의 정리", S.avg == null ? "점수를 낸 샷이 없어요" : `평균 ${S.avg}점 ${esc(S.grade || "")}`,
       lines.map(esc).join("<br>") + (top ? `<br><b class="cext">다음에 기억할 것: ${esc(unq(top.cue))}</b>` : ""));
-    if (P.voice) say([S.avg != null ? `오늘 평균 ${S.avg}점.` : "", top ? `다음에 기억할 것. ${unq(top.cue)}` : ""].join(" "), { force: true });
+    if (P.voice) say(["수고했어요!", S.avg != null ? `오늘 평균은 ${S.avg}점이에요.` : "", top ? `다음에 칠 때는 이것만 기억하세요. ${unq(top.cue)}` : ""], { force: true });
   }
   load(ci, start ? start.i : null);
 }
