@@ -3,13 +3,39 @@
 // (12/18 랠리24 1192프레임 비교: OpenCV ts = ffmpeg 표시 시각 - 첫 프레임 시각, 차이 0).
 import { createFile, DataStream, Endianness, MP4BoxBuffer } from "https://cdn.jsdelivr.net/npm/mp4box@2.6.0/dist/mp4box.all.mjs";
 
+// moov·trak 안의 udta(사용자 메타데이터)를 'free'로 바꿔 건너뛰게 함 (화면·시간 정보와 무관).
+// 갤럭시 영상의 삼성 전용 udta(SDLN·smrd·auth·smta·soct·©xyz)를 mp4box 2.6.0이 못 풀어 파일 전체를 포기했음
+// (12/18 손 편집 클립 3개 재현, 2026-12-19). OpenCV(PC)는 이 상자를 그냥 무시함.
+function skipUdta(ab) {
+  const dv = new DataView(ab), u8 = new Uint8Array(ab), n = ab.byteLength;
+  const type = (o) => String.fromCharCode(u8[o + 4], u8[o + 5], u8[o + 6], u8[o + 7]);
+  const size = (o) => { const s = dv.getUint32(o); return s === 1 ? Number(dv.getBigUint64(o + 8)) : s === 0 ? Infinity : s; };
+  const walk = (o, end, depth) => {
+    while (o + 8 <= end) {
+      const t = type(o), s = Math.min(size(o), end - o);
+      if (s < 8) return;
+      if (t === "udta") u8.set([102, 114, 101, 101], o + 4);           // 'free'
+      else if (depth < 1 && t === "trak") walk(o + 8, o + s, depth + 1);
+      o += s;
+    }
+  };
+  for (let o = 0; o + 8 <= n;) {
+    const t = type(o), s = size(o);
+    if (s < 8) break;
+    if (t === "moov") walk(o + 8, Math.min(n, o + s), 0);
+    o += s;
+  }
+}
+
 export async function openVideo(file) {
   if (!("VideoDecoder" in window)) throw new Error("이 브라우저는 영상 프레임 읽기(WebCodecs)를 지원하지 않아요. 최신 Chrome(안드로이드) 또는 iOS 16.4 이상 Safari에서 열어 주세요.");
+  if (file.size > 1.5e9) throw new Error(`영상이 너무 커요 (${(file.size / 1e9).toFixed(1)}GB). 랠리 하나(1분 안팎)만 잘라서 올려 주세요.`);
   const ab = await file.arrayBuffer();
+  skipUdta(ab);
   const mp4 = createFile();
   let info = null, err = null;
   const samples = [];
-  mp4.onError = (e) => { err = e; };
+  mp4.onError = (m, msg) => { err = msg || m; };
   mp4.onReady = (i) => {
     info = i;
     const tr = i.videoTracks[0];
