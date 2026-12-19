@@ -1,7 +1,7 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC } from "./pipeline.js?v=226cf344";
-import { findRallies, clock } from "./rally.js?v=226cf344";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=226cf344";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC } from "./pipeline.js?v=2597c5fd";
+import { findRallies, clock } from "./rally.js?v=2597c5fd";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=2597c5fd";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -57,19 +57,17 @@ $("go").onclick = () => { if (!picked.length) return; mode() === "clips" ? runCl
 
 // ---------- 진행 표시 ----------
 let busy = false, stop = false, wake = null, workT0 = 0;
-const STEP = [["영상 여는", "pose"], ["분석 모델", "pose"], ["자세", "pose"], ["공 찾는", "ball"], ["사진", "photo"], ["리포트", "report"]];
-function setStep(s) {
-  const order = ["pose", "ball", "photo", "report"], k = order.indexOf(s);
-  document.querySelectorAll("#steps span").forEach(e => { const j = order.indexOf(e.dataset.s); e.className = j < k ? "done" : j === k ? "on" : ""; });
-}
+// 화면에는 쉬운 말만 (분석 방법은 보여 주지 않음, 2026-12-19 사용자 요청). 원래 문구는 개발용 콘솔에.
+const FRIENDLY = [["영상 여는", "영상 여는 중…"], ["분석 모델", "준비 중… (처음 한 번만 조금 걸려요)"], ["자세", "스윙 보는 중…"], ["공 찾는", "공 맞힌 순간 찾는 중…"], ["사진", "장면 고르는 중…"], ["리포트", "채점하는 중…"], ["소리", "랠리 찾는 중…"], ["타구음", "랠리 찾는 중…"]];
 function status(t) {
-  $("status").textContent = t;
-  const m = STEP.find(([p]) => t.replace(/^\d+\/\d+ · /, "").startsWith(p)); if (m) setStep(m[1]);
+  const m = /^(\d+\/\d+) · (.*)$/.exec(t), body = m ? m[2] : t, f = FRIENDLY.find(([p]) => body.startsWith(p));
+  $("status").textContent = (m ? `영상 ${m[1]} · ` : "") + (f ? f[1] : body);
+  if (Q.get("src") || Q.get("match")) console.log(t);
 }
 const setBar = (p) => { $("barFill").style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%"; };
 async function startWork(t, steps = true) {
   busy = true; stop = false; workT0 = performance.now();
-  $("work").hidden = false; $("workTitle").textContent = t; $("steps").hidden = !steps; setBar(0); status("");
+  $("work").hidden = false; $("workTitle").textContent = t; setBar(0); status("");
   $("go").disabled = true; $("goRally").disabled = true; $("cancel").disabled = false;
   $("work").scrollIntoView({ behavior: "smooth", block: "start" });
   try { wake = await navigator.wakeLock.request("screen"); } catch (e) { wake = null; }
@@ -141,8 +139,8 @@ async function findMatch(f) {
   $("rallyCard").hidden = true; $("results").hidden = true;
   try {
     const V = await openVideo(f);
-    status(`영상 ${(V.dur / 60).toFixed(1)}분 · 소리 읽는 중…`);
-    const r = await findRallies(V, { onStatus: (t) => status(`영상 ${(V.dur / 60).toFixed(1)}분 · ${t}`), onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
+    status("랠리 찾는 중…");
+    const r = await findRallies(V, { onStatus: status, onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
     match = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), ...r };
     endWork(); showRallies();
   } catch (e) {
@@ -151,15 +149,14 @@ async function findMatch(f) {
   }
 }
 function showRallies() {
-  const { segs, dur, dropped } = match;
+  const { segs, dur } = match;
   $("rallyCard").hidden = false;
   const tot = segs.reduce((a, s) => a + s.b - s.a, 0);
   $("rallySum").textContent = `${segs.length}개 · ${(tot / 60).toFixed(1)}분 (전체의 ${Math.round(tot / dur * 100)}%)`;
-  $("rallyNote").textContent = segs.length ? "타구음이 5초 안에 3번 이상 이어진 구간이에요. ▶로 확인하고 랠리가 아닌 것(공 줍기·걸어오기)은 체크를 빼세요."
-    + (dropped ? ` 라켓 소리가 없는 구간 ${dropped}개는 미리 뺐어요.` : "") : "랠리를 못 찾았어요. 소리가 녹음되지 않았거나 너무 작을 수 있어요.";
+  $("rallyNote").textContent = segs.length ? "공 치는 소리로 찾은 랠리예요. ▶로 보고 랠리가 아닌 것(공 줍기·걸어오기)은 체크를 빼 주세요." : "랠리를 못 찾았어요. 소리가 녹음되지 않았거나 너무 작을 수 있어요.";
   $("rallyList").innerHTML = segs.map((s, i) => `<li><input type="checkbox" id="rs${i}" checked>
     <label class="grow" for="rs${i}"><div class="t">랠리 ${String(i + 1).padStart(2, "0")} <span class="s">${clock(s.a)} ~ ${clock(s.b)}</span></div>
-    <div class="s">${(s.b - s.a).toFixed(0)}초 · 타구음 ${s.hits}번${s.racket < 2 ? ' <span class="chip warn">라켓 소리 적음</span>' : ""}</div></label>
+    <div class="s">${(s.b - s.a).toFixed(0)}초 · 공 친 소리 ${s.hits}번${s.racket < 2 ? ' <span class="chip warn">랠리 아닐 수도</span>' : ""}</div></label>
     <button class="btn sm" data-play="${i}" aria-label="랠리 ${i + 1} 미리 보기">▶</button></li>`).join("");
   const upd = () => {
     const sel = segs.filter((_, i) => $("rs" + i).checked), sec = sel.reduce((a, s) => a + s.b - s.a, 0);
@@ -208,11 +205,11 @@ function showResults() {
   $("results").hidden = !items.length;
   if (!items.length) return;
   const nShots = ok.reduce((a, x) => a + x.D.shots.length, 0);
-  $("resSum").textContent = `영상 ${items.length}개 · 스윙 ${nShots}개 · ${fmtSec(lastSec)} 걸림${stopped ? " · 중간에 멈춤" : ""}`;
+  $("resSum").textContent = `영상 ${items.length}개 · 샷 ${nShots}개${stopped ? " · 중간에 멈춤" : ""}`;
   $("openSess").hidden = !ok.length;
   const bad = items.filter(x => x.err || !x.D.shots.length);
   $("resList").innerHTML = bad.map(x => `<li><div class="grow"><div class="t">${esc(x.label)} <span class="s">${esc(x.sub || "")}</span></div>
-    <div class="s">${x.err ? `<span class="chip bad">실패</span>${esc(x.err)}` : '<span class="chip warn">스윙 없음</span>랠리가 아니거나 선수를 못 찾았어요 (결과에서 뺌)'}</div></div></li>`).join("");
+    <div class="s">${x.err ? `<span class="chip bad">실패</span>${esc(x.err)}` : '<span class="chip warn">샷 없음</span>치는 장면을 못 찾았어요 (결과에서 뺐어요)'}</div></div></li>`).join("");
 }
 $("openSess").onclick = () => openSession();
 

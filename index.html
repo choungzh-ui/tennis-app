@@ -150,6 +150,9 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 #shareImg{width:100%;border-radius:12px;display:block;border:1px solid var(--line)}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;background:#2b1111;color:#fff;border-radius:12px;padding:12px 14px;font-size:14px}
 .toast[hidden]{display:none}
+.brag{display:flex;align-items:center;gap:12px;background:var(--ball);color:var(--brand);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.brag div{flex:1}.brag b{display:block;font-size:17px}.brag span{font-size:13px}
+.brag .btn{background:var(--brand);color:#fff;border-color:var(--brand);flex:none}
 /* ───── 기록 ───── */
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
@@ -170,7 +173,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 <header class="top">
   <div class="brand">
     <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#d4f03c"/><path d="M6 10c7 4 7 16 0 20M34 10c-7 4-7 16 0 20" stroke="#fff" stroke-width="2.4" fill="none"/></svg>
-    <div><h1>테니스 스윙 분석</h1><p>찍은 영상으로 지금 연습 과제를 자동 판정 · 영상은 폰 밖으로 나가지 않아요</p></div>
+    <div><h1>테니스 스윙 분석</h1><p>영상만 고르면 내 스윙 점수 · 고칠 점 · 이번 주 훈련까지</p></div>
   </div>
 </header>
 <nav class="tabs" role="tablist">
@@ -193,8 +196,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="card" id="pick">
     <h2>무엇을 분석할까요?</h2>
     <div class="modes">
-      <label class="mode on"><input type="radio" name="mode" value="clips" checked><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1b6b47" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="#1b6b47"/></svg><b>랠리 영상</b><span>10초~1분 영상. 여러 개 고르면 종합 리포트까지</span></label>
-      <label class="mode"><input type="radio" name="mode" value="match"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1b6b47" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 12h1M10 9v6M14 10v4M18 12h0"/></svg><b>경기 전체 영상</b><span>20분짜리도 OK. 타구음으로 랠리를 찾아 나눠 분석</span></label>
+      <label class="mode on"><input type="radio" name="mode" value="clips" checked><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1b6b47" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="#1b6b47"/></svg><b>짧은 영상</b><span>랠리 몇 개. 여러 개 골라도 돼요</span></label>
+      <label class="mode"><input type="radio" name="mode" value="match"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1b6b47" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 12h1M10 9v6M14 10v4M18 12h0"/></svg><b>경기 통째로</b><span>긴 영상에서 랠리만 골라 채점해요</span></label>
     </div>
     <label class="drop" id="drop"><input type="file" id="file" accept="video/*,.mp4,.mov" multiple>
       <span class="big" id="dropTxt">영상 고르기</span><small id="fileInfo">갤러리에서 고르세요 (여러 개 가능)</small></label>
@@ -214,8 +217,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <div class="spread"><span id="workTitle">분석 중</span><button class="btn sm" id="cancel">멈추기</button></div>
     <div class="bar"><i id="barFill"></i></div>
     <div id="status"></div>
-    <div class="steps" id="steps"><span data-s="pose">자세 찾기</span><span data-s="ball">공 찾기</span><span data-s="photo">사진</span><span data-s="report">리포트</span></div>
-    <p class="hint" style="margin:10px 0 0">분석하는 동안 화면을 켜 두고 앱을 닫지 마세요. 다른 앱으로 가면 멈출 수 있어요.</p>
+    <p class="hint" style="margin:10px 0 0">끝날 때까지 화면을 켜 두세요. 다른 앱으로 가면 멈출 수 있어요.</p>
   </div>
 
   <div class="card" id="results" hidden>
@@ -225,11 +227,10 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 
   <div class="card" id="first">
-    <h2>처음이라면</h2>
-    <p class="muted" style="margin:0 0 8px">찍는 자리만 지켜도 판정이 훨씬 정확해져요.</p>
-    <div class="do">네트 포스트 옆에서 선수 앞쪽 대각선으로, 가로로, 몸 전체가 나오게</div>
-    <div class="dont">코트 옆(선수 측면)이나 뒤에서 찍으면 공과 몸 사이 거리를 판정하지 않아요</div>
-    <button class="btn" id="toGuide" style="margin-top:8px">사용법 자세히 보기 →</button>
+    <h2>이렇게 찍으면 점수가 정확해요</h2>
+    <div class="do">네트 옆에서 선수 앞쪽 대각선으로, 폰은 가로로, 몸 전체가 나오게</div>
+    <div class="dont">옆이나 뒤에서 찍으면 일부 항목은 채점하지 못해요</div>
+    <button class="btn" id="toGuide" style="margin-top:8px">사용법 보기 →</button>
   </div>
   <pre id="cmpout" hidden></pre>
 </section>
@@ -243,56 +244,44 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 <section id="tab-guide" hidden>
   <div class="card">
     <div class="eyebrow">이렇게 쓰세요</div>
-    <h2>찍고 → 분석하고 → 한 가지만 고치기</h2>
-    <div class="cycle"><div><b>①</b>같은 자리에서 촬영</div><div><b>②</b>그날 바로 분석</div><div><b>③</b>1순위 훈련 하나만</div><div><b>④</b>다음 주 다시 비교</div></div>
-    <p class="muted" style="margin:0">숫자는 같은 자리·같은 앵글로 찍은 영상끼리 비교할 때 의미가 있어요. 한 번에 여러 개를 고치려 하지 말고, 리포트가 알려 주는 1순위 하나만 연습하세요.</p>
+    <h2>찍고 → 채점받고 → 한 가지만 고치기</h2>
+    <div class="cycle"><div><b>①</b>같은 자리에서 촬영</div><div><b>②</b>그날 바로 채점</div><div><b>③</b>이번 주 훈련 하나만</div><div><b>④</b>다음 주 점수 비교</div></div>
   </div>
-
   <div class="card">
     <ol class="steps-guide">
-      <li><b>촬영하기</b>
+      <li><b>찍기</b>
         <ul>
-          <li>폰을 <b>가로</b>로, 네트 포스트 옆 펜스나 삼각대에 고정</li>
-          <li>선수 <b>앞쪽 대각선</b>에서 (몸이 카메라와 30° 안쪽으로 마주 보게). 측면·뒤에서 찍으면 거리 판정이 빠져요</li>
-          <li>머리부터 발끝까지, 화면 높이의 1/3 이상 크게</li>
-          <li>60fps 권장, <b>소리 켜기</b> (경기 전체 영상은 타구음으로 랠리를 찾아요)</li>
+          <li>폰을 <b>가로</b>로, 네트 옆 펜스나 삼각대에 고정</li>
+          <li>선수 <b>앞쪽 대각선</b>에서, 머리부터 발끝까지 크게</li>
+          <li><b>소리 켜고</b> 찍기 (경기 통째로 올릴 때 랠리를 소리로 찾아요)</li>
         </ul></li>
-      <li><b>분석하기</b>
+      <li><b>채점받기</b>
         <ul>
-          <li><b>랠리 영상</b>: 갤러리에서 잘라 둔 짧은 영상을 하나 또는 여러 개 고르기</li>
-          <li><b>경기 전체 영상</b>: 긴 영상을 그대로 고르면 랠리 목록이 나와요. ▶로 확인하고 랠리가 아닌 것은 체크를 빼세요</li>
-          <li>처음엔 분석 모델(약 10MB)을 내려받아요. 와이파이에서 시작하세요</li>
-          <li>분석 시간은 폰마다 달라요. 첫 영상이 끝나면 남은 시간이 나와요</li>
+          <li><b>짧은 영상</b>: 갤러리에서 하나 또는 여러 개 고르기</li>
+          <li><b>경기 통째로</b>: 긴 영상을 고르면 랠리 목록이 나와요. ▶로 보고 랠리가 아닌 건 체크 빼기</li>
+          <li>처음 한 번은 준비하느라 조금 걸려요. 와이파이에서 시작하세요</li>
         </ul></li>
-      <li><b>리포트 읽기</b>
+      <li><b>결과 보기</b>
         <ul>
-          <li><b>과제 판정</b>: 현재 과제(포핸드 팔꿈치, 백핸드 거리)를 달성했는지</li>
-          <li><b>샷 점수</b>: 판정 항목만으로 100점 환산. 앵글 때문에 잴 수 없는 항목은 빼고 계산</li>
-          <li><b>✓ 좋은 점 / ! 고칠 점</b>과 <b>훈련 우선순위</b>: 1순위 훈련법에 큐·단계·횟수·성공 기준이 있어요</li>
-          <li>"참고만", "판정 안 함"은 앵글 때문에 믿기 어려운 값이라는 뜻이에요</li>
+          <li><b>점수</b>와 <b>이번 주 고칠 1가지</b>를 먼저 보세요</li>
+          <li>훈련 카드대로 연습하고 <b>'오늘 이 훈련 했어요'</b>를 누르면 기록 탭에 쌓여요</li>
+          <li>샷 사진을 누르면 그 샷만 느린 영상으로 다시 볼 수 있어요</li>
         </ul></li>
-      <li><b>틀린 곳 고치기</b>
+      <li><b>자랑하기</b>
         <ul>
-          <li>공을 잘못 찾았으면 '프레임 보기·고치기'에서 공 맞힌 장면을 고르고 사진 속 공을 눌러요</li>
-          <li>샷 종류가 맞으면 '자동 분류 맞아요', 틀리면 드롭다운으로 바꿔요 → 자동 분류 정확도가 쌓여요</li>
-          <li>고친 내용은 이 폰 브라우저에 저장되고 종합 리포트에도 반영돼요</li>
+          <li>결과 화면의 <b>공유</b>를 누르면 점수 카드 이미지가 만들어져요. 카톡·인스타로 바로 보내세요</li>
         </ul></li>
-      <li><b>저장하기</b>
+      <li><b>점수가 이상하면</b>
         <ul>
-          <li>리포트 화면 위 '저장'은 리포트 파일(html)을 내려받아요. 영상은 들어가지 않아요</li>
-          <li>영상과 분석 결과는 어디에도 올라가지 않아요. 계산은 모두 이 폰에서 해요</li>
+          <li>결과 맨 아래 '자세히 보기'에서 공 맞힌 장면이나 샷 종류를 고칠 수 있어요. 고치면 점수에 바로 반영돼요</li>
         </ul></li>
     </ol>
   </div>
-
   <div class="card">
-    <h2>알아 둘 한계</h2>
+    <h2>알아 두세요</h2>
     <ul class="muted" style="margin:0;padding-left:18px">
-      <li>판정 기준(팔꿈치 130°, 거리 범위, 배점)은 아직 검증 중인 추정값이에요.</li>
-      <li>정면 대각에서 찍어도 테이크백 때 팔이 짧게 찍히면 팔꿈치 각도가 흔들려요.</li>
-      <li>공을 못 찾은 샷은 손목이 가장 빠른 순간을 공 맞힌 순간으로 써요.</li>
-      <li>발리·드롭샷은 자동으로 구분하지 않아요. 서브·스매시·슬라이스는 점수에서 빠져요.</li>
-      <li>경기 전체 영상의 랠리 찾기는 소리로만 해요. 공 줍기·걸어오는 장면이 섞일 수 있어요.</li>
+      <li>점수 기준은 계속 다듬는 중이에요. 같은 자리에서 찍은 영상끼리 비교하면 가장 정확해요.</li>
+      <li>영상은 이 폰 안에서만 채점하고 어디에도 올리지 않아요.</li>
     </ul>
   </div>
 </section>
@@ -304,24 +293,20 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
       <label class="opt"><input type="radio" name="hand" value="r"><span>오른손잡이</span></label>
       <label class="opt"><input type="radio" name="hand" value="l"><span>왼손잡이</span></label>
     </fieldset>
-    <fieldset><legend>계산 방식</legend>
-      <label class="opt"><input type="radio" name="delegate" value="GPU"><span>빠르게 (GPU) <small>권장. PC 결과와 관절 위치가 아주 조금 달라요</small></span></label>
-      <label class="opt"><input type="radio" name="delegate" value="CPU"><span>PC와 같은 방식 (CPU) <small>3배쯤 느려요</small></span></label>
-    </fieldset>
     <p class="hint" id="setSaved">설정은 이 폰에 저장돼요.</p>
   </div>
   <div class="card">
-    <h2>저장된 고친 내용</h2>
+    <h2>내가 고친 내용</h2>
     <p class="muted" id="fixInfo"></p>
     <button class="btn" id="clearFix">모두 지우기</button>
   </div>
   <div class="card">
     <h2>이 앱에 대해</h2>
-    <p class="muted" style="margin:0">개인 연습용 도구예요. 자세 인식은 MediaPipe(Google) 모델을 브라우저에서 돌려요. 영상·결과는 서버로 보내지 않아요.</p>
+    <p class="muted" style="margin:0">개인 연습용 앱이에요. 영상은 이 폰 안에서만 채점하고 어디에도 올리지 않아요.</p>
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 226cf344</span></footer>
+<footer><span id="ver">버전 2597c5fd</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -342,6 +327,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=226cf344"></script>
+<script type="module" src="app.js?v=2597c5fd"></script>
 </body>
 </html>
