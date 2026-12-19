@@ -1,7 +1,7 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=aa2f6f76";
-import { findRallies, clock } from "./rally.js?v=aa2f6f76";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=aa2f6f76";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=3907b3d5";
+import { findRallies, clock } from "./rally.js?v=3907b3d5";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=3907b3d5";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -79,10 +79,40 @@ async function checkAngle(input, el, ranges = null) {
 }
 
 // ---------- 홈 화면에 추가 (Chrome 계열은 버튼, 나머지는 메뉴 안내) ----------
+// 버튼을 누르면: 브라우저가 설치 창을 허락하면(Chrome 계열) 바로 설치 창, 아니면(삼성 인터넷 일부·아이폰 Safari) 그 브라우저의 메뉴 순서를 보여 줌.
+// 브라우저 정책상 웹페이지가 사용자 확인 없이 아이콘을 만들 수는 없음.
 let installEvt = null;
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("installBtn").hidden = false; });
-$("installBtn").onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("installBtn").hidden = true; };
-if (matchMedia("(display-mode: standalone)").matches) $("installTxt").textContent = "지금 홈 화면 앱으로 쓰고 있어요.";
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const INSTALL_HIDE = "tennis-install-hide";
+function installUI() {
+  const on = !standalone();
+  $("installBar").hidden = !on || localStorage.getItem(INSTALL_HIDE) === "1";
+  $("installBtn").hidden = !on;
+  $("installTxt").textContent = on ? "한 번 추가하면 앱처럼 아이콘으로 바로 열려요." : "지금 홈 화면 앱으로 쓰고 있어요.";
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener("appinstalled", () => { installEvt = null; installUI(); toastOk("홈 화면에 추가했어요. 이제 아이콘으로 열 수 있어요."); });
+function installHow() {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua)) return ["화면 아래(또는 위)의 <b>공유 버튼</b>(네모에 위쪽 화살표)을 누르세요", "목록을 내려 <b>'홈 화면에 추가'</b>를 누르세요", "오른쪽 위 <b>'추가'</b>를 누르면 끝"];
+  if (/SamsungBrowser/.test(ua)) return ["화면 아래 오른쪽 <b>메뉴(≡)</b>를 누르세요", "<b>'현재 페이지 추가'</b>를 누르세요", "<b>'홈 화면'</b>을 고르면 끝"];
+  if (/Android/.test(ua)) return ["오른쪽 위 <b>메뉴(⋮)</b>를 누르세요", "<b>'홈 화면에 추가'</b> 또는 <b>'앱 설치'</b>를 누르세요", "<b>'설치'</b>(또는 '추가')를 누르면 끝"];
+  return ["주소창 오른쪽의 <b>설치 아이콘</b>(모니터에 화살표) 또는 메뉴(⋮)의 <b>'앱 설치'</b>를 누르세요"];
+}
+async function doInstall() {
+  if (installEvt) {
+    installEvt.prompt();
+    const r = await installEvt.userChoice.catch(() => null);
+    installEvt = null;
+    if (r && r.outcome === "accepted") return;
+  }
+  $("installHow").innerHTML = `<ol class="how">${installHow().map(s => `<li>${s}</li>`).join("")}</ol><p class="hint">이 브라우저는 버튼 한 번으로 바로 추가할 수 없어서, 메뉴에서 한 번만 눌러 주세요.</p>`;
+  $("installSheet").hidden = false; $("dim").hidden = false;
+}
+document.querySelectorAll("[data-install]").forEach(b => b.onclick = doInstall);
+$("installX").onclick = () => { localStorage.setItem(INSTALL_HIDE, "1"); installUI(); };
+installUI();
 
 // ---------- 진행 표시 ----------
 let busy = false, stop = false, wake = null, workT0 = 0;
@@ -261,6 +291,7 @@ function showResults() {
 }
 $("openSess").onclick = () => openSession();
 
+function toastOk(msg) { const el = $("toast"); el.style.background = "#0f3d2a"; toast(msg); setTimeout(() => { el.style.background = ""; }, 12500); }
 // ---------- 오류 알림 (폰에서 원인을 볼 수 있게) ----------
 let toastTimer = null;
 function toast(msg, action = null) {

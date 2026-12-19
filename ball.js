@@ -96,17 +96,24 @@ export function ballContact(blobs, hip, c0, Hpx) {
   if (!outs.length) return null;
   const out = outs.reduce((a, t) => Math.abs(t[0][0] - c0) < Math.abs(a[0][0] - c0) ? t : a);
   const fs = out[0][0];
-  // 2) 들어오는 공: 나가는 공 직전에 끝나는 궤적 중 시간까지 맞춰 외삽했을 때 가장 가깝게 만나는 것
-  let best = null;
+  // 2) 들어오는 공: 나가는 공 직전에 끝나는 궤적 중 시간까지 맞춰 외삽했을 때 0.15H 안에서 만나는 것(후보).
+  //    몸 쪽으로 0.3H 이상 다가온 후보가 있으면 가장 많이 다가온 것, 없으면 가장 가깝게 만나는 것 (analyze.py와 같음, 라켓 머리를 공으로 잡던 문제)
+  const toward = (t) => { const a = t[0], b = t[t.length - 1]; return Math.hypot(a[1] - hip[a[0]][0], a[2] - hip[a[0]][1]) - Math.hypot(b[1] - hip[b[0]][0], b[2] - hip[b[0]][1]); };
+  const cands = [];
   for (const t of tracks) {
     const lf = t[t.length - 1][0];
     if (t === out || t.length < 4 || !(fs - 10 <= lf && lf < fs)) continue;
+    let tb = null;
     for (let k = lf; k <= fs; k++) {
       const pi = lin(t, k, false), po = lin(out, k, true), d = Math.hypot(pi[0] - po[0], pi[1] - po[1]);
-      if (best === null || d < best[0]) best = [d, k, [(pi[0] + po[0]) / 2, (pi[1] + po[1]) / 2]];
+      if (tb === null || d < tb[0]) tb = [d, k, [(pi[0] + po[0]) / 2, (pi[1] + po[1]) / 2]];
     }
+    if (tb[0] < 0.15 * Hpx) cands.push([tb, toward(t)]);
   }
-  if (best && best[0] < 0.15 * Hpx) return [best[1], best[2]];
+  const near = cands.filter(c => c[1] >= 0.3 * Hpx), pool = near.length ? near : cands;
+  let best = null;
+  for (const c of pool) if (best === null || (near.length ? c[1] > best[1] : c[0][0] < best[0][0])) best = c;
+  if (best) return [best[0][1], best[0][2]];
   const k = fs - 2;  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
   return [k, lin(out, k, true)];
 }
