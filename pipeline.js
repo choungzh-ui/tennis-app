@@ -1,9 +1,9 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, frames, roiRGBA } from "./video.js?v=2597c5fd";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=2597c5fd";
-import * as A from "./analysis.js?v=2597c5fd";
-import * as B from "./ball.js?v=2597c5fd";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=d7366a05";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=d7366a05";
+import * as A from "./analysis.js?v=d7366a05";
+import * as B from "./ball.js?v=d7366a05";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -27,10 +27,30 @@ async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=2597c5fd", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=d7366a05", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
+}
+
+// 촬영 각도 미리 보기 (2026-12-19): 구간들(ranges=[[a,b],...])에서 프레임 maxN장을 고르게 골라 자세를 찾고 리포트와 같은 cameraView(골반 방향)를 계산.
+// 측정값에는 안 씀. 분석 전에 "이 각도면 거리 판정이 빠져요"를 알려 주는 용도.
+// 검증: 12/18 랠리 66개를 영상 전체에서 48장 → 리포트 값과 ±30° 구분 66/66 같음, 차이 중앙값 0.5~1.2°(p90 5°). 처음 5초만 보면 55/65로 틀림(연습 영상을 '좋은 각도'로 봄).
+export async function quickView(V, ranges, { delegate = "GPU", hand = "r", maxN = 48, alive = () => true } = {}) {
+  const L = await getLandmarker(delegate);
+  const tot = ranges.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, V.dur) - a), 0) || 1;
+  const P = [], Wd = [];
+  for (const [a, b] of ranges) {
+    const S = segment(V, a, Math.min(b, V.dur));
+    const want = Math.max(2, Math.round(maxN * (Math.min(b, V.dur) - a) / tot)), step = Math.max(1, Math.floor(S.n / want));
+    const state = { prev: null, lost: 0 }, tmp = document.createElement("canvas");
+    for await (const { i, canvas } of frames(S, (i) => i % step === 0)) {
+      if (!alive()) return null;
+      const got = A.trackFrame((cv) => L.detect(cv), canvas, S.W, S.H, state, tmp);
+      if (got) { P.push(got.pts); Wd.push(got.w); }
+    }
+  }
+  return { view: A.cameraView(P, Wd, hand), found: P.length };
 }
 
 // input = File 또는 이미 연 영상(openVideo / segment 결과). name = 리포트에 쓸 이름(기본: 파일 이름)

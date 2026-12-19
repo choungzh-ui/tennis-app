@@ -1,0 +1,16 @@
+{
+  "name": "테니스 스윙 분석",
+  "short_name": "테니스 채점",
+  "description": "영상만 고르면 내 스윙 점수 · 고칠 점 · 이번 주 훈련",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f2",
+  "theme_color": "#0f3d2a",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

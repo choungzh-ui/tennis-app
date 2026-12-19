@@ -192,7 +192,7 @@ async function drawCard(sess, hooks, withPhoto) {
   const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0f3d2a"); g.addColorStop(1, "#1b6b47");
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   c.fillStyle = "#d4f03c"; c.beginPath(); c.arc(110, 110, 44, 0, 7); c.fill();
-  c.fillStyle = "#fff"; c.font = `800 46px ${FONT}`; c.fillText("테니스 스윙 리포트", 180, 98);
+  c.fillStyle = "#fff"; c.font = `800 46px ${FONT}`; c.fillText(sess.name ? `${sess.name}의 테니스 스윙` : "테니스 스윙 리포트", 180, 98);
   c.font = `500 32px ${FONT}`; c.globalAlpha = .8; c.fillText(`${sess.date.replace(/-/g, ".")} · 샷 ${S.nShots}개 자동 분석`, 180, 146); c.globalAlpha = 1;
   // 점수 고리
   const cx = 250, cy = 420, r = 150;
@@ -242,7 +242,7 @@ export async function openShare(sess, hooks) {
   let cv = await draw();
   $("sharePhoto").onchange = async () => { cv = await draw(); };
   const fileOf = () => new Promise(r => cv.toBlob(b => r(new File([b], `테니스리포트_${sess.date}.png`, { type: "image/png" })), "image/png"));
-  const text = `테니스 스윙 리포트 ${md(sess.date)} · 평균 ${sess.summary.avg ?? "–"}점`;
+  const text = `${sess.name ? sess.name + "의 " : ""}테니스 스윙 ${md(sess.date)} · 평균 ${sess.summary.avg ?? "–"}점`;
   $("shareGo").onclick = async () => {
     const f = await fileOf();
     if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: "테니스 스윙 리포트", text }); } catch (e) {} }

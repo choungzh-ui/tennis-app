@@ -1,7 +1,7 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC } from "./pipeline.js?v=2597c5fd";
-import { findRallies, clock } from "./rally.js?v=2597c5fd";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=2597c5fd";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=d7366a05";
+import { findRallies, clock } from "./rally.js?v=d7366a05";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=d7366a05";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -18,10 +18,13 @@ function bindSettings() {
       r.onchange = () => { settings[k] = r.value; localStorage.setItem(SET_KEY, JSON.stringify(settings)); $("setSaved").textContent = "저장했어요."; };
     });
   }
+  $("setName").value = settings.name || "";
+  $("setName").oninput = () => { settings.name = $("setName").value.trim().slice(0, 12); localStorage.setItem(SET_KEY, JSON.stringify(settings)); $("setSaved").textContent = "저장했어요."; };
   const fixKeys = () => Object.keys(localStorage).filter(k => k.startsWith("tennis-fix-"));
   const show = () => { const n = fixKeys().length; $("fixInfo").textContent = n ? `영상 ${n}개에 고친 내용(공 위치·샷 종류 등)이 저장돼 있어요.` : "저장된 고친 내용이 없어요."; $("clearFix").disabled = !n; };
   $("clearFix").onclick = () => { if (confirm("고친 내용을 모두 지울까요? 되돌릴 수 없어요.")) { fixKeys().forEach(k => localStorage.removeItem(k)); show(); } };
   show();
+  $("speedInfo").textContent = speedText();
 }
 
 // ---------- 탭 ----------
@@ -52,8 +55,34 @@ $("file").onchange = () => {
   $("dropTxt").textContent = picked.length ? (picked.length === 1 ? picked[0].name : `영상 ${picked.length}개`) : "영상 고르기";
   $("fileInfo").textContent = picked.length ? `${mb >= 1000 ? (mb / 1000).toFixed(1) + "GB" : mb.toFixed(0) + "MB"} · 다시 누르면 바꿀 수 있어요` : "";
   $("go").disabled = !picked.length;
+  $("angle").hidden = true;
+  if (picked.length && mode() === "clips") checkAngle(picked[0], $("angle"));
 };
-$("go").onclick = () => { if (!picked.length) return; mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
+$("go").onclick = () => { if (!picked.length) return; angleRun++; mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
+
+// ---------- 촬영 각도 미리 확인 (2026-12-19) ----------
+// 몇 초만 보고 리포트와 같은 골반 방향 계산으로 "다 채점되는 각도인지" 먼저 알려 줌. 측정에는 안 씀. 기준 30°는 리포트의 거리 판정 제외 기준과 같음.
+let angleRun = 0;
+async function checkAngle(input, el, ranges = null) {
+  const my = ++angleRun;
+  el.hidden = false; el.className = "angle"; el.innerHTML = "<b>찍은 각도 확인 중…</b><span>잠깐이면 끝나요. 바로 분석을 시작해도 돼요.</span>";
+  try {
+    const V = input.dec ? input : await openVideo(input);
+    const r = await quickView(V, ranges || [[0, V.dur]], { delegate: settings.delegate, hand: settings.hand, alive: () => my === angleRun });
+    if (!r || my !== angleRun) return;
+    const y = r.view ? Math.abs(r.view.yaw) : null;
+    if (Q.get("src") || Q.get("match")) console.log("quickView", r);
+    if (y == null) { el.className = "angle warn"; el.innerHTML = "<b>! 선수가 잘 안 보여요</b><span>머리부터 발끝까지 크게 나오게 찍으면 더 정확해요.</span>"; }
+    else if (y <= 30) { el.className = "angle ok"; el.innerHTML = "<b>✓ 좋은 각도예요</b><span>과제 ①② 모두 채점할 수 있어요.</span>"; }
+    else { el.className = "angle warn"; el.innerHTML = "<b>! 옆에서 찍혔어요</b><span>백핸드 거리(과제 ②)는 채점하지 못해요. 다음엔 선수 앞쪽 대각선에서 찍어 보세요.</span>"; }
+  } catch (e) { if (my === angleRun) el.hidden = true; console.error(e); }
+}
+
+// ---------- 홈 화면에 추가 (Chrome 계열은 버튼, 나머지는 메뉴 안내) ----------
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("installBtn").hidden = false; });
+$("installBtn").onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("installBtn").hidden = true; };
+if (matchMedia("(display-mode: standalone)").matches) $("installTxt").textContent = "지금 홈 화면 앱으로 쓰고 있어요.";
 
 // ---------- 진행 표시 ----------
 let busy = false, stop = false, wake = null, workT0 = 0;
@@ -130,7 +159,22 @@ async function runClips(files) {
   sessKey = "clips:" + files.map(f => f.name).sort().join("|");
   openSession();
 }
-function finish() { stopped = stop; lastSec = (performance.now() - workT0) / 1000; endWork(); showResults(); }
+function finish() { stopped = stop; lastSec = (performance.now() - workT0) / 1000; endWork(); showResults(); saveSpeed(); }
+// 폰 분석 속도 기록 (2026-12-19): 실제 폰 속도를 아직 못 쟀음 → 분석할 때마다 '영상 길이 대비 걸린 시간'을 쌓아 설정 화면에 보여 줌
+const SPEED_KEY = "tennis-speed";
+function saveSpeed() {
+  const vid = okItems().reduce((a, x) => a + x.D.n / x.D.fps, 0);
+  if (stopped || vid < 3) return;
+  let L = []; try { L = JSON.parse(localStorage.getItem(SPEED_KEY) || "[]"); } catch (e) {}
+  L.push({ at: new Date().toISOString(), vid: +vid.toFixed(1), sec: +lastSec.toFixed(1), n: okItems().length, gpu: settings.delegate === "GPU" && !Q.get("cpu") });
+  try { localStorage.setItem(SPEED_KEY, JSON.stringify(L.slice(-20))); } catch (e) {}
+}
+function speedText() {
+  let L = []; try { L = JSON.parse(localStorage.getItem(SPEED_KEY) || "[]"); } catch (e) {}
+  if (!L.length) return "아직 기록이 없어요. 한 번 분석하면 이 폰의 속도가 나와요.";
+  const R = L.slice(-5), vid = R.reduce((a, x) => a + x.vid, 0), sec = R.reduce((a, x) => a + x.sec, 0), r = sec / vid;
+  return `영상 1분을 채점하는 데 약 ${fmtSec(60 * r)} (최근 ${R.length}번 평균) · 20분 경기에서 랠리만 고르면(보통 7분 안팎) 약 ${fmtSec(7 * 60 * r)}`;
+}
 
 // ---------- 경기 전체 영상: 랠리 찾기 ----------
 let match = null;  // { V, file, stem, segs, dur, dropped }
@@ -143,6 +187,9 @@ async function findMatch(f) {
     const r = await findRallies(V, { onStatus: status, onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
     match = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), ...r };
     endWork(); showRallies();
+    // 랠리 6개를 고르게 골라 각도 확인 (20분 전체를 다 읽지 않음)
+    const sg = match.segs, pick = [...new Set([0, 1, 2, 3, 4, 5].map(k => Math.floor(k * sg.length / 6)))].map(k => [sg[k].a, sg[k].b]);
+    if (sg.length) checkAngle(match.V, $("angleM"), pick);
   } catch (e) {
     endWork();
     if (e.message !== STOPPED) { console.error(e); alert("랠리를 찾지 못했어요: " + e.message); }
@@ -179,6 +226,7 @@ function preview(s) {
   else go();
 }
 $("goRally").onclick = async () => {
+  angleRun++;
   const sel = match.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked);
   $("prev").pause();
   await startWork("분석 준비 중");
@@ -244,7 +292,7 @@ async function openSession(refresh = false) {
   }
   try {
     const summary = await reportSummary(await summaryHTML());
-    sess = { key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : "오늘의 스윙", date: sessDate, items: ok, summary };
+    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : "오늘의 스윙", date: sessDate, items: ok, summary };
     const e = makeEntry(sess);
     sess.prev = prevEntry(e);
     saveEntry(e);
