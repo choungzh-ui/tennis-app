@@ -70,7 +70,7 @@ function buildComments(shots) {
     if (!cmp && ids.has("elbow_ok") && streak("elbow_ok") >= 3) cmp = `${NUM[Math.min(10, streak("elbow_ok"))]} 번 연속 컴팩트해요. 이대로 쭉 가요!`;
     else if (!cmp && ids.has("space_ok") && streak("space_ok") >= 3) cmp = `${NUM[Math.min(10, streak("space_ok"))]} 번 연속 거리가 딱 좋아요!`;
     const note = !good && !fix ? "이번 샷은 찍힌 각도 때문에 잘 보지 못했어요" : "";
-    out.set(x, { good, fix, cmp, note, fid: fId || "" });
+    out.set(x, { good, fix, cmp, note, fid: fId || "", fixRaw: fId ? fix.replace(/^(다만|그런데|하나만 더,) /, "") : "" });
   }
   return out;
 }
@@ -96,7 +96,7 @@ function spoken(text) {
   return String(text).replace(/[“”"]/g, "").replace(/\s*!\s*/g, "! ").replace(/(\d+)°/g, "$1도").replace(/(\d+)%/g, "$1퍼센트")
     .replace(/·/g, ", ").replace(/\s+/g, " ").trim();
 }
-function say(parts, { force = false } = {}) {
+function say(parts, { force = false, onend = null } = {}) {
   if (!("speechSynthesis" in window)) return;
   const list = (Array.isArray(parts) ? parts : [parts]).map(spoken).filter(Boolean);
   if (!list.length) return;
@@ -108,10 +108,12 @@ function say(parts, { force = false } = {}) {
     u.lang = v ? v.lang : "ko-KR"; if (v) u.voice = v;
     u.rate = 1.0; u.pitch = 1.04;                       // 너무 빠르면 기계 같음
     if (i && /^\d/.test(s)) u.pitch = 1.0;
+    if (onend && i === list.length - 1) { u.onend = onend; u.onerror = onend; }
     speechSynthesis.speak(u);
   });
 }
 const hush = () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); };
+const STOP_LEAD = ["여기 보세요.", "잠깐 볼게요.", "이 장면이요.", "여기서 잠깐."];
 const LEAD = ["자,", "이번엔", "기억하세요.", "다시 한번,", ""];
 
 // 목소리 고르기 창 (코칭 화면 안)
@@ -159,6 +161,7 @@ export function openCoach(sess, clip, start = null) {
     </div>`;
   const v = $("cVid"), can = $("cCan"), ctx = can.getContext("2d");
   let ci = start ? start.ci : cis[0], C = null, raf = 0, phaseKey = "", logged = new Set(), ended = false;
+  let stopped = new Set(), hold = null;  // 고칠 점 장면에서 멈춘 상태 { key, timer }
   let cam = null;  // 확대: 화면 좌표의 초점(fx, fy)과 배율 z. 선수(골반)를 천천히 따라감
 
   function load(newCi, seekI = null) {
@@ -166,6 +169,7 @@ export function openCoach(sess, clip, start = null) {
     const c = clip(ci), D = c.D, t0 = D.t0 || 0, dur = D.ts[D.n - 1] + 1 / D.fps;
     const shots = all.filter(x => x.ci === ci).map(x => ({ ...x, tc: D.ts[x.contact],
       ha: x.hold ? D.ts[x.hold[0]] : null, hb: x.hold ? D.ts[x.hold[1]] : null }));
+    for (const x of shots) { const f = (said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}).fid; x.stopAt = !f ? null : f === "elbow" ? (x.ha != null ? (x.ha + x.hb) / 2 : null) : x.tc; }
     C = { D, t0, dur, shots, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
     el.querySelectorAll("[data-ci]").forEach(b => b.classList.toggle("on", +b.dataset.ci === ci));
     $("cTime").innerHTML = `<i id="cHead"></i>` + shots.map((x, k) => `<button class="mk ${x.cls || "n"}" data-k="${k}" style="left:${(100 * x.tc / dur).toFixed(2)}%" aria-label="${esc(x.kind)} ${esc(x.t)}"></button>`).join("");
@@ -174,12 +178,31 @@ export function openCoach(sess, clip, start = null) {
     const seek = () => { v.currentTime = t0 + at; draw(); };
     if (v.getAttribute("src") !== c.url) { v.src = c.url; v.addEventListener("loadedmetadata", seek, { once: true }); } else seek();
   }
-  function go(rel, play = false) { ended = false; phaseKey = ""; v.currentTime = C.t0 + Math.max(0, Math.min(C.dur - 0.05, rel)); logged = new Set([...logged].filter(k => !k.startsWith(ci + ":"))); if (play) v.play().catch(() => {}); }
+  function go(rel, play = false) { endHold(false); stopped = new Set(); ended = false; phaseKey = ""; v.currentTime = C.t0 + Math.max(0, Math.min(C.dur - 0.05, rel)); logged = new Set([...logged].filter(k => !k.startsWith(ci + ":"))); if (play) v.play().catch(() => {}); }
   $("cTime").onclick = (e) => { const r = $("cTime").getBoundingClientRect(); go((e.clientX - r.left) / r.width * C.dur); };
-  const toggle = () => { if (v.paused) { if (ended) { ended = false; go(0); } v.play().catch(() => {}); } else v.pause(); };
+  const toggle = () => { if (hold) { endHold(true); return; } if (v.paused) { if (ended) { ended = false; go(0); } v.play().catch(() => {}); } else v.pause(); };
   $("cPlay").onclick = toggle; $("cBig").onclick = toggle; v.onclick = toggle;
   v.onplay = () => { $("cPlay").textContent = "❚❚"; $("cBig").hidden = true; loop(); };
-  v.onpause = () => { $("cPlay").textContent = "▶"; $("cBig").hidden = false; };
+  v.onpause = () => { $("cPlay").textContent = hold ? "❚❚" : "▶"; $("cBig").hidden = !!hold; };
+  // 고칠 점 장면: 천천히 다가가 멈추고, 음성(또는 읽을 시간)이 끝나면 이어서 재생. 화면을 누르면 바로 넘어감
+  function startHold(x, s) {
+    const key = ci + ":" + x.i; stopped.add(key);
+    v.pause(); v.currentTime = C.t0 + x.stopAt;
+    const where = s.fid === "elbow" ? "준비 자세" : "공 맞는 순간";
+    hold = { key, timer: 0, done: false };
+    cue(`<span>잠깐! · ${esc(where)}</span>`);  // 영상 위는 짧게(팔 선·공이 가리지 않게), 문장은 아래 카드
+    card(`잠깐! · ${esc(x.kind)} ${where}`, "", `<span class="ln r">! ${esc(s.fixRaw)}</span><span class="ln n">화면을 누르면 바로 넘어가요</span>`, "c-r");
+    $("cBig").hidden = true; $("cPlay").textContent = "❚❚";
+    const est = 1500 + 170 * s.fixRaw.length;  // 음성이 끝났다는 신호가 안 와도 넘어가게
+    const next = () => { if (hold && hold.key === key && !hold.done) { hold.done = true; hold.timer = setTimeout(() => endHold(true), 600); } };
+    if (P.voice) { say([pickL("stop", STOP_LEAD), s.fixRaw], { force: true, onend: next }); hold.timer = setTimeout(next, est * 1.6); }
+    else hold.timer = setTimeout(next, Math.max(2500, est));
+  }
+  function endHold(play) {
+    if (!hold) return;
+    clearTimeout(hold.timer); hold = null; cue("");
+    if (play) { hush(); v.play().catch(() => {}); }
+  }
   $("cVoice").onclick = () => {
     const old = el.querySelector(".cvp"); if (old) { old.remove(); return; }
     loadVoices();
@@ -198,7 +221,7 @@ export function openCoach(sess, clip, start = null) {
     if (k >= 0 && k < cis.length - 1) { load(cis[k + 1]); v.addEventListener("seeked", () => v.play().catch(() => {}), { once: true }); return; }
     finish();
   }
-  function close() { cancelAnimationFrame(raf); v.pause(); hush(); v.removeAttribute("src"); v.load(); el.hidden = true; el.innerHTML = ""; if ($("sess").hidden) document.body.style.overflow = ""; }
+  function close() { endHold(false); cancelAnimationFrame(raf); v.pause(); hush(); v.removeAttribute("src"); v.load(); el.hidden = true; el.innerHTML = ""; if ($("sess").hidden) document.body.style.overflow = ""; }
 
   function loop() { cancelAnimationFrame(raf); const tick = () => { draw(); if (!v.paused) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); }
   const frameAt = (rel) => { const ts = C.D.ts; let lo = 0, hi = ts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts[m] <= rel + 1e-4) lo = m; else hi = m - 1; } return lo; };
@@ -262,9 +285,14 @@ export function openCoach(sess, clip, start = null) {
     // 지금 샷: 접촉 1.6초 전 ~ 2.4초 후 중 가장 가까운 것
     let x = null;
     for (const s of C.shots) if (rel >= s.tc - 1.6 && rel <= s.tc + 2.4 && (!x || Math.abs(s.tc - rel) < Math.abs(x.tc - rel))) x = s;
-    if (P.slow && !v.paused) { const slow = x && rel >= x.tc - 0.4 && rel <= x.tc + 0.35; const want = slow ? 0.5 : 1; if (v.playbackRate !== want) v.playbackRate = want; }
     if (!x) { if (phaseKey !== "none") { phaseKey = "none"; cue(""); } return; }
     const s = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || { good: "", fix: "", cmp: "", note: "" };
+    const willStop = P.slow && x.stopAt != null && !stopped.has(ci + ":" + x.i);
+    if (P.slow && !v.paused && !hold) {
+      if (willStop && rel >= x.stopAt) { startHold(x, s); return; }
+      const near = willStop && rel >= x.stopAt - 0.35, slow = rel >= x.tc - 0.4 && rel <= x.tc + 0.35;
+      const want = near ? 0.3 : slow ? 0.5 : 1; if (v.playbackRate !== want) v.playbackRate = want;
+    }
     const ve = verdictEl(x), vs = verdictSp(x);
     const holdA = x.ha != null ? x.ha - 0.05 : x.tc - 0.55, holdB = x.hb != null ? x.hb + 0.15 : x.tc - 0.35;
     let phase = rel < holdA ? "cue" : rel <= holdB && rel < x.tc - 0.05 ? "set" : rel <= x.tc + 0.6 ? "hit" : "res";
@@ -293,7 +321,7 @@ export function openCoach(sess, clip, start = null) {
     }
     // 글 (단계가 바뀔 때만)
     const key = `${ci}:${x.i}:${phase}`;
-    if (key === phaseKey) return;
+    if (key === phaseKey || hold) return;
     phaseKey = key;
     const kindTxt = esc(x.kind);
     if (phase === "cue") {
@@ -317,7 +345,8 @@ export function openCoach(sess, clip, start = null) {
       cue("");
       card(`${kindTxt} · 코치 한마디${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", lines(s), "c-" + (s.fix ? "r" : s.good ? "g" : "n"));
       logShot(x, s);
-      if (P.voice && !v.paused && (s.good || s.fix)) say([s.good, s.fix, s.cmp], { force: true });  // 점수는 말하지 않음
+      const already = stopped.has(ci + ":" + x.i);  // 멈춰서 고칠 점을 이미 말했으면 칭찬·비교만
+      if (P.voice && !v.paused && (s.good || s.fix)) say(already ? [s.good || "그것만 기억해요.", s.cmp] : [s.good, s.fix, s.cmp], { force: true });  // 점수는 말하지 않음
     }
   }
   function label(p, text, col) {
