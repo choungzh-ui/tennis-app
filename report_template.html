@@ -347,7 +347,7 @@ const S = D.shots.map((s0, i) => {
   if (f.kindLabel) s.kindLabel = oldKind(f.kindLabel, s.kind_auto);
   return s;
 });
-return { D, KEY, h, S, save, pt, elbow2d, VIEW, spState, centerX, metrics, t };
+return { D, KEY, h, S, save, pt, elbow2d, VIEW, spState, centerX, metrics, t, holdFrames };
 }
 const CL = (MULTI ? RAW.clips : [RAW]).map(makeClip);
 const HAND = CL[0].D.hand;
@@ -646,7 +646,12 @@ function renderSummary() {
       bads: bads.map(b => ({ id: b.id, t: BAD_TXT[b.id], n: b.n, d: b.d })),
       items: st.map(x => ({ k: x.k, label: ITEMS[x.k].label, short: ITEMS[x.k].short, avg: x.avg, loss: x.loss, n: x.n })),
       shots: all.map(x => ({ ci: x.s.ci, i: x.s.i, kind: x.s.kind, contact: x.s.contact, t: x.C.t(x.s.contact), score: x.sc ? x.sc.score : null,
-        grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ type: f.type, title: f.title, why: f.why })) })),
+        grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why })),
+        // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
+        hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
+        m: { el: x.m.el, elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle } })),
+      th: { el: num("thEl"), spLo: num("thLo"), spHi: num("thHi"), armWarn: ARM_WARN },
+      cues: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, d.cue])),
       yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),
     } }, "*");
   }

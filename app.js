@@ -1,7 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=3907b3d5";
-import { findRallies, clock } from "./rally.js?v=3907b3d5";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=3907b3d5";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=37660122";
+import { findRallies, clock } from "./rally.js?v=37660122";
+import { openCoach } from "./coach.js?v=37660122";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=37660122";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -335,6 +336,8 @@ async function openSession(refresh = false) {
   }
 }
 const hooks = {
+  coach: (ci = null, i = null) => { if (!sess) return; document.querySelectorAll(".bottom").forEach(b => { b.hidden = true; b.querySelectorAll("video").forEach(v => v.pause()); }); $("dim").hidden = true;
+    openCoach(sess, (k) => { const x = okItems()[k]; return { D: x.D, url: x.url, label: x.label }; }, ci == null ? null : { ci, i }); },
   openDetail: (ci) => { const x = okItems()[ci]; if (!x) return; viewStack = [{ kind: "one", i: items.indexOf(x) }]; show(viewStack[0]); },
   openAll: () => { viewStack = [{ kind: "all" }]; show(viewStack[0]); },
   shotImg: (ci, i) => {

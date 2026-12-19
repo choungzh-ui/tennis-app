@@ -98,7 +98,7 @@ const img = (src, alt) => src ? `<img src="${src}" alt="${esc(alt)}" loading="la
 
 // ---------- 결과 화면 ----------
 // sess = { key, title, date, items(점수 낸 영상, 리포트 순서), summary, prev }
-// hooks = { openDetail(ci), openAll(), shotImg(ci, i), play(videoEl, ci, i) }
+// hooks = { openDetail(ci), openAll(), shotImg(ci, i), play(videoEl, ci, i), coach(ci?, i?) }
 export function renderSession(sess, hooks) {
   const S = sess.summary, P = sess.prev, top = S.top[0];
   const t1sub = `포핸드 ${S.task1.n}구 중 ${S.task1.bent}구가 팔꿈치를 굽혀 준비${S.task1.excl ? ` · ${S.task1.excl}구는 찍힌 각도 때문에 못 봤어요` : ""}`;
@@ -122,6 +122,7 @@ export function renderSession(sess, hooks) {
   $("sessBody").innerHTML = `
     <div class="hero">${ring(S.avg)}<div><span class="pill">${esc(S.grade || "점수 없음")}</span><h2>${esc(sess.titleShort || "오늘의 스윙")}</h2>
       <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${P && S.avg != null && P.avg != null ? `<br>지난번 ${P.avg}점 → 이번 ${S.avg}점` : ""}</p></div></div>
+    <button class="btn pri coachbtn" id="sCoach">▶ 코칭 받으며 영상 보기</button>
     ${brag ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들에게 공유해 볼까요?</span></div><button class="btn" id="sBrag">공유하기</button></div>` : ""}
     ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${esc(top.bad[0])}. 이것만 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.${top.weak >= 0.5 ? " (찍힌 각도 때문에 실제보다 낮게 나왔을 수 있어요)" : ""}</p></div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
@@ -142,6 +143,7 @@ export function renderSession(sess, hooks) {
   body.querySelectorAll("[data-practice]").forEach(b => b.onclick = () => { togglePractice(b.dataset.practice, b.dataset.title); renderSession(sess, hooks); });
   $("sDetail").onclick = () => multi ? hooks.openAll() : hooks.openDetail(0);
   if (brag) $("sBrag").onclick = () => openShare(sess, hooks);
+  $("sCoach").onclick = () => hooks.coach();
 }
 
 // 자랑할 거리 (없으면 null): 과제 달성 > 지난번보다 오름 > 높은 점수
@@ -161,11 +163,12 @@ function openShot(x, hooks) {
   el.innerHTML = `<div class="grab"></div><div class="spread" style="margin-bottom:8px"><div><b style="font-size:18px">${esc(x.kind)}</b> <span class="${clsOf(x.score)}" style="font-weight:800">${x.score == null ? "점수 없음" : x.score + "점"}</span> <span class="hint">${esc(x.grade || "")} · ${esc(x.t)}</span></div><button class="btn sm" data-close>닫기</button></div>
     ${src ? `<img class="big" src="${src}" alt="공 맞힌 순간">` : ""}
     <video id="shotVid" playsinline muted controls hidden></video>
-    <div class="row" style="margin:10px 0"><button class="btn" id="shotPlay" style="flex:1">▶ 영상 0.5배속</button><button class="btn" id="shotFix" style="flex:1">자세히 · 고치기</button></div>
+    <div class="row" style="margin:10px 0"><button class="btn" id="shotCoach" style="flex:1">▶ 코칭 보며 재생</button><button class="btn" id="shotPlay" style="flex:1">0.5배속만</button><button class="btn" id="shotFix" style="flex:1">자세히 · 고치기</button></div>
     <ul class="pts">${x.fb.map(f => `<li><span class="ic ${f.type}">${ic[f.type] || "·"}</span><div><b>${esc(f.title)}</b><span>${esc(f.why)}</span></div></li>`).join("")}</ul>`;
   sheet(el, true);
   $("shotPlay").onclick = () => { const v = $("shotVid"); v.hidden = false; hooks.play(v, x.ci, x.i); };
   $("shotFix").onclick = () => { sheet(el, false); hooks.openDetail(x.ci); };
+  $("shotCoach").onclick = () => { sheet(el, false); hooks.coach(x.ci, x.i); };
 }
 function sheet(el, on) {
   el.hidden = !on; $("dim").hidden = !on;

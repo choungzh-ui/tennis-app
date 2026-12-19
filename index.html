@@ -9,6 +9,9 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="테니스 코치">
+<meta name="application-name" content="테니스 코치">
 <style>
 :root{--bg:#f4f6f2;--card:#fff;--ink:#16211b;--muted:#5f6d65;--line:#e1e6df;--brand:#0f3d2a;--brand2:#1b6b47;--ball:#d4f03c;--warn:#b45309;--bad:#b91c1c;--good:#15803d;--r:14px}
 *{box-sizing:border-box}
@@ -161,6 +164,37 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .angle b{display:block}.angle span{font-size:13px;color:var(--muted)}
 .angle.ok{background:#ecf7ef}.angle.ok b{color:var(--good)}.angle.warn{background:#fff4e5}.angle.warn b{color:var(--warn)}
 .field{display:block;margin-bottom:14px}.field span{display:block;font-weight:700;margin-bottom:6px}.field input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.install[hidden]{display:none}
+/* ───── 코칭 보며 재생 ───── */
+.coach{z-index:11;background:#0d1612;color:#eef3ef}
+.coach .sbar{background:rgba(13,22,18,.94);border-bottom-color:#22302a;color:#eef3ef}
+.coach .btn{background:#1b2a23;border-color:#2c3d35;color:#eef3ef}.coach .btn.on{background:var(--ball);border-color:var(--ball);color:var(--brand)}
+.coachbtn{margin:0 0 12px!important}
+.cclips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px}
+.chipb{flex:none;border:1px solid #2c3d35;background:#1b2a23;color:#cfe0d6;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px}.chipb.on{background:var(--ball);color:var(--brand);border-color:var(--ball);font-weight:700}
+.cstage{position:relative;background:#000;width:100%;aspect-ratio:16/9;max-height:62vh;overflow:hidden}
+.cstage video,.cstage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cstage canvas{pointer-events:none}
+.ccue{position:absolute;left:10px;right:10px;top:10px;background:rgba(13,22,18,.82);border-left:4px solid var(--ball);border-radius:10px;padding:8px 12px;pointer-events:none}
+.ccue span{display:block;font-size:12px;color:#b9cbbf}.ccue b{font-size:17px;color:#fff}
+.ccue[hidden]{display:none}
+.cbig{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68px;height:68px;border-radius:50%;border:0;background:rgba(212,240,60,.92);color:var(--brand);font-size:26px;font-weight:800}
+.cbig[hidden]{display:none}
+.ctl{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.ctl .btn{flex:none;width:48px}
+.ctime{position:relative;flex:1;height:28px;cursor:pointer}
+.ctime::before{content:"";position:absolute;left:0;right:0;top:12px;height:4px;border-radius:2px;background:#2c3d35}
+.ctime #cHead{position:absolute;top:6px;width:3px;height:16px;background:#fff;border-radius:2px;transform:translateX(-1px);pointer-events:none}
+.ctime .mk{position:absolute;top:7px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #0d1612;padding:0;background:#8a9a91}
+.ctime .mk.g{background:#22c55e}.ctime .mk.m{background:#f59e0b}.ctime .mk.r{background:#ef4444}
+.ccard{background:#15221c;border:1px solid #22302a;border-left:5px solid #8a9a91;border-radius:var(--r);padding:14px 16px;min-height:96px}
+.ccard.c-g{border-left-color:#22c55e}.ccard.c-r{border-left-color:#ef4444}.ccard.c-m{border-left-color:#f59e0b}
+.ccard .k{font-size:13px;color:#b9cbbf;font-weight:700}.ccard .t{font-size:19px;font-weight:800;margin:4px 0;line-height:1.35}.ccard p{margin:4px 0 0;color:#cfe0d6;font-size:14px}
+.ccard .hint{color:#9fb2a6}.cext{color:var(--ball)}
+.coach .eyebrow{color:#9fd3b0}
+.clog{list-style:none;margin:0;padding:0}.clog li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #22302a;cursor:pointer}
+.clog li>b{flex:none;width:48px;font-size:17px}.clog li span{display:block;font-size:12px;color:#9fb2a6}.clog em{display:block;font-style:normal;color:var(--ball);font-size:13px}
+.coach .sc-g{color:#4ade80}.coach .sc-m{color:#fbbf24}.coach .sc-r{color:#f87171}
 .install{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:12px}
 .install img{border-radius:10px;flex:none}.install div{flex:1}.install b{display:block;font-size:15px}.install span{font-size:13px;color:var(--muted)}
 .install .x{border:0;background:none;color:var(--muted);font-size:16px;padding:6px;cursor:pointer}
@@ -284,6 +318,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
       <li><b>결과 보기</b>
         <ul>
           <li><b>점수</b>와 <b>이번 주 고칠 1가지</b>를 먼저 보세요</li>
+          <li><b>▶ 코칭 받으며 영상 보기</b>를 누르면 영상을 보면서 샷마다 코칭을 들을 수 있어요 (🔊로 음성 끄기·켜기)</li>
           <li>훈련 카드대로 연습하고 <b>'오늘 이 훈련 했어요'</b>를 누르면 기록 탭에 쌓여요</li>
           <li>샷 사진을 누르면 그 샷만 느린 영상으로 다시 볼 수 있어요</li>
         </ul></li>
@@ -332,12 +367,13 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 3907b3d5</span></footer>
+<footer><span id="ver">버전 37660122</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
   <div class="wrap" id="sessBody"></div>
 </div>
+<div class="sheet coach" id="coach" hidden></div>
 <div class="dim" id="dim" hidden></div>
 <div class="bottom" id="shotSheet" hidden></div>
 <div class="bottom" id="shareSheet" hidden>
@@ -358,6 +394,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=3907b3d5"></script>
+<script type="module" src="app.js?v=37660122"></script>
 </body>
 </html>

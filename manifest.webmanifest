@@ -1,6 +1,6 @@
 {
-  "name": "테니스 스윙 분석",
-  "short_name": "테니스 채점",
+  "name": "테니스 코치",
+  "short_name": "테니스 코치",
   "description": "영상만 고르면 내 스윙 점수 · 고칠 점 · 이번 주 훈련",
   "start_url": "./",
   "scope": "./",
