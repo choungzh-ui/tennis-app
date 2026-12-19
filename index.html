@@ -88,6 +88,81 @@ legend{font-weight:700;margin-bottom:6px}
 #frame{flex:1;border:0;width:100%}
 footer{text-align:center;font-size:12px;color:var(--muted);padding:0 0 24px}
 pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-radius:6px}
+
+/* ───── 결과 화면 (2026-12-19) ───── */
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:9;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheet[hidden]{display:none}
+.sbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(244,246,242,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.sbar .grow{flex:1;font-weight:700;text-align:center}
+.wrap{max-width:620px;margin:0 auto;padding:12px 14px 40px}
+.hero{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;border-radius:18px;padding:18px;display:flex;gap:16px;align-items:center;margin-bottom:12px}
+.hero .ring{flex:none;width:112px;height:112px;position:relative}
+.hero .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.hero .ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:36px;line-height:1}
+.hero .ring small{position:absolute;left:0;right:0;bottom:24px;text-align:center;font-size:11px;opacity:.8}
+.hero h2{margin:0 0 4px;font-size:20px}
+.hero p{margin:0;font-size:13px;opacity:.85}
+.hero .pill{display:inline-block;background:var(--ball);color:var(--brand);font-weight:800;font-size:13px;border-radius:99px;padding:2px 10px;margin-bottom:6px}
+.focus{border-radius:var(--r);padding:16px;margin-bottom:12px;background:#fff4e5;border:1px solid #f6d7a8}
+.focus .k{font-size:12px;font-weight:700;color:var(--warn)}
+.focus .t{font-size:19px;font-weight:800;margin:2px 0 4px}
+.focus p{margin:0;font-size:14px;color:#4a3b22}
+.focus.ok{background:#ecf7ef;border-color:#bfe3c9}.focus.ok .k{color:var(--good)}
+.tasks{display:grid;gap:10px}
+.task .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.task .v{font-size:26px;font-weight:800}
+.task .lab{font-weight:700;font-size:14px}
+.task .sub{font-size:13px;color:var(--muted)}
+.tbar{position:relative;height:12px;border-radius:99px;background:#e7ece6;margin:8px 0 4px;overflow:visible}
+.tbar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--brand2)}
+.tbar .goal{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px}
+.badge.ok{background:#dcfce7;color:var(--good)}.badge.no{background:#fee2e2;color:var(--bad)}.badge.na{background:#eef1ec;color:var(--muted)}
+.delta{font-size:12px;font-weight:700;margin-left:6px}
+.delta.up{color:var(--good)}.delta.down{color:var(--bad)}
+.pts{list-style:none;margin:0;padding:0}
+.pts li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.pts li:first-child{border-top:0}
+.pts .ic{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px}
+.pts .ic.g{background:#dcfce7;color:var(--good)}.pts .ic.r{background:#fee2e2;color:var(--bad)}.pts .ic.n{background:#eef1ec;color:var(--muted)}
+.pts b{display:block}
+.pts span{color:var(--muted);font-size:13px}
+.drill .cue{font-size:17px;font-weight:800;color:var(--brand);margin:6px 0}
+.drill details{border-top:1px solid var(--line);padding:8px 0}
+.drill summary{font-weight:700;cursor:pointer;font-size:14px}
+.drill ol{margin:6px 0 0;padding-left:20px;font-size:14px}
+.drill .pass{background:#f0f7f2;border-radius:10px;padding:10px;font-size:13px;margin-top:8px}
+.hscroll{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x mandatory}
+.shotc{flex:none;width:150px;scroll-snap-align:start;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;padding:0;text-align:left}
+.shotc img,.shotc .noimg{width:150px;height:150px;object-fit:cover;display:block;background:#1f2a24}
+.shotc div{padding:8px;font-size:13px}
+.shotc b{font-size:15px}
+.sc-g{color:var(--good)}.sc-m{color:var(--warn)}.sc-r{color:var(--bad)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.duo .shotc{width:auto}.duo .shotc img,.duo .shotc .noimg{width:100%;height:auto;aspect-ratio:1}
+.cap{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}
+.bottom{position:fixed;left:0;right:0;bottom:0;z-index:11;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -6px 30px rgba(0,0,0,.25);max-height:88vh;overflow-y:auto;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+.bottom[hidden]{display:none}
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10}
+.dim[hidden]{display:none}
+.bottom img.big,.bottom video{width:100%;border-radius:12px;background:#000;display:block}
+.bottom .grab{width:40px;height:4px;border-radius:9px;background:#cfd6d1;margin:0 auto 10px}
+#shareImg{width:100%;border-radius:12px;display:block;border:1px solid var(--line)}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;background:#2b1111;color:#fff;border-radius:12px;padding:12px 14px;font-size:14px}
+.toast[hidden]{display:none}
+/* ───── 기록 ───── */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+.tile .l{font-size:12px;color:var(--muted)}
+.tile .v{font-size:22px;font-weight:800}
+.tile .s{font-size:12px;color:var(--muted)}
+.chart{margin-bottom:6px}
+.chart h3{margin:0;font-size:14px}
+.chart .note{font-size:12px;color:var(--muted);min-height:1.3em}
+.chart svg{width:100%;height:auto;display:block;touch-action:manipulation}
+.hist li{flex-wrap:wrap}
+.hist details{width:100%;font-size:13px;color:#33413a}
+.hist summary{cursor:pointer;color:var(--brand2);font-weight:600}
 @media (max-width:380px){.modes{grid-template-columns:1fr}.cycle{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -100,6 +175,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 </header>
 <nav class="tabs" role="tablist">
   <button class="on" data-tab="home" role="tab">분석</button>
+  <button data-tab="hist" role="tab">기록</button>
   <button data-tab="guide" role="tab">사용법</button>
   <button data-tab="set" role="tab">설정</button>
 </nav>
@@ -143,10 +219,9 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 
   <div class="card" id="results" hidden>
-    <div class="spread"><h2 style="margin:0">결과</h2><span class="hint" id="resSum"></span></div>
-    <button class="btn pri" id="openAll" hidden>종합 리포트 보기</button>
+    <div class="spread"><h2 style="margin:0">최근 분석</h2><span class="hint" id="resSum"></span></div>
+    <button class="btn pri" id="openSess">결과 보기</button>
     <ul class="list" id="resList" style="margin-top:8px"></ul>
-    <p class="hint">리포트의 '훈련 우선순위' 1순위를 다음 연습 과제로 삼으세요. 공을 잘못 찾은 샷은 그 영상 리포트의 '프레임 보기·고치기'에서 고칠 수 있어요.</p>
   </div>
 
   <div class="card" id="first">
@@ -157,6 +232,11 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <button class="btn" id="toGuide" style="margin-top:8px">사용법 자세히 보기 →</button>
   </div>
   <pre id="cmpout" hidden></pre>
+</section>
+
+<!-- ───────── 기록 ───────── -->
+<section id="tab-hist" hidden>
+  <div id="histBody"></div>
 </section>
 
 <!-- ───────── 사용법 ───────── -->
@@ -241,12 +321,27 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 33cd77ee</span></footer>
+<footer><span id="ver">버전 226cf344</span></footer>
 
+<div class="sheet" id="sess" hidden>
+  <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
+  <div class="wrap" id="sessBody"></div>
+</div>
+<div class="dim" id="dim" hidden></div>
+<div class="bottom" id="shotSheet" hidden></div>
+<div class="bottom" id="shareSheet" hidden>
+  <div class="grab"></div>
+  <div class="spread" style="margin-bottom:8px"><b>친구에게 공유</b><button class="btn sm" data-close>닫기</button></div>
+  <img id="shareImg" alt="공유 카드 미리 보기">
+  <label class="row" style="margin:10px 0;font-size:14px"><input type="checkbox" id="sharePhoto" checked> 가장 잘한 샷 사진 넣기</label>
+  <div class="row"><button class="btn" id="shareGo" style="flex:1">공유하기</button><button class="btn" id="shareSave" style="flex:1">이미지 저장</button></div>
+  <p class="hint">이미지 한 장만 공유돼요. 영상과 자세 데이터는 폰 밖으로 나가지 않아요.</p>
+</div>
+<div class="toast" id="toast" hidden></div>
 <div id="viewer" hidden>
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=33cd77ee"></script>
+<script type="module" src="app.js?v=226cf344"></script>
 </body>
 </html>

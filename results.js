@@ -1,0 +1,306 @@
+// 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
+// 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
+const $ = (id) => document.getElementById(id);
+const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+const GOAL = 70;  // 과제 목표 % (리포트의 굽힘 목표·거리 훈련 성공 기준과 같음)
+
+// ---------- 리포트 계산을 보이지 않는 화면에서 돌려 요약 받기 ----------
+// srcdoc(같은 출처)로 열어 blob 주소를 막는 브라우저도 피함. 오류는 그대로 알려 줌.
+export function reportSummary(html, timeout = 30000) {
+  return new Promise((res, rej) => {
+    const f = document.createElement("iframe");
+    f.setAttribute("aria-hidden", "true"); f.tabIndex = -1;
+    f.style.cssText = "position:fixed;left:-9999px;top:0;width:400px;height:300px;border:0;opacity:0;pointer-events:none";
+    let sum = null;
+    const done = (fn, v) => { clearTimeout(to); window.removeEventListener("message", on); f.remove(); fn(v); };
+    const on = (e) => {
+      if (e.source !== f.contentWindow || !e.data) return;
+      if (e.data.type === "summary") sum = e.data.data;
+      else if (e.data.type === "report-ready") sum ? done(res, sum) : done(rej, new Error("리포트 요약이 비었어요"));
+      else if (e.data.type === "report-error") done(rej, new Error("리포트 계산 오류: " + e.data.msg));
+    };
+    window.addEventListener("message", on);
+    const to = setTimeout(() => done(rej, new Error("리포트 계산이 너무 오래 걸려요")), timeout);
+    document.body.appendChild(f);
+    f.srcdoc = html;
+  });
+}
+
+// ---------- 날짜 ----------
+export function videoDate(name, lastModified) {
+  const m = /(20\d{2})(\d{2})(\d{2})/.exec(name || "");
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  const d = lastModified ? new Date(lastModified) : new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+const md = (d) => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "";
+const today = () => videoDate("", Date.now());
+
+// ---------- 기록 저장 (이 폰 localStorage) ----------
+const H_KEY = "tennis-history", P_KEY = "tennis-practice";
+const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+export const loadHistory = () => load(H_KEY).sort((a, b) => a.date.localeCompare(b.date) || a.saved.localeCompare(b.saved));
+const median = (a) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y), h = b.length >> 1; return !b.length ? null : b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
+
+export function makeEntry(sess) {
+  const S = sess.summary;
+  return {
+    key: sess.key, date: sess.date, saved: new Date().toISOString(), title: sess.title, clips: S.nClips, shots: S.nShots, scored: S.nScored,
+    avg: S.avg, grade: S.grade,
+    t1: { pct: S.task1.pct, n: S.task1.n, bent: S.task1.bent, excl: S.task1.excl },
+    bh: { pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok, total: S.bhSpacing.total },
+    sp: { pct: S.spacing.pct, n: S.spacing.n },
+    top: S.top.map(x => ({ id: x.id, title: x.title, avg: x.avg })),
+    goods: S.goods.slice(0, 3).map(g => g.t[0]), bads: S.bads.slice(0, 3).map(b => b.t[0]),
+    yaw: median(S.yaw),
+  };
+}
+export function saveEntry(e) { store(H_KEY, load(H_KEY).filter(x => x.key !== e.key).concat([e])); }
+export function prevEntry(e) {
+  const H = loadHistory().filter(x => x.key !== e.key && (x.date < e.date || (x.date === e.date && x.saved < e.saved)));
+  return H[H.length - 1] || null;
+}
+const practice = () => load(P_KEY);
+function weekPractice() { const t = Date.now() - 7 * 864e5; return practice().filter(p => new Date(p.date).getTime() >= t - 864e5); }
+function togglePractice(id, title) {
+  const P = practice(), d = today(), i = P.findIndex(p => p.date === d && p.id === id);
+  if (i >= 0) P.splice(i, 1); else P.push({ date: d, id, title });
+  store(P_KEY, P);
+  return i < 0;
+}
+const didToday = (id) => practice().some(p => p.date === today() && p.id === id);
+
+// ---------- 작은 조각 ----------
+const clsOf = (v) => v == null ? "" : v >= 70 ? "sc-g" : v >= 50 ? "sc-m" : "sc-r";
+function ring(v, size = 112) {
+  const r = 46, c = 2 * Math.PI * r, p = v == null ? 0 : Math.max(0, Math.min(100, v)) / 100;
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="${r}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="10"/>
+    <circle cx="56" cy="56" r="${r}" fill="none" stroke="#d4f03c" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}"/></svg>
+    <b>${v == null ? "–" : v}</b><small>평균 점수</small></div>`;
+}
+function delta(now, before, unit = "%p") {
+  if (now == null || before == null) return "";
+  const d = Math.round(now - before);
+  if (!d) return `<span class="delta">지난번과 같음</span>`;
+  return `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d)}${unit}</span>`;
+}
+function taskCard(no, label, pct, sub, prev, naTxt) {
+  const st = pct == null ? "na" : pct >= GOAL ? "ok" : "no";
+  const badge = st === "ok" ? `<span class="badge ok">✓ 달성</span>` : st === "no" ? `<span class="badge no">! 아직</span>` : `<span class="badge na">– 판정 못 함</span>`;
+  return `<div class="task"><div class="head"><span class="lab">${no} ${esc(label)}</span>${badge}</div>
+    <div class="head"><span class="v">${pct == null ? "–" : pct + "%"}${delta(pct, prev)}</span><span class="sub">목표 ${GOAL}%</span></div>
+    <div class="tbar" role="img" aria-label="${esc(label)} ${pct == null ? "판정 못 함" : pct + "%"}, 목표 ${GOAL}%"><i style="width:${pct || 0}%"></i><span class="goal" style="left:${GOAL}%"></span></div>
+    <div class="sub">${pct == null ? esc(naTxt) : esc(sub)}</div></div>`;
+}
+const img = (src, alt) => src ? `<img src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="noimg"></div>`;
+
+// ---------- 결과 화면 ----------
+// sess = { key, title, date, items(점수 낸 영상, 리포트 순서), summary, prev }
+// hooks = { openDetail(ci), openAll(), shotImg(ci, i), play(videoEl, ci, i) }
+export function renderSession(sess, hooks) {
+  const S = sess.summary, P = sess.prev, top = S.top[0];
+  const t1sub = `포핸드 ${S.task1.n}구 중 ${S.task1.bent}구가 팔꿈치를 굽혀 준비${S.task1.excl ? ` · ${S.task1.excl}구는 앵글 때문에 판정 제외` : ""}`;
+  const bh = S.bhSpacing;
+  const t2na = bh.total ? `백핸드 ${bh.total}구 모두 거리를 잴 수 없었어요 (비스듬한 앵글이거나 공을 못 찾음)` : "이번 영상에는 백핸드가 없었어요";
+  const scored = S.shots.filter(x => x.score != null).sort((a, b) => b.score - a.score);
+  const best = scored[0], worst = scored.length > 1 ? scored[scored.length - 1] : null;
+  const card = (x, cap) => `<button class="shotc" data-shot="${x.ci}:${x.i}">${img(hooks.shotImg(x.ci, x.i), x.kind)}<div>${cap ? `<div class="cap">${cap}</div>` : ""}<b class="${clsOf(x.score)}">${x.score == null ? "–" : x.score + "점"}</b> ${esc(x.kind)}<br><span class="s">${esc((x.fb.find(f => f.type === "r") || x.fb.find(f => f.type === "g") || x.fb[0] || {}).title || "")}</span></div></button>`;
+  const ptList = (arr, cls, ic) => arr.length ? `<ul class="pts">${arr.slice(0, 3).map(x => `<li><span class="ic ${cls}">${ic}</span><div><b>${esc(x.t[0])}</b><span>${x.d}구 중 ${x.n}구 · ${esc(x.t[1])}</span></div></li>`).join("")}</ul>` : `<p class="hint">아직 없어요.</p>`;
+  const drillHTML = (d, k) => {
+    const done = didToday(d.id), wk = weekPractice().filter(p => p.id === d.id).length;
+    return `<div class="card drill"><div class="eyebrow">${k ? "그다음 훈련" : "이번 주 훈련"} · 샷당 −${d.avg}점</div><h2 style="margin:0">${esc(d.title)}</h2>
+      <div class="cue">${esc(d.cue)}</div><p class="muted" style="margin:0 0 6px">${esc(d.why)}</p>
+      ${d.steps.map(([ti, l], j) => `<details${!k && !j ? " open" : ""}><summary>${esc(ti)}</summary><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></details>`).join("")}
+      <div class="pass">${esc(d.pass)}</div>
+      <button class="btn${done ? "" : " pri"}" data-practice="${d.id}" data-title="${esc(d.title)}" style="width:100%;margin-top:10px">${done ? "✓ 오늘 했어요 (다시 누르면 취소)" : "오늘 이 훈련 했어요"}</button>
+      <p class="hint" style="margin:6px 0 0">최근 7일 ${wk}회 기록 · 기록은 '기록' 탭에 쌓여요</p></div>`;
+  };
+  const multi = sess.items.length > 1;
+  $("sessBody").innerHTML = `
+    <div class="hero">${ring(S.avg)}<div><span class="pill">${esc(S.grade || "점수 없음")}</span><h2>${esc(sess.titleShort || "오늘의 스윙")}</h2>
+      <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${P && S.avg != null && P.avg != null ? `<br>지난번 ${P.avg}점 → 이번 ${S.avg}점` : ""}</p></div></div>
+    ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${esc(top.bad[0])}. 샷 하나에 평균 ${top.avg}점을 여기서 잃었어요.${top.weak >= 0.5 ? " 단, 앵글 때문에 실제보다 나쁘게 나왔을 수 있어요." : ""}</p></div>`
+      : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
+    <div class="card"><div class="eyebrow">과제 체크</div><div class="tasks">
+      ${taskCard("①", "포핸드 컴팩트 테이크백", S.task1.pct, t1sub, P && P.t1.pct, "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)")}
+      ${taskCard("②", "백핸드 공과 몸 사이 거리", bh.pct, `백핸드 ${bh.n}구 중 ${bh.ok}구가 알맞은 거리`, P && P.bh.pct, t2na)}
+    </div>${S.spacing.n ? `<p class="hint" style="margin:8px 0 0">포핸드 포함 전체 거리 알맞음 ${S.spacing.pct}% (${S.spacing.n}구)${S.spacing.hold ? ` · ${S.spacing.hold}구는 앵글 때문에 판정 안 함` : ""}</p>` : ""}</div>
+    <div class="card"><div class="eyebrow">잘한 점</div>${ptList(S.goods, "g", "✓")}<div class="eyebrow" style="margin-top:12px">고칠 점</div>${ptList(S.bads, "r", "!")}</div>
+    ${S.top.map(drillHTML).join("")}
+    ${best ? `<div class="card"><div class="eyebrow">샷 하이라이트 · 눌러서 자세히</div><div class="duo">${card(best, "가장 잘한 샷")}${worst ? card(worst, "가장 아쉬운 샷") : ""}</div></div>` : ""}
+    ${S.shots.length ? `<div class="card"><div class="spread"><div class="eyebrow">모든 샷 (${S.shots.length})</div></div><div class="hscroll">${S.shots.map(x => card(x)).join("")}</div></div>` : ""}
+    ${multi ? `<div class="card"><div class="eyebrow">영상별 리포트</div><ul class="list">${sess.items.map((x, ci) => `<li><div class="grow"><div class="t">${esc(x.label)} <span class="s">${esc(x.sub || "")}</span></div></div><button class="btn sm" data-detail="${ci}">리포트</button></li>`).join("")}</ul></div>` : ""}
+    <button class="btn" id="sDetail" style="width:100%">자세한 리포트 (항목별 점수 · 프레임 보고 고치기)</button>
+    <p class="hint" style="margin-top:10px">점수와 기준(팔꿈치 130°, 거리 범위, 배점)은 검증 중인 추정값이에요. 같은 자리에서 찍은 영상끼리 비교할 때 의미가 있어요.${median(S.yaw) != null && Math.abs(median(S.yaw)) > 30 ? ` 이번 영상은 비스듬한 앵글(골반 방향 ${Math.round(median(S.yaw))}°)이라 거리는 판정하지 않았어요.` : ""}</p>`;
+  const body = $("sessBody");
+  body.querySelectorAll("[data-shot]").forEach(b => b.onclick = () => { const [ci, i] = b.dataset.shot.split(":").map(Number); openShot(S.shots.find(x => x.ci === ci && x.i === i), hooks); });
+  body.querySelectorAll("[data-detail]").forEach(b => b.onclick = () => hooks.openDetail(+b.dataset.detail));
+  body.querySelectorAll("[data-practice]").forEach(b => b.onclick = () => { togglePractice(b.dataset.practice, b.dataset.title); renderSession(sess, hooks); });
+  $("sDetail").onclick = () => multi ? hooks.openAll() : hooks.openDetail(0);
+}
+
+// ---------- 샷 하나 (아래에서 올라오는 창) ----------
+function openShot(x, hooks) {
+  if (!x) return;
+  const el = $("shotSheet"), src = hooks.shotImg(x.ci, x.i), ic = { g: "✓", r: "!", n: "·" };
+  el.innerHTML = `<div class="grab"></div><div class="spread" style="margin-bottom:8px"><div><b style="font-size:18px">${esc(x.kind)}</b> <span class="${clsOf(x.score)}" style="font-weight:800">${x.score == null ? "점수 없음" : x.score + "점"}</span> <span class="hint">${esc(x.grade || "")} · ${esc(x.t)}</span></div><button class="btn sm" data-close>닫기</button></div>
+    ${src ? `<img class="big" src="${src}" alt="공 맞힌 순간">` : ""}
+    <video id="shotVid" playsinline muted controls hidden></video>
+    <div class="row" style="margin:10px 0"><button class="btn" id="shotPlay" style="flex:1">▶ 영상 0.5배속</button><button class="btn" id="shotFix" style="flex:1">자세히 · 고치기</button></div>
+    <ul class="pts">${x.fb.map(f => `<li><span class="ic ${f.type}">${ic[f.type] || "·"}</span><div><b>${esc(f.title)}</b><span>${esc(f.why)}</span></div></li>`).join("")}</ul>`;
+  sheet(el, true);
+  $("shotPlay").onclick = () => { const v = $("shotVid"); v.hidden = false; hooks.play(v, x.ci, x.i); };
+  $("shotFix").onclick = () => { sheet(el, false); hooks.openDetail(x.ci); };
+}
+function sheet(el, on) {
+  el.hidden = !on; $("dim").hidden = !on;
+  if (!on) el.querySelectorAll("video").forEach(v => v.pause());
+}
+document.addEventListener("click", (e) => {
+  if (e.target.matches("[data-close]") || e.target.id === "dim") document.querySelectorAll(".bottom").forEach(b => sheet(b, false));
+});
+
+// ---------- 친구 공유 카드 (1080×1350 이미지) ----------
+function loadImg(src) { return new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
+function wrapText(ctx, text, x, y, maxW, lh, maxLines = 2) {
+  let line = "", lines = 0;
+  for (const ch of String(text)) {
+    if (ctx.measureText(line + ch).width > maxW && line) { ctx.fillText(line, x, y); y += lh; line = ch; if (++lines >= maxLines - 1 && ctx.measureText(line).width > maxW) break; }
+    else line += ch;
+  }
+  if (line) ctx.fillText(line, x, y);
+  return y + lh;
+}
+async function drawCard(sess, hooks, withPhoto) {
+  const S = sess.summary, W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const c = cv.getContext("2d");
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0f3d2a"); g.addColorStop(1, "#1b6b47");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.fillStyle = "#d4f03c"; c.beginPath(); c.arc(110, 110, 44, 0, 7); c.fill();
+  c.fillStyle = "#fff"; c.font = `800 46px ${FONT}`; c.fillText("테니스 스윙 리포트", 180, 98);
+  c.font = `500 32px ${FONT}`; c.globalAlpha = .8; c.fillText(`${sess.date.replace(/-/g, ".")} · 샷 ${S.nShots}개 자동 분석`, 180, 146); c.globalAlpha = 1;
+  // 점수 고리
+  const cx = 250, cy = 420, r = 150;
+  c.lineWidth = 34; c.strokeStyle = "rgba(255,255,255,.16)"; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke();
+  c.strokeStyle = "#d4f03c"; c.lineCap = "round"; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.max(0.01, (S.avg || 0) / 100)); c.stroke();
+  c.fillStyle = "#fff"; c.textAlign = "center"; c.font = `800 120px ${FONT}`; c.fillText(S.avg == null ? "–" : S.avg, cx, cy + 40);
+  c.font = `600 30px ${FONT}`; c.fillText("평균 샷 점수", cx, cy + 90); c.textAlign = "left";
+  // 사진
+  const best = S.shots.filter(x => x.score != null).sort((a, b) => b.score - a.score)[0];
+  const ph = withPhoto && best ? await loadImg(hooks.shotImg(best.ci, best.i)) : null;
+  if (ph) {
+    const x = 500, y = 250, s = 500;
+    c.save(); c.beginPath(); c.roundRect ? c.roundRect(x, y, s, s, 36) : c.rect(x, y, s, s); c.clip(); c.drawImage(ph, x, y, s, s); c.restore();
+    c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(x, y + s - 70, s, 70);
+    c.fillStyle = "#fff"; c.font = `700 30px ${FONT}`; c.fillText(`베스트 샷 · ${best.kind} ${best.score}점`, x + 24, y + s - 24);
+  } else {
+    c.fillStyle = "#d4f03c"; c.font = `800 52px ${FONT}`; c.fillText(S.grade || "", 520, 400);
+    c.fillStyle = "#fff"; c.font = `500 34px ${FONT}`; c.fillText(`점수 낸 샷 ${S.nScored}구`, 520, 460);
+  }
+  // 과제 막대
+  const bar = (y, label, pct, note) => {
+    c.fillStyle = "#fff"; c.font = `700 36px ${FONT}`; c.fillText(label, 80, y);
+    c.textAlign = "right"; c.font = `800 44px ${FONT}`; c.fillText(pct == null ? "–" : pct + "%", W - 80, y); c.textAlign = "left";
+    c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(80, y + 24, W - 160, 22);
+    if (pct != null) { c.fillStyle = pct >= GOAL ? "#d4f03c" : "#fbbf77"; c.fillRect(80, y + 24, (W - 160) * pct / 100, 22); }
+    c.fillStyle = "#fff"; c.fillRect(80 + (W - 160) * GOAL / 100 - 2, y + 14, 4, 42);
+    c.font = `500 26px ${FONT}`; c.globalAlpha = .8; c.fillText(note, 80, y + 92); c.globalAlpha = 1;
+  };
+  bar(860, "포핸드 컴팩트 테이크백", S.task1.pct, S.task1.pct == null ? "판정한 포핸드 없음" : `${S.task1.pct >= GOAL ? "목표 달성" : "목표 " + GOAL + "%까지 " + (GOAL - S.task1.pct) + "%p"} · 포핸드 ${S.task1.n}구`);
+  bar(1020, "백핸드 거리 맞추기", S.bhSpacing.pct, S.bhSpacing.pct == null ? "이번엔 판정 못 함" : `${S.bhSpacing.pct >= GOAL ? "목표 달성" : "목표 " + GOAL + "%까지 " + (GOAL - S.bhSpacing.pct) + "%p"} · 백핸드 ${S.bhSpacing.n}구`);
+  // 잘한 점 / 이번 주 훈련
+  c.fillStyle = "#fff"; c.font = `700 32px ${FONT}`;
+  let y = 1180;
+  if (S.goods[0]) { c.fillStyle = "#d4f03c"; c.fillText("✓", 80, y); c.fillStyle = "#fff"; y = wrapText(c, S.goods[0].t[0], 130, y, W - 210, 42, 1); }
+  if (S.top[0]) { c.fillStyle = "#fbbf77"; c.fillText("→", 80, y); c.fillStyle = "#fff"; wrapText(c, "이번 주 훈련: " + S.top[0].title, 130, y, W - 210, 42, 1); }
+  c.font = `500 22px ${FONT}`; c.globalAlpha = .6; c.fillText("자동 분석 결과 · 기준은 검증 중인 추정값", 80, H - 40); c.globalAlpha = 1;
+  return cv;
+}
+export async function openShare(sess, hooks) {
+  const el = $("shareSheet");
+  const draw = async () => { const cv = await drawCard(sess, hooks, $("sharePhoto").checked); $("shareImg").src = cv.toDataURL("image/png"); return cv; };
+  sheet(el, true);
+  let cv = await draw();
+  $("sharePhoto").onchange = async () => { cv = await draw(); };
+  const fileOf = () => new Promise(r => cv.toBlob(b => r(new File([b], `테니스리포트_${sess.date}.png`, { type: "image/png" })), "image/png"));
+  const text = `테니스 스윙 리포트 ${md(sess.date)} · 평균 ${sess.summary.avg ?? "–"}점`;
+  $("shareGo").onclick = async () => {
+    const f = await fileOf();
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: "테니스 스윙 리포트", text }); } catch (e) {} }
+    else download(f);
+  };
+  $("shareSave").onclick = async () => download(await fileOf());
+}
+function download(f) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
+
+// ---------- 기록 탭 ----------
+// 과제별 작은 선 그래프(한 그래프에 한 계열, 목표선 점선). 점을 누르면 그날 값이 아래에 나옴. 샘플 3구 미만은 속 빈 점.
+function lineChart(id, title, pts, { goal = null, unit = "%", nOf = null } = {}) {
+  const W = 340, H = 150, L = 34, R = 14, T = 12, B = 24, n = pts.length;
+  const xs = (i) => n === 1 ? (L + W - R) / 2 : L + (W - L - R) * i / (n - 1), ys = (v) => T + (H - T - B) * (1 - v / 100);
+  const ok = pts.map((p, i) => ({ ...p, i })).filter(p => p.v != null);
+  let path = "", pen = false;
+  pts.forEach((p, i) => { if (p.v == null) { pen = false; return; } path += `${pen ? "L" : "M"}${xs(i).toFixed(1)},${ys(p.v).toFixed(1)}`; pen = true; });
+  const last = ok[ok.length - 1];
+  const lbl = (i) => `<text x="${xs(i)}" y="${H - 6}" font-size="10" fill="#5f6d65" text-anchor="middle">${md(pts[i].date)}</text>`;
+  const xl = n <= 4 ? pts.map((_, i) => lbl(i)).join("") : lbl(0) + lbl(Math.floor((n - 1) / 2)) + lbl(n - 1);
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)} 추이">
+    ${[0, 50, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${ys(v)}" y2="${ys(v)}" stroke="#e3e8e2"/><text x="${L - 6}" y="${ys(v) + 3}" font-size="10" fill="#5f6d65" text-anchor="end">${v}</text>`).join("")}
+    ${goal != null ? `<line x1="${L}" x2="${W - R}" y1="${ys(goal)}" y2="${ys(goal)}" stroke="#16211b" stroke-dasharray="4 4" stroke-width="1"/><text x="${W - R}" y="${ys(goal) - 4}" font-size="10" fill="#16211b" text-anchor="end">목표 ${goal}${unit}</text>` : ""}
+    <path d="${path}" fill="none" stroke="#1b6b47" stroke-width="2" stroke-linejoin="round"/>
+    ${ok.map(p => `<circle cx="${xs(p.i)}" cy="${ys(p.v)}" r="5" fill="${p.n != null && p.n < 3 ? "#fff" : "#1b6b47"}" stroke="#fff" stroke-width="2"/>${p.n != null && p.n < 3 ? `<circle cx="${xs(p.i)}" cy="${ys(p.v)}" r="4" fill="none" stroke="#1b6b47" stroke-width="2"/>` : ""}`).join("")}
+    ${last ? `<text x="${Math.min(xs(last.i), W - R - 2)}" y="${ys(last.v) - 10}" font-size="12" font-weight="700" fill="#16211b" text-anchor="${n > 1 ? "end" : "middle"}">${last.v}${unit}</text>` : ""}
+    ${xl}
+    ${pts.map((_, i) => `<rect data-i="${i}" x="${xs(i) - (n > 1 ? (W - L - R) / (n - 1) / 2 : 40)}" y="0" width="${n > 1 ? (W - L - R) / (n - 1) : 80}" height="${H - B}" fill="transparent"/>`).join("")}
+  </svg>`;
+  return `<div class="card chart" id="${id}"><h3>${esc(title)}</h3>${svg}<div class="note">${ok.length ? "점을 누르면 그날 값을 보여 줘요" + (pts.some(p => p.n != null && p.n < 3) ? " · 속 빈 점 = 3구 미만" : "") : "아직 판정한 기록이 없어요"}</div></div>`;
+}
+function bindChart(id, pts, fmt) {
+  const el = $(id); if (!el) return;
+  el.querySelectorAll("rect[data-i]").forEach(r => {
+    const show = () => { const p = pts[+r.dataset.i]; el.querySelector(".note").textContent = fmt(p); };
+    r.addEventListener("click", show); r.addEventListener("pointerenter", show);
+  });
+}
+export function renderHistory(onChange = () => {}) {
+  const H = loadHistory(), P = practice(), box = $("histBody");
+  if (!H.length) {
+    box.innerHTML = `<div class="card"><h2>아직 기록이 없어요</h2><p class="muted" style="margin:0">영상을 분석하면 날짜별로 과제 달성률이 여기에 쌓여요. 매번 같은 자리에서 찍으면 변화를 믿을 수 있어요.</p></div>`
+      + (P.length ? `<div class="card"><h2>훈련 기록</h2><p class="muted" style="margin:0">최근 7일 ${weekPractice().length}회</p></div>` : "");
+    return;
+  }
+  const last = H[H.length - 1], prev = H.length > 1 ? H[H.length - 2] : null;
+  const t1 = H.map(e => ({ date: e.date, v: e.t1.pct, n: e.t1.n, e })), bh = H.map(e => ({ date: e.date, v: e.bh.pct, n: e.bh.n, e })), sc = H.map(e => ({ date: e.date, v: e.avg, n: e.scored, e }));
+  const yawTxt = (y) => y == null ? "" : Math.abs(y) <= 30 ? `정면 대각 ${y > 0 ? "+" : ""}${Math.round(y)}°` : `비스듬 ${y > 0 ? "+" : ""}${Math.round(y)}° · 거리 판정 빠짐`;
+  box.innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="l">과제 ① 최근</div><div class="v">${last.t1.pct == null ? "–" : last.t1.pct + "%"}</div><div class="s">${prev && last.t1.pct != null && prev.t1.pct != null ? `지난번 ${prev.t1.pct}%` : `목표 ${GOAL}%`}</div></div>
+      <div class="tile"><div class="l">분석 기록</div><div class="v">${H.length}</div><div class="s">${md(H[0].date)} 부터</div></div>
+      <div class="tile"><div class="l">최근 7일 훈련</div><div class="v">${weekPractice().length}회</div><div class="s">결과 화면에서 기록</div></div>
+    </div>
+    ${lineChart("chT1", "과제 ① 포핸드 팔꿈치 굽힘 %", t1, { goal: GOAL })}
+    ${lineChart("chBH", "과제 ② 백핸드 거리 알맞음 %", bh, { goal: GOAL })}
+    ${lineChart("chSc", "평균 샷 점수", sc, { unit: "점" })}
+    <div class="card"><div class="spread"><h2 style="margin:0">분석 기록</h2><button class="btn sm" id="hCsv">CSV 저장</button></div>
+      <ul class="list hist">${[...H].reverse().map(e => `<li><div class="grow"><div class="t">${md(e.date)} · ${esc(e.title)}</div>
+        <div class="s">평균 ${e.avg ?? "–"}점 · ① ${e.t1.pct ?? "–"}% (${e.t1.n}구) · ② ${e.bh.pct ?? "–"}% (${e.bh.n}구) · 샷 ${e.shots}개${e.yaw != null ? ` · ${yawTxt(e.yaw)}` : ""}</div></div>
+        <button class="btn sm" data-del="${esc(e.key)}" aria-label="이 기록 지우기">지우기</button>
+        <details><summary>그날 피드백</summary>${e.top.length ? `<p style="margin:6px 0">이번 주 훈련: <b>${esc(e.top[0].title)}</b> (샷당 −${e.top[0].avg}점)</p>` : ""}${e.goods.length ? `<p style="margin:4px 0">✓ ${e.goods.map(esc).join(" · ")}</p>` : ""}${e.bads.length ? `<p style="margin:4px 0">! ${e.bads.map(esc).join(" · ")}</p>` : ""}</details></li>`).join("")}</ul>
+      <p class="hint">기록은 이 폰 브라우저에만 저장돼요. 같은 영상을 다시 분석하면 그 기록을 바꿔요.</p></div>
+    ${P.length ? `<div class="card"><h2>훈련 기록</h2><ul class="list">${[...P].reverse().slice(0, 14).map(p => `<li><div class="grow"><div class="t">${md(p.date)}</div><div class="s">${esc(p.title)}</div></div></li>`).join("")}</ul></div>` : ""}`;
+  const fmt = (unit, what) => (p) => p.v == null ? `${md(p.date)} · 판정 못 함` : `${md(p.date)} · ${p.v}${unit} (${what(p.e)}) · ${p.e.title}`;
+  bindChart("chT1", t1, fmt("%", e => `포핸드 ${e.t1.n}구 중 ${e.t1.bent}구`));
+  bindChart("chBH", bh, fmt("%", e => `백핸드 ${e.bh.n}구 중 ${e.bh.ok}구`));
+  bindChart("chSc", sc, fmt("점", e => `점수 낸 샷 ${e.scored}구`));
+  box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    if (!confirm("이 기록을 지울까요? 되돌릴 수 없어요.")) return;
+    store(H_KEY, load(H_KEY).filter(x => x.key !== b.dataset.del)); renderHistory(onChange); onChange();
+  });
+  $("hCsv").onclick = () => {
+    const rows = [["date", "title", "clips", "shots", "scored", "avg_score", "task1_bent_pct", "task1_n", "task2_bh_ok_pct", "task2_n", "spacing_all_pct", "spacing_n", "top_drill", "yaw_median"]]
+      .concat(H.map(e => [e.date, `"${e.title}"`, e.clips, e.shots, e.scored, e.avg ?? "", e.t1.pct ?? "", e.t1.n, e.bh.pct ?? "", e.bh.n, e.sp.pct ?? "", e.sp.n, `"${e.top[0] ? e.top[0].title : ""}"`, e.yaw ?? ""]));
+    download(new File(["﻿" + rows.map(r => r.join(",")).join("\n")], "테니스_과제기록.csv", { type: "text/csv" }));
+  };
+}

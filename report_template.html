@@ -193,6 +193,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 
 <script>
 {
+// 폰 앱 안(부모 창)에서 열리면 오류·요약을 부모에게 알림. 앱은 이 요약으로 모바일 결과 화면·과제 기록을 만든다 (계산은 여기 한 곳, 2026-12-19).
+const EMBED = window.parent !== window;
+if (EMBED) window.addEventListener("error", (e) => parent.postMessage({ type: "report-error", msg: String(e.message || e) }, "*"));
 // RAW = 영상 하나의 데이터(D) 또는 종합 리포트 {title, hand, clips: [D, ...]} (combine.py)
 const RAW = /*__DATA__*/null;
 const MULTI = Array.isArray(RAW.clips);
@@ -627,6 +630,26 @@ function renderSummary() {
 
   if (MULTI) renderOverall(all, st, top, avg);
   renderKindAcc();
+  if (EMBED) {
+    const bh = grounds.filter(x => isBH(x.s.kind)), bhOk = bh.filter(x => x.m.sp >= num("thLo") && x.m.sp <= num("thHi")).length;
+    parent.postMessage({ type: "summary", data: {
+      avg, grade: grade(avg), nShots: all.length, nF, nB, nScored: scored.length, nClips: CL.length,
+      task1: { pct, bent, n: fh.length, excl: nElOut, goal: num("thPct"), th: num("thEl") },
+      spacing: { ok: spOk, n: grounds.length, pct: grounds.length ? Math.round(100 * spOk / grounds.length) : null, hold: all.filter(x => isGround(x.s) && x.m.spHold).length },
+      bhSpacing: { ok: bhOk, n: bh.length, pct: bh.length ? Math.round(100 * bhOk / bh.length) : null, total: nB },
+      top: top.map(b => {
+        const d = DRILLS[b.id];
+        const now = b.id === "elbow" ? `굽힘 ${fh.length}구 중 ${bent}구(${pct}%), 팔꿈치·준비 시간에서 샷당 −${b.avg.toFixed(1)}점` : `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
+        return { id: b.id, title: d.title, cue: d.cue, why: d.why, steps: d.steps, pass: d.pass(now), avg: +b.avg.toFixed(1), weak: b.weak, bad: BAD_TXT[b.id] };
+      }),
+      goods: goods.map(g => ({ id: g.id, t: GOOD_TXT[g.id], n: g.n, d: g.d })),
+      bads: bads.map(b => ({ id: b.id, t: BAD_TXT[b.id], n: b.n, d: b.d })),
+      items: st.map(x => ({ k: x.k, label: ITEMS[x.k].label, short: ITEMS[x.k].short, avg: x.avg, loss: x.loss, n: x.n })),
+      shots: all.map(x => ({ ci: x.s.ci, i: x.s.i, kind: x.s.kind, contact: x.s.contact, t: x.C.t(x.s.contact), score: x.sc ? x.sc.score : null,
+        grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ type: f.type, title: f.title, why: f.why })) })),
+      yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),
+    } }, "*");
+  }
 }
 
 // ---------- 종합 리포트: 총평 · 랠리별 점수 ----------
@@ -854,6 +877,7 @@ function build() {
   };
 }
 build(); renderAll();
+if (EMBED) parent.postMessage({ type: "report-ready" }, "*");
 }
 </script>
 </body>

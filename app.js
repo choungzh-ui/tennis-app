@@ -1,6 +1,7 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC } from "./pipeline.js?v=33cd77ee";
-import { findRallies, clock } from "./rally.js?v=33cd77ee";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC } from "./pipeline.js?v=226cf344";
+import { findRallies, clock } from "./rally.js?v=226cf344";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=226cf344";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -26,8 +27,9 @@ function bindSettings() {
 // ---------- 탭 ----------
 function tab(name) {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-  for (const t of ["home", "guide", "set"]) $("tab-" + t).hidden = t !== name;
+  for (const t of ["home", "hist", "guide", "set"]) $("tab-" + t).hidden = t !== name;
   if (name === "set") bindSettings();
+  if (name === "hist") renderHistory();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => tab(b.dataset.tab));
@@ -125,10 +127,10 @@ async function runClips(files) {
     }
   }
   finish();
-  if (files.length === 1 && items[0] && items[0].full) {
-    if (Q.get("cmp")) devCompare(items[0].full);
-    if (items[0].full.shots.length) openItem(0);
-  }
+  if (Q.get("cmp") && items[0] && items[0].full) devCompare(items[0].full);
+  sessDate = videoDate(files[0].name, files[0].lastModified);
+  sessKey = "clips:" + files.map(f => f.name).sort().join("|");
+  openSession();
 }
 function finish() { stopped = stop; lastSec = (performance.now() - workT0) / 1000; endWork(); showResults(); }
 
@@ -196,6 +198,9 @@ $("goRally").onclick = async () => {
     }
   }
   finish();
+  sessDate = videoDate(match.stem, match.file.lastModified);
+  sessKey = "match:" + match.stem + ":" + sel.map(s => s.no).join(",");
+  openSession();
 };
 
 function showResults() {
@@ -204,18 +209,76 @@ function showResults() {
   if (!items.length) return;
   const nShots = ok.reduce((a, x) => a + x.D.shots.length, 0);
   $("resSum").textContent = `영상 ${items.length}개 · 스윙 ${nShots}개 · ${fmtSec(lastSec)} 걸림${stopped ? " · 중간에 멈춤" : ""}`;
-  $("openAll").hidden = ok.length < 2;
-  $("openAll").textContent = `종합 리포트 보기 (영상 ${ok.length}개)`;
-  $("resList").innerHTML = items.map((x, i) => `<li><div class="grow"><div class="t">${esc(x.label)} <span class="s">${esc(x.sub || "")}</span></div>
-    <div class="s">${x.err ? `<span class="chip bad">실패</span>${esc(x.err)}` : x.D.shots.length ? esc(kindsTxt(x.D)) : '<span class="chip warn">스윙 없음</span>랠리가 아니거나 선수를 못 찾았어요 (종합 리포트에서 뺌)'}</div></div>
-    ${x.D && x.D.shots.length ? `<button class="btn sm" data-open="${i}">리포트</button>` : ""}</li>`).join("");
-  document.querySelectorAll("#resList [data-open]").forEach(b => b.onclick = () => openItem(+b.dataset.open));
-  $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("openSess").hidden = !ok.length;
+  const bad = items.filter(x => x.err || !x.D.shots.length);
+  $("resList").innerHTML = bad.map(x => `<li><div class="grow"><div class="t">${esc(x.label)} <span class="s">${esc(x.sub || "")}</span></div>
+    <div class="s">${x.err ? `<span class="chip bad">실패</span>${esc(x.err)}` : '<span class="chip warn">스윙 없음</span>랠리가 아니거나 선수를 못 찾았어요 (결과에서 뺌)'}</div></div></li>`).join("");
 }
+$("openSess").onclick = () => openSession();
 
-// ---------- 리포트 보기 ----------
-let viewStack = [];  // [{kind: "all"} | {kind: "one", i}]
+// ---------- 오류 알림 (폰에서 원인을 볼 수 있게) ----------
+let toastTimer = null;
+function toast(msg, action = null) {
+  const el = $("toast");
+  el.innerHTML = `<div class="spread"><span>${esc(msg)}</span><button class="btn sm" id="toastX" aria-label="닫기">✕</button></div>${action ? `<button class="btn sm" id="toastAct" style="margin-top:8px">${esc(action.label)}</button>` : ""}`;
+  el.hidden = false;
+  $("toastX").onclick = () => { el.hidden = true; };
+  if (action) $("toastAct").onclick = () => { el.hidden = true; action.fn(); };
+  clearTimeout(toastTimer); if (!action) toastTimer = setTimeout(() => { el.hidden = true; }, 12000);
+}
+window.addEventListener("error", (e) => toast("오류: " + (e.message || e)));
+window.addEventListener("unhandledrejection", (e) => { const m = (e.reason && e.reason.message) || String(e.reason); if (m !== STOPPED) toast("오류: " + m); });
+
+// ---------- 결과 화면 (모바일) ----------
+// 점수·피드백은 리포트(report_template.html) 계산을 보이지 않게 돌려 받은 요약을 그대로 씀
+let sess = null, sessDate = "", sessKey = "";
 const okItems = () => items.filter(x => x.D && x.D.shots.length);
+const noImgs = (D) => ({ ...D, shots: D.shots.map(s => ({ ...s, imgs: {} })) });
+async function summaryHTML() {
+  const ok = okItems();
+  return ok.length === 1 ? reportHTML(noImgs(ok[0].D)) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title);
+}
+async function openSession(refresh = false) {
+  const ok = okItems();
+  if (!ok.length) { showResults(); return; }
+  if (!refresh) {
+    $("sess").hidden = false; document.body.style.overflow = "hidden"; $("sess").scrollTo(0, 0);
+    $("sessBody").innerHTML = `<p class="muted" style="padding:40px 0;text-align:center">결과 정리하는 중…</p>`;
+  }
+  try {
+    const summary = await reportSummary(await summaryHTML());
+    sess = { key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : "오늘의 스윙", date: sessDate, items: ok, summary };
+    const e = makeEntry(sess);
+    sess.prev = prevEntry(e);
+    saveEntry(e);
+    renderSession(sess, hooks);
+  } catch (err) {
+    console.error(err);
+    $("sessBody").innerHTML = `<div class="card"><h2>결과를 정리하지 못했어요</h2><p class="muted">${esc(err.message)}</p><button class="btn" id="sRetry">다시 시도</button> <button class="btn" id="sRaw">자세한 리포트 열기</button></div>`;
+    $("sRetry").onclick = () => openSession(); $("sRaw").onclick = () => hooks.openDetail(0);
+  }
+}
+const hooks = {
+  openDetail: (ci) => { const x = okItems()[ci]; if (!x) return; viewStack = [{ kind: "one", i: items.indexOf(x) }]; show(viewStack[0]); },
+  openAll: () => { viewStack = [{ kind: "all" }]; show(viewStack[0]); },
+  shotImg: (ci, i) => {
+    const x = okItems()[ci], s = x && x.D.shots[i];
+    if (!s) return null;
+    const im = s.imgs || {}, v = im[s.contact] || im[s.contact_auto] || im[s.backswing_auto] || Object.values(im)[0];
+    return v ? "data:image/jpeg;base64," + v : null;
+  },
+  play: (v, ci, i) => {  // 접촉 1.2초 전 ~ 0.6초 후, 0.5배속 (리포트 ▶ 영상과 같음)
+    const x = okItems()[ci], D = x.D, tc = (D.t0 || 0) + D.ts[D.shots[i].contact];
+    const go = () => { v.currentTime = Math.max(0, tc - 1.2); v.playbackRate = 0.5; v.play().catch(() => {}); };
+    v.ontimeupdate = () => { if (v.currentTime >= tc + 0.6) v.pause(); };
+    if (v.getAttribute("src") !== x.url) { v.src = x.url; v.addEventListener("loadedmetadata", go, { once: true }); } else go();
+  },
+};
+$("sClose").onclick = () => { $("sess").hidden = true; document.body.style.overflow = ""; showResults(); };
+$("sShare").onclick = () => { if (sess) openShare(sess, hooks).catch(e => toast("공유 이미지를 못 만들었어요: " + e.message)); };
+
+// ---------- 자세한 리포트 (기존 리포트 화면) ----------
+let viewStack = [];  // [{kind: "all"} | {kind: "one", i}]
 async function fullOf(x) {
   if (x.full) return x.full;
   $("vTitle").textContent = `${x.label} · 사진 만드는 중…`;
@@ -229,17 +292,34 @@ async function render(v, forSave = false) {
   const x = items[v.i], D = await fullOf(x);
   return reportHTML({ ...D, src: forSave ? savedSrc(x) : x.url });
 }
+// 리포트는 srcdoc(같은 출처)로 열고, 다 그려지면 리포트가 'report-ready'를 알려 줌. 오류·시간 초과는 화면에 표시 (2026-12-19: 폰에서 빈 화면)
+let frameListener = null, frameTimer = null;
+function viewerError(msg, html) {
+  $("vTitle").textContent = "리포트를 열지 못했어요";
+  toast("리포트 오류: " + msg, html ? { label: "새 창으로 열어 보기", fn: () => window.open(URL.createObjectURL(new Blob([html], { type: "text/html" }))) } : null);
+}
+function loadFrame(html, name) {
+  const f = $("frame");
+  let ready = false;
+  if (frameListener) window.removeEventListener("message", frameListener);
+  frameListener = (e) => {
+    if (e.source !== f.contentWindow || !e.data) return;
+    if (e.data.type === "report-ready") { ready = true; $("vTitle").textContent = name; }
+    else if (e.data.type === "report-error") viewerError(e.data.msg, html);
+  };
+  window.addEventListener("message", frameListener);
+  clearTimeout(frameTimer);
+  frameTimer = setTimeout(() => { if (!ready) viewerError("20초 안에 열리지 않았어요", html); }, 20000);
+  f.srcdoc = html;
+}
 async function show(v) {
   const name = v.kind === "all" ? `종합 리포트 · ${title}` : items[v.i].label;
   $("viewer").hidden = false; document.body.style.overflow = "hidden";
-  $("vBack").textContent = viewStack.length > 1 ? "← 종합으로" : "← 돌아가기";
+  $("vBack").textContent = viewStack.length > 1 ? "← 종합으로" : "← 결과로";
   $("vTitle").textContent = name + " · 여는 중…";
-  const html = await render(v);
-  $("vTitle").textContent = name;
-  $("frame").src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  try { loadFrame(await render(v), name); }
+  catch (e) { console.error(e); viewerError(e.message); }
 }
-function openItem(i) { viewStack = [{ kind: "one", i }]; show(viewStack[0]); }
-$("openAll").onclick = () => { viewStack = [{ kind: "all" }]; show(viewStack[0]); };
 window.addEventListener("message", (e) => {
   if (e.source !== $("frame").contentWindow || !e.data || e.data.type !== "open-clip") return;
   const x = okItems()[e.data.i]; if (!x) return;
@@ -247,8 +327,10 @@ window.addEventListener("message", (e) => {
 });
 $("vBack").onclick = () => {
   viewStack.pop();
-  if (viewStack.length) show(viewStack[viewStack.length - 1]);  // 종합으로 돌아가면 고친 내용을 다시 읽어 반영
-  else { $("viewer").hidden = true; document.body.style.overflow = ""; $("frame").src = "about:blank"; }
+  if (viewStack.length) { show(viewStack[viewStack.length - 1]); return; }  // 종합으로 돌아가면 고친 내용을 다시 읽어 반영
+  $("viewer").hidden = true; $("frame").srcdoc = "";
+  if ($("sess").hidden) document.body.style.overflow = "";
+  else openSession(true);  // 리포트에서 고친 내용(공 위치·샷 종류)을 결과 화면·기록에 반영
 };
 $("vSave").onclick = async () => {
   const v = viewStack[viewStack.length - 1]; if (!v) return;
