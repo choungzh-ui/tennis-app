@@ -1,8 +1,9 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, frames, roiRGBA } from "./video.js?v=3cdfcdaf";
-import * as A from "./analysis.js?v=3cdfcdaf";
-import * as B from "./ball.js?v=3cdfcdaf";
+import { openVideo, frames, roiRGBA } from "./video.js?v=33cd77ee";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=33cd77ee";
+import * as A from "./analysis.js?v=33cd77ee";
+import * as B from "./ball.js?v=33cd77ee";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -26,18 +27,19 @@ async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=3cdfcdaf", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=33cd77ee", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
 }
 
-export async function analyze(file, { hand = "r", delegate = "GPU", onStatus = () => {}, onProgress = () => {}, debug = false, pose = null } = {}) {
+// input = File 또는 이미 연 영상(openVideo / segment 결과). name = 리포트에 쓸 이름(기본: 파일 이름)
+export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = () => {}, onProgress = () => {}, debug = false, pose = null, name = null } = {}) {
   // pose (개발용): PC 리포트의 포즈를 그대로 써서 공·접촉 계산만 비교 → 차이가 포즈 때문인지 이식 오류인지 가름
   log = onStatus;
   const t0 = performance.now();
   log("영상 여는 중…");
-  const V = await openVideo(file);
+  const V = input.dec ? input : await openVideo(input);
   const L = pose ? null : await getLandmarker(delegate);
   const detect = (cv) => L.detect(cv);
   const { n, W, H, fps } = V;
@@ -95,10 +97,27 @@ export async function analyze(file, { hand = "r", delegate = "GPU", onStatus = (
     return { contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind: A.classify(P, c, Hpx, hand),
       ball, ball_auto: ball != null, ball_frame: ball ? c : null, a, b, box: A.cropBox(P, a, b, Hpx, W, H), imgs: [] };
   });
-  // 2차 디코딩: 샷 구간 사진만 잘라서 저장 (PC와 같이 360px JPEG)
+  await photos(V, shots);
+  const r1 = (x) => fin(x) ? Math.round(x * 10) / 10 : null;
+  name = name || V.name.replace(/\.[^.]+$/, "");
+  const D = {
+    video: name, fps, ts: V.ts.map(x => Math.round(x * 1000) / 1000), n, W, H, Hpx: Math.round(Hpx * 10) / 10, hand,
+    kp: A.KP_NAMES,
+    pose: P.map(fr => fr.map(p => [r1(p[0]), r1(p[1]), fin(p[2]) ? Math.round(p[2] * 100) / 100 : 0])),
+    world: Wd.map(fr => fr.map(p => p.map(x => fin(x) ? Math.round(x * 1e4) / 1e4 : null))),
+    speed: v.map(x => fin(x) ? Math.round(x * 100) / 100 : 0),
+    view, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
+    meta: { app: "web-2", delegate, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100 },
+  };
+  if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });
+  return D;
+}
+
+// 샷 구간 사진만 잘라서 저장 (PC와 같이 360px JPEG). 종합 리포트에서 랠리 리포트를 열 때 다시 부른다.
+export async function photos(V, shots) {
   log("사진 만드는 중…");
   const need = new Map();
-  shots.forEach(s => { for (let f = s.a; f <= s.b; f++) need.set(f, (need.get(f) || []).concat([s])); });
+  shots.forEach(s => { s.imgs = []; for (let f = s.a; f <= s.b; f++) need.set(f, (need.get(f) || []).concat([s])); });
   const out = document.createElement("canvas"); out.width = out.height = 360;
   const oc = out.getContext("2d");
   if (need.size) for await (const { i, canvas } of frames(V, (i) => need.has(i))) {
@@ -108,19 +127,28 @@ export async function analyze(file, { hand = "r", delegate = "GPU", onStatus = (
       s.imgs[i - s.a] = out.toDataURL("image/jpeg", 0.72).split(",")[1];
     }
   }
-  const r1 = (x) => fin(x) ? Math.round(x * 10) / 10 : null;
-  const name = file.name.replace(/\.[^.]+$/, "");
-  const D = {
-    video: name, fps, ts: V.ts.map(x => Math.round(x * 1000) / 1000), n, W, H, Hpx: Math.round(Hpx * 10) / 10, hand,
-    kp: A.KP_NAMES,
-    pose: P.map(fr => fr.map(p => [r1(p[0]), r1(p[1]), fin(p[2]) ? Math.round(p[2] * 100) / 100 : 0])),
-    world: Wd.map(fr => fr.map(p => p.map(x => fin(x) ? Math.round(x * 1e4) / 1e4 : null))),
-    speed: v.map(x => fin(x) ? Math.round(x * 100) / 100 : 0),
-    view, shots, src: null,
-    meta: { app: "web-2", delegate, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100 },
-  };
-  if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });
-  return D;
+  return shots;
+}
+
+// combine.py slim()과 같음: 3D 관절 빼고, 샷마다 사진은 준비 자세·공 맞힌 순간 두 장만 (폰 메모리)
+export function slim(D) {
+  const shots = D.shots.map(s => {
+    const keep = {};
+    for (const f of [s.backswing_auto ?? s.backswing, s.contact_auto ?? s.contact]) {
+      const j = f - s.a;
+      const im = Array.isArray(s.imgs) ? s.imgs[j] : (s.imgs || {})[f];
+      if (im) keep[f] = im;
+    }
+    return { ...s, imgs: keep };
+  });
+  const { world, ...rest } = D;
+  return { ...rest, shots };
+}
+
+// 종합 리포트: 계산은 템플릿 JS가 (RAW.clips). app = true면 랠리 리포트 링크를 앱이 연다
+export async function combinedHTML(clips, title) {
+  const tpl = await loadTemplate();
+  return tpl.replace("/*__DATA__*/null", JSON.stringify({ title, clips, app: true }));
 }
 
 export async function reportHTML(D) {

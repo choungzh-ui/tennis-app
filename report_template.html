@@ -362,6 +362,9 @@ const f2 = (v) => v == null ? "–" : v.toFixed(2);
 const f0 = (v) => v == null ? "–" : Math.round(v) + "°";
 const pc = (v) => Math.round(v * 100) + "%";
 const isGround = (s) => s.kind === "포핸드" || isBH(s.kind);
+// 랠리 리포트 링크. 폰 앱(RAW.app)에서는 파일 대신 앱이 그 랠리 리포트를 연다 (postMessage).
+const clipHref = (C, ci) => RAW.app ? `href="#" data-open="${ci}"` : `href="${encodeURI(C.D.video + "_분석.html")}"`;
+if (RAW.app) document.addEventListener("click", (e) => { const a = e.target.closest("[data-open]"); if (a) { e.preventDefault(); parent.postMessage({ type: "open-clip", i: +a.dataset.open }, "*"); } });
 const clipName = (C) => C.D.meta && C.D.meta.rally != null ? `랠리 ${String(C.D.meta.rally).padStart(2, "0")}` : C.D.video;
 
 // ---------- 샷별 피드백 규칙 ----------
@@ -668,7 +671,7 @@ function renderOverall(all, st, top, avg) {
     return `<tr><td><a href="#r${ci}">${esc(clipName(C))}</a></td><td>${esc((C.D.meta && C.D.meta.start) || "–")}</td><td>포 ${k("포핸드")} · 백 ${xs.filter(x => isBH(x.s.kind)).length}${xs.filter(x => !isGround(x.s)).length ? ` · 기타 ${xs.filter(x => !isGround(x.s)).length}` : ""}</td>
       <td><span class="sbar"><span class="${gradeCls(a)}" style="width:${a || 0}%"></span></span><b class="${gradeCls(a)}">${a == null ? "–" : a + "점"}</b></td>
       <td>${low ? `<a href="#shot${sid(low.s)}">${low.s.i + 1}번째 ${esc(low.s.kind)} ${low.sc.score}점</a>` : "–"}</td>
-      <td><a href="${encodeURI(C.D.video + "_분석.html")}">랠리 리포트 ↗</a></td></tr>`;
+      <td><a ${clipHref(C, ci)}>랠리 리포트 ↗</a></td></tr>`;
   }).join("")}</tbody></table>`;
 }
 
@@ -715,7 +718,7 @@ function drawScrub(s) {
 }
 function shotHTML(s) {
   const k = sid(s), C = CL[s.ci];
-  const fixUI = MULTI ? `<p class="hint"><a href="${encodeURI(C.D.video + "_분석.html")}">${esc(clipName(C))} 리포트 열기 ↗</a> 자동 측정이 틀렸으면 거기서 고치면 이 종합 리포트에도 반영돼요(같은 브라우저).</p>`
+  const fixUI = MULTI ? `<p class="hint"><a ${clipHref(C, s.ci)}>${esc(clipName(C))} 리포트 열기 ↗</a> 자동 측정이 틀렸으면 거기서 고치면 이 종합 리포트에도 반영돼요(같은 브라우저).</p>`
     : `<details><summary>프레임 보기·고치기</summary><div class="fix">
         <canvas id="cv${k}" width="420" height="420"></canvas>
         <input type="range" id="rng${k}" min="${s.a}" max="${s.b}" step="1" aria-label="프레임 이동">
@@ -735,7 +738,7 @@ function shotHTML(s) {
 function layoutShots() {
   const order = MULTI ? $("sort").value : "time";
   if (order === "time") {
-    $("shots").innerHTML = CL.map((C, ci) => (MULTI ? `<h3 class="rhead" id="r${ci}">${esc(clipName(C))}${C.D.meta && C.D.meta.start ? ` <span class="hint">원본 ${esc(C.D.meta.start)}</span>` : ""} <a class="hint" href="${encodeURI(C.D.video + "_분석.html")}">랠리 리포트 ↗</a></h3>` : "")
+    $("shots").innerHTML = CL.map((C, ci) => (MULTI ? `<h3 class="rhead" id="r${ci}">${esc(clipName(C))}${C.D.meta && C.D.meta.start ? ` <span class="hint">원본 ${esc(C.D.meta.start)}</span>` : ""} <a class="hint" ${clipHref(C, ci)}>랠리 리포트 ↗</a></h3>` : "")
       + C.S.map(shotHTML).join("")).join("");
   } else {
     const xs = ALL.map(s => ({ s, v: (evalShot(s).sc || {}).score })).filter(x => x.v != null).sort((a, b) => order === "low" ? a.v - b.v : b.v - a.v);
@@ -758,7 +761,7 @@ function bindKind() {
 // 접촉 1.2초 전 ~ 0.6초 후를 0.5배속으로 재생. 영상은 리포트 폴더 기준 상대 경로(D.src)라 리포트와 영상 폴더를 같이 옮겨야 함.
 function playShot(s) {
   const C = CL[s.ci], k = sid(s), v = $("vid" + k), tc = C.D.ts[s.contact];
-  const t0 = Math.max(0, tc - 1.2), t1 = tc + 0.6;
+  const off = C.D.t0 || 0, t0 = off + Math.max(0, tc - 1.2), t1 = off + tc + 0.6;
   const go = () => { v.currentTime = t0; v.playbackRate = 0.5; v.play().catch(() => {}); };
   v.hidden = false; $("vst" + k).textContent = `공 맞힌 순간 ≈ ${tc.toFixed(2)}초 (영상 시간)`;
   v.ontimeupdate = () => { if (v.currentTime >= t1) v.pause(); };

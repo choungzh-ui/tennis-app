@@ -27,32 +27,57 @@ function skipUdta(ab) {
   }
 }
 
-export async function openVideo(file) {
+// 영상 출처: File(폰에서 고른 파일) 또는 개발용 URL(Range 요청). 필요한 부분만 읽는다.
+export function fileSource(file) {
+  return { name: file.name, size: file.size, file, read: async (o, n) => new Uint8Array(await file.slice(o, o + n).arrayBuffer()) };
+}
+export async function urlSource(url) {
+  url = new URL(url, location.href).href;  // 리포트(blob 문서) 안에서도 재생되게 절대 주소로
+  const h = await fetch(url, { headers: { Range: "bytes=0-0" } });
+  const size = +((h.headers.get("Content-Range") || "").split("/")[1] || h.headers.get("Content-Length"));
+  return { name: decodeURIComponent(url.split("/").pop().split("?")[0]), size, url,
+    read: async (o, n) => new Uint8Array(await (await fetch(url, { headers: { Range: `bytes=${o}-${o + n - 1}` } })).arrayBuffer()) };
+}
+
+// 맨 위 상자들을 훑어 ftyp·moov만 읽는다 (긴 경기 영상 3.7GB도 moov는 1MB 정도).
+// mdat(프레임 데이터)는 필요할 때 조금씩 읽음 → 파일 크기와 상관없이 메모리가 적게 든다 (2026-12-19).
+async function readHeader(src) {
+  const parts = [];
+  let o = 0, moov = false;
+  while (o + 8 <= src.size) {
+    const h = await src.read(o, 16), dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+    const type = String.fromCharCode(h[4], h[5], h[6], h[7]);
+    let s = dv.getUint32(0);
+    if (s === 1) s = Number(dv.getBigUint64(8)); else if (s === 0) s = src.size - o;
+    if (s < 8 || !/^[\x20-\x7e©]{4}$/.test(type)) break;
+    if (type === "ftyp" || type === "moov") parts.push(await src.read(o, s));
+    if (type === "moov") moov = true;
+    o += s;
+  }
+  if (!moov) throw new Error("영상 정보(moov)를 찾지 못했어요. 녹화가 끝까지 저장된 mp4/mov 파일인지 확인해 주세요.");
+  const n = parts.reduce((a, p) => a + p.length, 0), ab = new ArrayBuffer(n), u = new Uint8Array(ab);
+  let k = 0; for (const p of parts) { u.set(p, k); k += p.length; }
+  return ab;
+}
+
+export async function openVideo(input) {
   if (!("VideoDecoder" in window)) throw new Error("이 브라우저는 영상 프레임 읽기(WebCodecs)를 지원하지 않아요. 최신 Chrome(안드로이드) 또는 iOS 16.4 이상 Safari에서 열어 주세요.");
-  if (file.size > 1.5e9) throw new Error(`영상이 너무 커요 (${(file.size / 1e9).toFixed(1)}GB). 랠리 하나(1분 안팎)만 잘라서 올려 주세요.`);
-  const ab = await file.arrayBuffer();
+  const src = input.read ? input : fileSource(input);
+  const ab = await readHeader(src);
   skipUdta(ab);
   const mp4 = createFile();
   let info = null, err = null;
-  const samples = [];
   mp4.onError = (m, msg) => { err = msg || m; };
-  mp4.onReady = (i) => {
-    info = i;
-    const tr = i.videoTracks[0];
-    if (!tr) return;
-    mp4.onSamples = (id, user, s) => { for (const x of s) samples.push(x); };
-    mp4.setExtractionOptions(tr.id, null, { nbSamples: Infinity });
-    mp4.start();
-  };
-  const buf = MP4BoxBuffer && MP4BoxBuffer.fromArrayBuffer ? MP4BoxBuffer.fromArrayBuffer(ab, 0) : Object.assign(ab, { fileStart: 0 });
-  mp4.appendBuffer(buf);
+  mp4.onReady = (i) => { info = i; };
+  mp4.appendBuffer(MP4BoxBuffer.fromArrayBuffer(ab, 0));
   mp4.flush();
   if (err) throw new Error("영상 파일을 읽지 못했어요: " + err);
   if (!info || !info.videoTracks.length) throw new Error("영상 트랙을 찾지 못했어요 (mp4/mov 파일인지 확인해 주세요).");
   const tr = info.videoTracks[0];
+  const trak = mp4.getTrackById(tr.id);
+  const samples = trak.samples || [];  // 디코딩 순서. offset·size는 파일 안 절대 위치
   if (samples.length < tr.nb_samples) throw new Error(`영상 프레임 ${samples.length}/${tr.nb_samples}개만 읽었어요.`);
 
-  const trak = mp4.getTrackById(tr.id);
   let description;
   for (const e of trak.mdia.minf.stbl.stsd.entries) {
     const box = e.avcC || e.hvcC || e.vpcC || e.av1C;
@@ -62,10 +87,6 @@ export async function openVideo(file) {
   const sup = await VideoDecoder.isConfigSupported(config);
   if (!sup.supported) throw new Error(`이 브라우저가 이 영상 형식(${tr.codec})을 못 풀어요.`);
 
-  // 표시 순서 번호: cts 순서
-  const ctsSorted = samples.map(s => s.cts).sort((a, b) => a - b);
-  const idxOf = new Map(ctsSorted.map((c, i) => [Math.round(c * 1e6 / tr.timescale), i]));
-  const ts = ctsSorted.map(c => (c - ctsSorted[0]) / tr.timescale);
   // OpenCV CAP_PROP_FPS와 같은 값: 프레임 수 / 트랙 길이 (12/18 랠리24: 1192 / 19.962초 = 59.71)
   const durS = (trak.mdia.mdhd.duration || tr.duration) / (trak.mdia.mdhd.timescale || tr.timescale);
   const fps = tr.nb_samples / durS;
@@ -74,7 +95,43 @@ export async function openVideo(file) {
   const rot = ((Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI) % 360) + 360) % 360;
   const sw = tr.video.width, sh = tr.video.height;
   const W = rot % 180 ? sh : sw, H = rot % 180 ? sw : sh;
-  return { file, samples, tr, config, ts, fps, n: ts.length, W, H, rot, idxOf };
+  // 프레임 데이터 읽기: 8MB씩 읽어 두고 그 안의 프레임은 다시 읽지 않음
+  let cache = { o: 0, buf: null };
+  const data = async (s) => {
+    if (!cache.buf || s.offset < cache.o || s.offset + s.size > cache.o + cache.buf.length) {
+      cache = { o: s.offset, buf: await src.read(s.offset, Math.min(Math.max(s.size, 8 << 20), src.size - s.offset)) };
+    }
+    return cache.buf.subarray(s.offset - cache.o, s.offset - cache.o + s.size);
+  };
+  const cts0 = Math.min(...samples.map(s => s.cts));
+  const whole = { src, name: src.name, mp4, info, samples, tr, config, fps, W, H, rot, data, cts0, dur: durS };
+  return Object.assign(whole, view(whole, samples, 0));
+}
+
+// 표시 순서 번호·시각: cts 순서. ts = 표시 시각 − 첫 프레임 표시 시각 (OpenCV와 같은 기준)
+function view(V, dec, start) {
+  const shown = V.shown || null;
+  const cts = (shown || dec).map(s => s.cts).sort((a, b) => a - b);
+  const idxOf = new Map(cts.map((c, i) => [Math.round(c * 1e6 / V.tr.timescale), i]));
+  const ts = cts.map(c => (c - cts[0]) / V.tr.timescale);
+  return { dec, idxOf, ts, n: ts.length, start };
+}
+
+// 긴 영상의 [a, b)초 구간만: rally_cut.py의 ffmpeg 스트림 복사(-ss a -t b−a -c copy)처럼 a 직전 키프레임부터 b 전까지의 프레임.
+// 디코딩은 그 키프레임부터 b 뒤 다음 키프레임 전까지(뒤 프레임을 참조하는 프레임 대비), 내보내는 프레임은 표시 시각 [키프레임, b).
+export function segment(V, a, b) {
+  const tsc = V.tr.timescale, S = V.samples, ta = V.cts0 + a * tsc, tb = V.cts0 + b * tsc;
+  let k0 = 0;
+  for (let i = 0; i < S.length; i++) if (S[i].is_sync && S[i].cts <= ta) k0 = i;
+  let k1 = S.length;
+  for (let i = k0 + 1; i < S.length; i++) if (S[i].is_sync && S[i].cts >= tb) { k1 = i; break; }
+  const dec = S.slice(k0, k1), c0 = S[k0].cts;
+  const shown = dec.filter(s => s.cts >= c0 && s.cts < tb);
+  const seg = Object.assign(Object.create(V), { shown });
+  Object.assign(seg, view(seg, dec, (c0 - V.cts0) / tsc));
+  // 잘라낸 클립의 fps(OpenCV) ≈ 프레임 수 / 클립 길이
+  seg.fps = seg.n / (seg.ts[seg.n - 1] + (S[k0].duration || tsc / V.fps) / tsc);
+  return seg;
 }
 
 // ROI의 RGBA를 PC(OpenCV)와 비트 단위로 같은 색 변환으로 (2026-12-19).
@@ -122,13 +179,13 @@ export async function* frames(V, want = () => true, raw = false) {
     error: (e) => { decErr = e; if (wake) { wake(); wake = null; } },
   });
   dec.configure(V.config);
-  const S = [...V.samples].sort((a, b) => a.dts - b.dts);
+  const S = [...V.dec].sort((a, b) => a.dts - b.dts);
   let k = 0, flushing = null;
   try {
     while (true) {
       while (k < S.length && dec.decodeQueueSize < 4 && queue.length < 4) {
         const s = S[k++];
-        dec.decode(new EncodedVideoChunk({ type: s.is_sync ? "key" : "delta", timestamp: Math.round(s.cts * 1e6 / V.tr.timescale), duration: Math.round(s.duration * 1e6 / V.tr.timescale), data: s.data }));
+        dec.decode(new EncodedVideoChunk({ type: s.is_sync ? "key" : "delta", timestamp: Math.round(s.cts * 1e6 / V.tr.timescale), duration: Math.round(s.duration * 1e6 / V.tr.timescale), data: await V.data(s) }));
       }
       if (k >= S.length && !flushing) flushing = dec.flush().then(() => { flushing = "done"; if (wake) { wake(); wake = null; } });
       if (decErr) throw new Error("영상 디코딩 실패: " + decErr.message);
