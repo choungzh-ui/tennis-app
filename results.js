@@ -122,7 +122,7 @@ export function renderSession(sess, hooks) {
   $("sessBody").innerHTML = `
     <div class="hero">${ring(S.avg)}<div><span class="pill">${esc(S.grade || "점수 없음")}</span><h2>${esc(sess.titleShort || "오늘의 스윙")}</h2>
       <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${P && S.avg != null && P.avg != null ? `<br>지난번 ${P.avg}점 → 이번 ${S.avg}점` : ""}</p></div></div>
-    ${brag ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들한테 자랑해 볼까요?</span></div><button class="btn" id="sBrag">자랑하기</button></div>` : ""}
+    ${brag ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들에게 공유해 볼까요?</span></div><button class="btn" id="sBrag">공유하기</button></div>` : ""}
     ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${esc(top.bad[0])}. 이것만 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.${top.weak >= 0.5 ? " (찍힌 각도 때문에 실제보다 낮게 나왔을 수 있어요)" : ""}</p></div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
     <div class="card"><div class="eyebrow">과제 체크</div><div class="tasks">
