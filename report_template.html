@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스윙 리포트</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e0e0e);--soft:light-dark(#f3f3f1,#1a1a1a);--ink:light-dark(#111,#f0f0ee);--mute:light-dark(#62625e,#a4a49f);--line:light-dark(#dcdcd8,#2e2e2c);
+--red:light-dark(#d4002a,#ff5c6c);--redbg:light-dark(#fdebee,#3a1419);--good:light-dark(#11734a,#5fd39a);--goodbg:light-dark(#e6f4ec,#13301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 80px}
+header{border-top:6px solid var(--ink);padding-top:14px}
+.meta{color:var(--mute);font-size:13px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.1;margin:6px 0 4px;letter-spacing:-.01em}
+h2{font-size:22px;line-height:1.2;margin:44px 0 6px;padding-top:12px;border-top:2px solid var(--ink)}
+h2+p{margin-top:0;color:var(--mute)}
+h3{font-size:17px;margin:0 0 6px}
+.hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;margin-top:20px}
+@media(max-width:760px){.hero{grid-template-columns:1fr}}
+.focus{background:var(--red);color:#fff;border-radius:4px;padding:20px 22px}
+.focus .k{font-size:13px;opacity:.9}
+.focus .t{font-size:clamp(22px,3.4vw,30px);font-weight:800;line-height:1.2;margin:6px 0 10px}
+.focus p{margin:0;font-size:15px;opacity:.95}
+.focus.allgood{background:var(--good)}
+.focus .caution{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.45);font-size:14px}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.v.g,b.g,.sc.g{color:var(--good)}.v.r,b.r,.sc.r{color:var(--red)}
+.sc{font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.sc small{font-size:14px;font-weight:700;margin-left:1px}
+.chip.g{background:var(--goodbg);color:var(--good)}.chip.r{background:var(--redbg);color:var(--red)}
+.scl{margin:8px 0 0}
+.kindrow{margin-top:10px;font-size:14px}
+td.diag{background:var(--goodbg);font-weight:700}
+video.clip{width:100%;max-width:420px;border-radius:4px;background:#000;display:block;margin-top:8px}
+.item{margin:10px 0}
+.item .lab{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}.item .lab span{color:var(--mute);font-size:13px}
+.ibar,.sbar{height:10px;background:var(--soft);border-radius:99px;overflow:hidden;margin-top:4px}
+.ibar div,.sbar span{display:block;height:100%;background:var(--ink)}.ibar .g,.sbar .g{background:var(--good)}.ibar .r,.sbar .r{background:var(--red)}
+.sbar{display:inline-block;width:80px;vertical-align:middle;margin:0 8px 0 0}
+.overall p{margin:0 0 10px;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600}
+@media(max-width:760px){table{font-size:13px}th:nth-child(5),td:nth-child(5){display:none}}
+a{color:inherit}
+.rhead{margin:34px 0 0;padding-top:10px;border-top:2px solid var(--ink);font-size:19px}
+.num{background:var(--soft);border-radius:4px;padding:12px}
+.num .v{font-size:30px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.num .l{font-size:13px;color:var(--mute)}
+.num .s{font-size:12px;margin-top:4px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+.box{border-radius:4px;padding:16px 18px}
+.box.g{background:var(--goodbg)}.box.r{background:var(--redbg)}
+.box ul{margin:0;padding:0;list-style:none}
+.box li{padding:8px 0;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+.box li:first-child{border-top:0}
+.box li span{font-size:14px;color:var(--mute)}
+.cnt{font-size:13px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--bg);margin-left:auto;white-space:nowrap;color:var(--ink)!important}
+.drill{border:2px solid var(--ink);border-radius:4px;padding:18px;margin:14px 0}
+.drill .top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.drill .no{font-size:13px;font-weight:700;background:var(--ink);color:var(--bg);padding:2px 9px;border-radius:99px}
+.drill .cue{font-size:19px;font-weight:800;margin:8px 0}
+.drill .why{color:var(--mute);font-size:15px;margin:0 0 12px}
+.drill .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.drill .step{background:var(--soft);border-radius:4px;padding:12px 14px}
+.drill .step b{display:block;margin-bottom:4px}
+.drill .step ol{margin:0;padding-left:18px;font-size:15px}
+.drill .pass{margin-top:12px;font-size:15px;padding:10px 14px;border-left:4px solid var(--good);background:var(--goodbg)}
+.shot{border-top:1px solid var(--line);padding:22px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}
+@media(max-width:760px){.shot{grid-template-columns:1fr}}
+.shot.excl{opacity:.45}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pics figure{margin:0}
+.pics canvas{width:100%;aspect-ratio:1;border-radius:4px;background:#000;display:block}
+.pics figcaption{font-size:13px;color:var(--mute);margin-top:4px}
+.shead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.shead .n{font-size:20px;font-weight:800}
+.chip{font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--soft)}
+.fb{list-style:none;margin:0 0 12px;padding:0}
+.fb li{padding:6px 0 6px 28px;position:relative;font-size:15px}
+.fb li::before{position:absolute;left:0;top:7px;width:20px;height:20px;border-radius:50%;font-size:12px;font-weight:800;display:grid;place-items:center;color:#fff}
+.fb li.g::before{content:"✓";background:var(--good)}
+.fb li.r::before{content:"!";background:var(--red)}
+.fb li.n::before{content:"i";background:var(--mute)}
+.gauge{margin:10px 0}
+.gauge .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.gauge .lab b{color:var(--ink)}
+.bar{position:relative;height:12px;background:var(--soft);border-radius:99px;margin:4px 0 2px}
+.bar .zone{position:absolute;top:0;bottom:0;background:var(--goodbg);border:1px solid var(--good);border-radius:99px}
+.bar .mk{position:absolute;top:-4px;width:4px;height:20px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
+.bar .mk.bad{background:var(--red)}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+details{margin-top:10px}
+summary{cursor:pointer;font-size:14px;font-weight:700;min-height:44px;display:flex;align-items:center}
+.fix{background:var(--soft);border-radius:4px;padding:12px}
+.fix canvas{width:100%;max-width:420px;aspect-ratio:1;display:block;border-radius:4px;background:#000;cursor:crosshair}
+input[type=range]{width:100%;max-width:420px;height:44px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+button,select{font:inherit;font-size:14px;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.hint{font-size:13px;color:var(--mute)}
+.settings{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;font-size:14px}
+.settings input{width:72px;font-size:16px;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+.notes{font-size:14px;color:var(--mute)}
+.notes li{margin:4px 0}
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;font-size:14px}
+.glossary div{background:var(--soft);border-radius:4px;padding:10px 12px;color:var(--mute)}
+.glossary b{display:block;color:var(--ink)}
+.view{margin-top:10px;font-size:14px;padding:8px 12px;background:var(--soft);border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="meta" id="meta"></div>
+  <h1 id="title">오늘의 스윙 리포트</h1>
+  <div class="view" id="view" hidden></div>
+</header>
+
+<section class="hero">
+  <div class="focus" id="focus"></div>
+  <div class="nums" id="nums"></div>
+</section>
+
+<section id="overallSec" hidden>
+<h2>총평</h2>
+<div class="overall" id="overall"></div>
+</section>
+
+<h2>항목별 점수</h2>
+<p>샷마다 100점 만점으로 매긴 점수를 어느 항목에서 잃었는지 모았어요. 많이 잃은 항목부터 훈련해요.</p>
+<div id="items"></div>
+
+<h2>잘한 점과 고칠 점</h2>
+<p>이 영상의 샷을 모두 모아 자주 나온 순서대로 정리했어요.</p>
+<div class="two">
+  <div class="box g"><h3>잘한 점</h3><ul id="goods"></ul></div>
+  <div class="box r"><h3>고칠 점</h3><ul id="bads"></ul></div>
+</div>
+
+<h2>이번 주 훈련 방법</h2>
+<p>샷 점수를 가장 많이 깎은 항목 1~2개만 골랐어요(같으면 현재 과제 순서). 한 번에 하나씩 연습해요.</p>
+<div id="drills"></div>
+
+<section id="rallySec" hidden>
+<h2>랠리별 점수</h2>
+<p>랠리 이름을 누르면 그 랠리의 샷으로, '랠리 리포트'를 누르면 프레임을 고칠 수 있는 개별 리포트로 가요.</p>
+<div id="rallies"></div>
+</section>
+
+<h2>샷별 피드백</h2>
+<p>왼쪽은 라켓을 뒤로 뺀 순간(준비 자세), 오른쪽은 공을 맞힌 순간이에요. 자동 측정이 틀렸으면 "프레임 보기·고치기"를 열어 고쳐 주세요.</p>
+<div class="row" id="sortRow" hidden><label>정렬 <select id="sort"><option value="time">랠리 순서</option><option value="low">점수 낮은 순</option><option value="high">점수 높은 순</option></select></label></div>
+<div id="shots"></div>
+
+<h2>샷 종류 확인</h2>
+<p>자동 분류(포핸드·양손/한손 백핸드·슬라이스·서브·스매시)가 맞는지 직접 확인해서 정확도를 재요. 점수와 피드백은 포핸드·백핸드만 매겨요.</p>
+<div id="kindacc"></div>
+
+<h2>용어와 설정</h2>
+<div class="glossary">
+  <div><b>준비 자세 팔꿈치 각도</b>라켓을 뒤로 빼고 공을 기다리는 동안 팔이 얼마나 굽었는지. 180°는 완전히 편 팔, 90°는 직각.</div>
+  <div><b>공과 몸 사이 거리</b>공을 맞힐 때 공이 몸 중심에서 옆으로 얼마나 떨어졌는지. 내 키를 100%로 놓고 잰 값.</div>
+  <div><b>타점 높이</b>공을 맞힌 높이를 키 대비로. 0.5≈허리, 0.7≈가슴, 0.9≈머리.</div>
+  <div><b>샷 점수</b>포핸드·백핸드마다 100점 만점. 포핸드 = 팔꿈치 40 · 거리 30 · 높이 20 · 준비 시간 10, 백핸드 = 거리 60 · 높이 40. 판정 못 한 항목은 빼고 나머지로 100점 환산. 85 이상 아주 좋음, 70 이상 좋음, 50 이상 보통. 현재 과제(포핸드 팔꿈치, 백핸드 거리)를 못 넘으면 점수가 높아도 '보통 · 과제 미달'.</div>
+  <div><b>기다린 시간</b>준비 자세를 만들고 공을 기다린 시간. 길수록 일찍 준비해서 여유가 있었다는 뜻.</div>
+</div>
+<details>
+  <summary>판정 기준 바꾸기 · 결과 저장</summary>
+  <div class="settings">
+    <label>팔꿈치 굽힘 = <input id="thEl" type="number" value="130" step="5">° 이하</label>
+    <label>굽힘 목표 <input id="thPct" type="number" value="70" step="5">% 이상</label>
+    <label>알맞은 거리 <input id="thLo" type="number" value="0.35" step="0.05"> ~ <input id="thHi" type="number" value="0.55" step="0.05"></label>
+    <button id="csv">CSV 저장</button>
+    <button id="reset">고친 내용 초기화</button>
+  </div>
+</details>
+<details>
+  <summary>측정 방법과 한계</summary>
+  <ul class="notes">
+    <li>관절 위치는 MediaPipe 자세 추정, 공 위치는 노란 공의 색과 움직임으로 자동으로 찾아요. 공을 잘못 찾을 때가 있으니(12/18 영상 11구 중 3구) 노란 원이 공 위에 있는지 꼭 확인하세요.</li>
+    <li>팔꿈치 굽힘 기준 130°는 잠정값이에요. 정면 대각 앵글에서는 팔 각도가 실제보다 작게 찍혀요. 12/18 경기 포핸드 9구(눈으로 보면 전부 팔을 편 상태)가 134~167°로 나왔어요. 같은 자리에서 일부러 굽힌 섀도 스윙 5개, 편 섀도 스윙 5개를 찍으면 기준을 다시 맞출 수 있어요.</li>
+    <li>공과 몸 사이 거리 35~55%는 추정 기준이에요. 화면 가로 거리라서 촬영 각도에 따라 달라져요. 매번 같은 자리에서 찍어야 비교할 수 있어요.</li>
+    <li>촬영 방향은 자세 추정의 골반 방향으로 자동 추정해요. 골반 방향이 30°를 넘는 영상(비스듬하거나 옆에서 찍음)은 거리가 실제보다 짧게 찍혀서 판정하지 않아요. 화면 속 팔꿈치 각도가 60° 미만이면 앵글 때문에 못 잰 것으로 보고 판정하지 않아요. 팔이 카메라 쪽을 향해 화면 속 팔 길이가 평소의 절반 미만이면 팔꿈치 각도를 "참고만"으로 표시해요. 이 기준들은 추정값이고, 뒤에서 찍은 영상은 앞에서 찍은 영상과 구분하지 못해요.</li>
+    <li>샷 점수의 배점(팔꿈치 40 등)과 '기준을 벗어난 만큼 깎는 폭'(팔꿈치 기준+30°, 거리 0.15, 높이 0.2에서 0점)은 추정값이에요. 서로 다른 날의 점수는 같은 자리에서 찍었을 때만 비교하세요.</li>
+    <li>포핸드·백핸드·서브 구분은 단순 규칙이에요. 틀리면 샷 카드에서 바꿔 주세요.</li>
+  </ul>
+</details>
+</main>
+
+<script>
+{
+// RAW = 영상 하나의 데이터(D) 또는 종합 리포트 {title, hand, clips: [D, ...]} (combine.py)
+const RAW = /*__DATA__*/null;
+const MULTI = Array.isArray(RAW.clips);
+const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "발리", "드롭샷", "서브", "스매시", "기타"];
+// 점수·피드백은 현재 과제인 포핸드·백핸드(양손·한손)만. 나머지 종류는 분류만 하고 채점에서 뺀다 (2026-12-19).
+const SP_YAW = 30;  // 공과 몸 사이 거리는 골반 방향 ±30° 안에서만 판정 (추정 기준)
+const BH_KINDS = ["양손 백핸드", "한손 백핸드", "백핸드"];
+const isBH = (k) => BH_KINDS.includes(k);
+const $ = (id) => document.getElementById(id);
+const num = (id) => parseFloat($(id).value);
+const esc = (x) => String(x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const mean = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+
+// ---------- 측정 (영상 하나 단위. 종합 리포트는 랠리마다 하나씩 만든다) ----------
+function makeClip(D, ci) {
+const KEY = "tennis-fix-" + D.video;
+const I = Object.fromEntries(D.kp.map((k, i) => [k, i]));
+const h = D.hand;
+let fix = {};
+try { fix = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+function save() {
+  const out = {};
+  S.forEach((s, i) => {
+    const d = {};
+    for (const k of ["contact", "backswing", "kind", "ball", "excl", "kindLabel"]) {
+      const orig = k === "excl" ? false : k === "kind" ? s.kind_auto : k === "kindLabel" ? undefined : D.shots[i][k];
+      if (JSON.stringify(s[k]) !== JSON.stringify(orig)) d[k] = s[k];
+    }
+    if (Object.keys(d).length) out[i] = d;
+  });
+  fix = out;
+  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) {}
+}
+// ---------- 측정 ----------
+const pt = (f, k) => { const p = D.pose[f] && D.pose[f][I[k]]; return p && p[0] != null ? p : null; };
+const wp = (f, k) => { const p = D.world && D.world[f] && D.world[f][I[k]]; return p && p[0] != null ? p : null; };
+function ang(a, b, c) {
+  if (!a || !b || !c) return null;
+  const n = Math.min(a.length, b.length, c.length, 3);
+  let dot = 0, nu = 0, nw = 0;
+  for (let i = 0; i < n; i++) { const u = a[i] - b[i], w = c[i] - b[i]; dot += u * w; nu += u * u; nw += w * w; }
+  if (!nu || !nw) return null;
+  return Math.acos(Math.max(-1, Math.min(1, dot / Math.sqrt(nu * nw)))) * 180 / Math.PI;
+}
+function elbow2d(f) {
+  const ps = ["sh", "el", "wr"].map(k => pt(f, h + "_" + k));
+  if (ps.some(p => !p || p[2] < 0.5)) return null;
+  return ang(...ps.map(p => p.slice(0, 2)));
+}
+const elbow3d = (f) => ang(wp(f, h + "_sh"), wp(f, h + "_el"), wp(f, h + "_wr"));
+function median(a) { a = a.filter(v => v != null).sort((x, y) => x - y); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+
+// ---------- 촬영 방향에 따른 신뢰도 (측정값은 바꾸지 않고 판정 표시만. 기준은 추정값, 두 방향 동시 촬영으로 검증 전) ----------
+const VIEW = D.view || null;  // analyze.py camera_view(): yaw 0°=정면, ±90°=측면
+// 좌우 간격은 화면 가로 거리라 비스듬하거나 옆에서 찍으면 짧아짐: |yaw| ≤30° 판정, 넘으면 판정 제외 (2026-12-19).
+// 예전엔 30~60°도 경고와 함께 판정했지만 12/18 연습(+47°) 간격 중앙값이 경기(+13°)의 0.4배라 앵글 영향이 더 컸음.
+const spState = () => { if (!VIEW) return "ok"; return Math.abs(VIEW.yaw) <= SP_YAW ? "ok" : "hold"; };
+// 팔이 카메라 쪽(깊이 방향)을 향하면 화면 속 팔이 짧아지고 2D 팔꿈치 각도가 부정확해짐. 기준 길이 = 이 영상에서의 95% 백분위 길이
+const segLen = (f, a, b) => { const p = pt(f, h + "_" + a), q = pt(f, h + "_" + b); return p && q && p[2] >= 0.5 && q[2] >= 0.5 ? Math.hypot(p[0] - q[0], p[1] - q[1]) : null; };
+const ARM_REF = (() => {
+  const ref = (a, b) => { const r = []; for (let f = 0; f < D.n; f++) { const L = segLen(f, a, b); if (L != null) r.push(L); } r.sort((x, y) => x - y); return r.length ? r[Math.floor((r.length - 1) * 0.95)] : null; };
+  return { ua: ref("sh", "el"), fa: ref("el", "wr") };
+})();
+const ARM_WARN = 0.5;  // 위팔·아래팔 중 짧은 쪽이 기준 길이의 50% 미만이면 "참고만" (추정 기준)
+function armVis(frames) {
+  if (!ARM_REF.ua || !ARM_REF.fa) return null;
+  const u = median(frames.map(f => { const L = segLen(f, "sh", "el"); return L == null ? null : L / ARM_REF.ua; }));
+  const w = median(frames.map(f => { const L = segLen(f, "el", "wr"); return L == null ? null : L / ARM_REF.fa; }));
+  return u == null || w == null ? null : Math.min(u, w);
+}
+function holdFrames(s) {
+  if (s.backswing !== s.backswing_auto || !s.hold || !s.hold.length) {
+    const r = []; for (let f = s.backswing - 3; f <= s.backswing + 3; f++) if (f >= 0 && f < D.n) r.push(f); return r;
+  }
+  return s.hold;
+}
+// 준비 자세를 못 찾은 샷 (2026-12-19): 손목이 높은 구간이 탐색 창 시작(자동 접촉 1.0초 전)부터 이어지면 테이크백 정점이 아니라
+// 직전 샷 피니시·준비 자세를 잰 것일 수 있음(연습 R5 3.35초 43° vs 실제 139~161°, 경기 R4 7.17초 121° vs 143~176°).
+// → 팔꿈치·대기 시간 판정 제외. 프레임 보기에서 백스윙을 직접 고르면 다시 판정.
+function setMissed(s) {
+  if (s.backswing !== s.backswing_auto || !s.hold || !s.hold.length) return false;
+  return s.hold[0] <= Math.max(0, s.contact_auto - Math.trunc(D.fps)) + 1;
+}
+function centerX(f) {
+  const ps = ["l_sh", "r_sh", "l_hip", "r_hip"].map(k => pt(f, k));
+  return ps.some(p => !p) ? null : ps.reduce((a, p) => a + p[0], 0) / 4;
+}
+function groundY(f) {
+  const ps = ["l_an", "r_an"].map(k => pt(f, k)).filter(Boolean);
+  return ps.length ? ps.reduce((a, p) => a + p[1], 0) / ps.length : null;
+}
+const EL_MIN = 60;
+function metrics(s) {
+  const hf = holdFrames(s);
+  const el = median(hf.map(elbow2d)), el3 = median(hf.map(elbow3d));
+  const miss = setMissed(s);
+  // 2D 팔꿈치가 60° 미만 = 사람 팔로는 테이크백에서 나올 수 없는 값. 등이 카메라 쪽이거나 팔이 카메라 쪽으로 접혀
+  // 화면에서 손목이 어깨에 겹친 경우(12/18 연습 17구 확인) → 앵글 때문에 못 잰 것으로 보고 판정 제외 (2026-12-19).
+  const elAngle = !miss && el != null && el < EL_MIN;
+  const holdS = !miss && s.hold && s.hold.length && s.backswing === s.backswing_auto ? s.hold.length / D.fps : null;
+  let sp = null, ht = null;
+  if (s.ball) {
+    const cx = centerX(s.contact), gy = groundY(s.contact);
+    if (cx != null) sp = Math.abs(s.ball[0] - cx) / D.Hpx;
+    if (gy != null) ht = (gy - s.ball[1]) / D.Hpx + 0.04;
+  }
+  return { el: miss || elAngle ? null : el, elRaw: el, el3, sp, ht, holdS, av: armVis(hf), spHold: spState() === "hold", setMiss: miss, elAngle };
+}
+const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "초";
+// ---------- 샷 종류 세분 (2026-12-19) ----------
+// analyze.py는 포핸드/백핸드/서브·스매시만 나눈다. 여기서 더 나눈다(추정 규칙, 정확도는 '샷 종류 확인'으로 잰다).
+//  - 슬라이스: 접촉 0.1초 전→0.1초 후 손목(골반 기준)이 0.10H 이상 내려감. 12/18 그라운드 샷 222구 분포: 대부분 −0.12~−0.30(올라감),
+//    20구가 +0.14~+0.33, 그 사이 +0.06 이하만 있음 → 0.10. 눈으로 본 경기 랠리24·손 편집 3번 백핸드는 실제 슬라이스.
+//    선수가 화면 밖으로 나가며 엉뚱한 곳을 잡은 경우(경기 랠리30)를 빼려고 두 시점의 골반이 0.5H 넘게 튀면 판정 안 함.
+//  - 서브/스매시: 그 영상의 첫 샷이면 서브, 아니면 스매시 (랠리 클립은 첫 타구음 2.5초 전부터 시작).
+//  - 양손/한손 백핸드: 접촉 때 두 손목 거리 < 0.12H면 양손 (analyze.py classify와 같은 기준).
+//  - 발리·드롭샷: 자동 판별 안 함(직접 고르기만).
+const SLICE_DROP = 0.10;
+const o = h === "r" ? "l" : "r";
+function frameAt(tsec) { let b = 0; for (let f = 0; f < D.n; f++) if (Math.abs(D.ts[f] - tsec) < Math.abs(D.ts[b] - tsec)) b = f; return b; }
+function wristDrop(c) {
+  const at = (dt) => {
+    const f = frameAt(D.ts[c] + dt), w = pt(f, h + "_wr"), l = pt(f, "l_hip"), r = pt(f, "r_hip");
+    return w && l && r && w[2] >= 0.5 ? { y: w[1] - (l[1] + r[1]) / 2, hx: (l[0] + r[0]) / 2, hy: (l[1] + r[1]) / 2 } : null;
+  };
+  const a = at(-0.1), b = at(0.1);
+  if (!a || !b || Math.hypot(a.hx - b.hx, a.hy - b.hy) > 0.5 * D.Hpx) return null;
+  return (b.y - a.y) / D.Hpx;
+}
+function refineKind(s0) {
+  const k = s0.kind, c = s0.contact_auto != null ? s0.contact_auto : s0.contact;
+  if (k === "서브/스매시") return D.shots.every(x => (x.contact_auto != null ? x.contact_auto : x.contact) >= c) ? "서브" : "스매시";
+  if (k !== "포핸드" && k !== "백핸드") return k;
+  const drop = wristDrop(c);
+  if (drop != null && drop >= SLICE_DROP) return "슬라이스";
+  if (k === "포핸드") return "포핸드";
+  const a = pt(c, h + "_wr"), b = pt(c, o + "_wr");
+  return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.12 * D.Hpx ? "양손 백핸드" : "한손 백핸드";
+}
+// 예전 리포트에서 고친 종류 이름(백핸드, 서브/스매시)을 새 이름으로
+const oldKind = (k, auto) => k === "백핸드" ? (isBH(auto) ? auto : "양손 백핸드") : k === "서브/스매시" ? (auto === "서브" || auto === "스매시" ? auto : "서브") : k;
+const S = D.shots.map((s0, i) => {
+  const s = Object.assign({ cur: s0.contact, excl: false }, s0, { ci, i });
+  s.kind_py = s0.kind; s.kind_auto = refineKind(s0); s.kind = s.kind_auto;
+  const f = fix[i] || {};
+  Object.assign(s, f);
+  if (f.kind) s.kind = oldKind(f.kind, s.kind_auto);
+  if (f.kindLabel) s.kindLabel = oldKind(f.kindLabel, s.kind_auto);
+  return s;
+});
+return { D, KEY, h, S, save, pt, elbow2d, VIEW, spState, centerX, metrics, t };
+}
+const CL = (MULTI ? RAW.clips : [RAW]).map(makeClip);
+const HAND = CL[0].D.hand;
+function median(a) { a = a.filter(v => v != null).sort((x, y) => x - y); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+function ang(a, b, c) {
+  if (!a || !b || !c) return null;
+  const n = Math.min(a.length, b.length, c.length, 3);
+  let dot = 0, nu = 0, nw = 0;
+  for (let i = 0; i < n; i++) { const u = a[i] - b[i], w = c[i] - b[i]; dot += u * w; nu += u * u; nw += w * w; }
+  if (!nu || !nw) return null;
+  return Math.acos(Math.max(-1, Math.min(1, dot / Math.sqrt(nu * nw)))) * 180 / Math.PI;
+}
+const ARM_WARN = 0.5;  // 위팔·아래팔 중 짧은 쪽이 기준 길이의 50% 미만이면 "참고만" (추정 기준)
+const f2 = (v) => v == null ? "–" : v.toFixed(2);
+const f0 = (v) => v == null ? "–" : Math.round(v) + "°";
+const pc = (v) => Math.round(v * 100) + "%";
+const isGround = (s) => s.kind === "포핸드" || isBH(s.kind);
+const clipName = (C) => C.D.meta && C.D.meta.rally != null ? `랠리 ${String(C.D.meta.rally).padStart(2, "0")}` : C.D.video;
+
+// ---------- 샷별 피드백 규칙 ----------
+function feedback(s, m, C) {
+  const out = [];
+  if (!isGround(s)) { out.push({ id: "na", type: "n", title: `${s.kind}: 아직 점수와 피드백을 하지 않아요.`, why: "지금은 현재 과제인 포핸드·백핸드만 평가해요. 종류가 틀렸으면 아래 '샷 종류'에서 고쳐 주세요." }); return out; }
+  if (s.kind === "포핸드") {
+    if (m.setMiss) out.push({ id: "set_miss", type: "n", title: "준비 자세를 못 찾아서 팔꿈치는 판정하지 않았어요", why: `공 치기 1초 전에 이미 손이 높이 있었어요. 테이크백이 아니라 앞 샷의 마무리나 준비 자세를 잴 수 있어서 집계에서 뺐어요. '프레임 보기·고치기'에서 백스윙 순간을 직접 고르면 판정해요.` });
+    if (m.elAngle) out.push({ id: "el_angle", type: "n", title: "이 앵글에서는 팔꿈치를 잴 수 없어서 판정하지 않았어요", why: `화면 속 팔꿈치 각도가 ${f0(m.elRaw)}로, 실제 팔로는 나올 수 없는 값이에요. 등이 카메라 쪽을 향하거나 팔이 카메라 쪽으로 접혀 손목이 어깨에 겹쳐 보일 때 생겨요(추정). 집계에서 뺐어요.` });
+    if (m.el != null) {
+      if (m.el <= num("thEl")) out.push({ id: "elbow_ok", type: "g", title: "준비 자세가 컴팩트해요", why: `팔꿈치 ${f0(m.el)}. 팔꿈치를 굽힌 채 라켓을 뒤로 뺐어요.` });
+      else out.push({ id: "elbow", type: "r", title: "라켓을 뒤로 뺄 때 팔이 쭉 펴져요", why: `팔꿈치 ${f0(m.el)} (180°가 완전히 편 팔). 라켓이 크게 돌아 타점이 늦어지고 공이 길게 나가기 쉬워요.` });
+      if (m.av != null && m.av < ARM_WARN) out.push({ id: "el_warn", type: "n", title: "팔꿈치 각도는 참고만 하세요", why: `팔이 카메라 쪽(깊이 방향)을 향해서 화면 속 팔 길이가 평소의 ${pc(m.av)}로 짧게 찍혔어요. 이럴 때는 실제보다 굽어 보이거나 펴져 보일 수 있어요(추정). 공 치는 쪽 옆에서 찍으면 더 정확해요.` });
+    }
+    if (m.holdS != null && m.holdS >= 0.2) out.push({ id: "early", type: "g", title: "일찍 준비했어요", why: `라켓을 뒤로 빼고 ${m.holdS.toFixed(2)}초 기다렸어요. 서두르지 않고 칠 여유가 있었다는 뜻이에요.` });
+  }
+  if (m.spHold && isGround(s)) out.push({ id: "sp_hold", type: "n", title: "이 앵글에서는 공과 몸 사이 거리를 판정하지 않아요", why: `${Math.abs(C.VIEW.yaw) > 60 ? "옆에서" : "비스듬하게"} 찍힌 영상(골반 방향 ${C.VIEW.yaw > 0 ? "+" : ""}${Math.round(C.VIEW.yaw)}°)이라 좌우 거리가 실제보다 짧게 찍혀요. 거리는 골반 방향 ±${SP_YAW}° 안(몸 정면에 가까운 앵글)에서만 판정해요.` });
+  else if (m.sp != null) {
+    if (m.sp < num("thLo")) out.push({ id: "close", type: "r", title: "공이 몸에 너무 가까워요", why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요. 팔이 몸에 끼여 힘을 싣기 어려워요.` });
+    else if (m.sp > num("thHi")) out.push({ id: "far", type: "r", title: "공이 몸에서 너무 멀어요", why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요. 발 대신 팔을 뻗어서 거리를 맞췄어요.` });
+    else out.push({ id: "space_ok", type: "g", title: "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
+  } else out.push({ id: "noball", type: "n", title: "공 위치를 못 찾았어요", why: "프레임 보기·고치기를 열고 공 맞힌 장면에서 공을 눌러 주세요." });
+  if (m.ht != null) {
+    if (m.ht > 0.85) out.push({ id: "high", type: "r", title: "머리 높이에서 쳤어요", why: `타점 높이 ${f2(m.ht)}. 높은 공은 힘을 싣기 어렵고 공이 뜨기 쉬워요.` });
+    else if (m.ht < 0.35) out.push({ id: "low", type: "r", title: "무릎 아래에서 쳤어요", why: `타점 높이 ${f2(m.ht)}. 낮은 공을 퍼 올리면 공이 높이 뜨기 쉬워요.` });
+    else if (m.ht >= 0.4 && m.ht <= 0.8) out.push({ id: "height_ok", type: "g", title: "허리~가슴 높이에서 쳤어요", why: `타점 높이 ${f2(m.ht)}. 힘을 싣기 가장 좋은 높이예요.` });
+  }
+  return out;
+}
+const GOOD_TXT = {
+  early: ["포핸드 준비가 빨라요", "공이 오기 전에 라켓을 뒤로 빼고 기다렸어요."],
+  elbow_ok: ["포핸드 준비 자세가 컴팩트해요", "팔꿈치를 굽힌 채 라켓을 뒤로 뺐어요."],
+  space_ok: ["공과 몸 사이 거리가 알맞아요", "발로 위치를 잡아서 팔이 편하게 움직일 공간이 있었어요."],
+  height_ok: ["좋은 높이에서 쳤어요", "허리~가슴 높이, 힘을 싣기 가장 좋은 높이예요."],
+};
+const BAD_TXT = {
+  elbow: ["포핸드 준비 때 팔이 쭉 펴져요", "라켓이 크게 돌아서 타점이 늦어져요. 롱볼과 높은 궤적의 가장 큰 원인이에요."],
+  far: ["공이 몸에서 멀어요", "마지막 걸음으로 거리를 못 맞추고 팔을 뻗어서 쳤어요."],
+  close: ["공이 몸에 가까워요", "공에 너무 붙어서 팔이 몸에 끼였어요."],
+  high: ["높은 공을 머리 높이에서 쳤어요", "한 걸음 물러나서 공이 내려올 때 치면 더 편해요."],
+  low: ["낮은 공을 무릎 아래에서 쳤어요", "무릎을 더 굽혀서 공 높이까지 몸을 낮춰야 해요."],
+};
+
+// ---------- 훈련법 ----------
+const DRILLS = {
+  elbow: {
+    title: "컴팩트 테이크백 만들기", cue: "“달릴 때 라켓은 허리 옆, 팔꿈치는 굽혀서”",
+    why: "팔을 편 채 라켓을 크게 돌리면 휘두르는 길이가 길어져 타점이 늦어지고, 늦은 만큼 라켓면이 열려 공이 길게·높게 나가요. 팔꿈치를 굽히면 라켓이 짧은 길로 나와서 타이밍이 일정해져요.",
+    steps: [
+      ["1단계 · 거울 앞 섀도 스윙", ["거울이나 유리창 앞에 옆으로 서요.", "어깨를 돌리며 라켓을 뒤로 빼되, 팔꿈치는 몸 옆에서 'ㄴ'자로 굽혀요.", "라켓 머리는 내 머리보다 낮게 두고 1초 멈춰요.", "10회 × 3세트. 멈출 때마다 거울로 팔 모양을 확인해요."]],
+      ["2단계 · 드롭 피드", ["옆에서 공을 떨어뜨려 줘요(혼자면 직접).", "공이 바운드하기 전에 준비 자세를 끝내고, 그 자세로 기다렸다가 쳐요.", "10구. 세기는 70%로."]],
+      ["3단계 · 좌우 피딩", ["파트너가 좌우 2~3m로 번갈아 공을 보내 줘요.", "달리는 동안 라켓을 허리 옆에 두고, 멈춘 뒤에만 뒤로 빼요.", "10구."]],
+    ],
+    pass: (r) => `성공 기준: 같은 자리에서 찍은 영상을 이 도구로 분석했을 때 '포핸드 팔꿈치 굽힘'이 ${num("thPct")}% 이상. 지금은 ${r}.`,
+  },
+  far: {
+    title: "마지막 잔걸음으로 거리 맞추기", cue: "“큰 걸음으로 다가가고, 마지막 2~3걸음은 잘게”",
+    why: "달려온 큰 보폭 그대로 치면 공까지 거리가 남아 팔을 뻗어 맞추게 돼요. 팔이 다 펴지면 힘을 싣지 못하고 컨트롤도 흔들려요. 마지막 잔걸음이 거리를 맞추는 역할을 해요.",
+    steps: [
+      ["1단계 · 콘 드릴(공 없이)", ["콘이나 공 하나를 놓고 3m 떨어진 곳에서 출발해요.", "큰 걸음으로 다가가다가 마지막 잔걸음 2~3개로 멈춰요.", "멈췄을 때 팔을 살짝 굽힌 채 라켓 끝이 콘에 닿으면 성공. 10회."]],
+      ["2단계 · 좌우 피딩", ["파트너가 좌우 2~3m로 공을 보내 줘요.", "칠 때 두 발이 땅에 붙어 있고 팔에 여유가 있는지 확인해요.", "10구."]],
+    ],
+    pass: (r) => `성공 기준: 이 도구에서 '거리 알맞은 샷'이 70% 이상. 지금은 ${r}.`,
+  },
+  close: {
+    title: "공 옆으로 한 발 비켜서기", cue: "“공이 오면 먼저 한 발 비켜선다”",
+    why: "공 쪽으로 곧장 달려가면 공이 몸에 붙어요. 공의 옆으로 비켜서는 첫 걸음이 팔이 움직일 공간을 만들어요.",
+    steps: [
+      ["1단계 · 몸 쪽 피딩", ["파트너가 몸 쪽으로 공을 보내 줘요.", "먼저 한 발 비켜선 뒤에 쳐요.", "10구."]],
+      ["2단계 · 랠리 중 확인", ["랠리하면서 '비켜'를 소리 내어 말하고 쳐요.", "10구."]],
+    ],
+    pass: (r) => `성공 기준: '거리 알맞은 샷'이 70% 이상. 지금은 ${r}.`,
+  },
+  high: {
+    title: "높은 공은 물러나서 치기", cue: "“높이 튀면 한 걸음 뒤로, 내려올 때 친다”",
+    why: "머리 높이 공을 그대로 치면 위에서 덮어 쳐야 해서 실수가 많아요. 한두 걸음 물러나면 공이 가슴 높이까지 내려와요.",
+    steps: [["드릴 · 높은 바운드 피딩", ["파트너가 높게 튀는 공을 보내 줘요.", "바운드를 보며 한두 걸음 물러나서, 공이 가슴 높이로 내려올 때 쳐요.", "10구."]]],
+    pass: (r) => `성공 기준: 타점 높이 0.85 이상인 샷이 줄어드는지 확인. 지금은 ${r}.`,
+  },
+  low: {
+    title: "낮은 공은 무릎으로 내려가기", cue: "“허리 말고 무릎을 굽힌다”",
+    why: "낮은 공을 허리만 숙여 퍼 올리면 라켓면이 열려 공이 뜨기 쉬워요. 무릎을 굽혀 몸 전체를 낮추면 라켓이 공 뒤로 평평하게 들어가요.",
+    steps: [["드릴 · 낮은 공 피딩", ["파트너가 낮게 깔리는 공을 보내 줘요.", "칠 때 뒷무릎이 바닥에 가까워질 만큼 굽혀요.", "10구."]]],
+    pass: (r) => `성공 기준: 타점 높이 0.35 미만인 샷이 줄어드는지 확인. 지금은 ${r}.`,
+  },
+};
+const PRIORITY = ["elbow", "far", "close", "high", "low"]; // 현재 과제 순서 (① 포핸드 테이크백, ② 백핸드 거리)
+
+// ---------- 샷 점수 (100점 만점, 2026-12-19) ----------
+// 새 지표 없이 위 판정 항목만 씀. 항목 점수 = 기준 안 100%, 기준을 벗어난 만큼 줄어 아래 '0점 지점'에서 0%.
+// 가중치·0점 지점은 추정값(검증 전). 현재 과제(① 포핸드 팔꿈치, ② 백핸드 거리)에 가장 큰 비중.
+// 판정하지 않은 항목(준비 자세 못 찾음, 옆 앵글 거리 보류, 공 못 찾음)은 빼고 나머지 만점 기준으로 100점 환산.
+const ITEMS = {
+  elbow: { label: "팔꿈치 (포핸드 준비 자세)", short: "팔꿈치" },
+  space: { label: "공과 몸 사이 거리", short: "거리" },
+  height: { label: "타점 높이", short: "높이" },
+  ready: { label: "준비 시간 (포핸드)", short: "준비" },
+};
+const WEIGHTS = { "포핸드": { elbow: 40, space: 30, height: 20, ready: 10 }, "백핸드": { space: 60, height: 40 } };
+function itemScores(s, m) {
+  const it = {}, lo = num("thLo"), hi = num("thHi"), th = num("thEl");
+  if (s.kind === "포핸드" && m.el != null) it.elbow = m.el <= th ? 1 : clamp01(1 - (m.el - th) / 30);           // 기준+30°에서 0
+  if (!m.spHold && m.sp != null) it.space = m.sp < lo ? clamp01(1 - (lo - m.sp) / 0.15) : m.sp > hi ? clamp01(1 - (m.sp - hi) / 0.15) : 1;  // 기준 밖 0.15H에서 0
+  if (m.ht != null) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
+  if (s.kind === "포핸드" && m.holdS != null) it.ready = clamp01(m.holdS / 0.2);                                // 0.2초 이상 기다리면 만점
+  return it;
+}
+function score(s, m) {
+  if (s.excl || !isGround(s)) return null;
+  const W = WEIGHTS[s.kind === "포핸드" ? "포핸드" : "백핸드"], it = itemScores(s, m);
+  const keys = Object.keys(W).filter(k => it[k] != null);
+  const avail = keys.reduce((a, k) => a + W[k], 0), full = Object.values(W).reduce((a, b) => a + b, 0);
+  if (!avail) return null;
+  const got = keys.reduce((a, k) => a + W[k] * it[k], 0);
+  const loss = {};  // 100점 환산 기준으로 항목별로 잃은 점수 (합 = 100 - 점수)
+  keys.forEach(k => { loss[k] = 100 * W[k] * (1 - it[k]) / avail; });
+  const drill = {};  // 훈련법별로 잃은 점수: 준비 시간은 컴팩트 테이크백 훈련(바운드 전에 준비 끝내기)에 포함
+  const weak = {};   // 그중 앵글 때문에 믿기 어려운 측정(팔 짧게 찍힘, 비스듬한 앵글의 거리)에서 나온 부분
+  const add = (id, v, w) => { if (v > 0) { drill[id] = (drill[id] || 0) + v; if (w) weak[id] = (weak[id] || 0) + v; } };
+  const armWeak = m.av != null && m.av < ARM_WARN;
+  add("elbow", loss.elbow || 0, armWeak); add("elbow", loss.ready || 0, false);
+  if (loss.space) add(m.sp > num("thHi") ? "far" : "close", loss.space, false);
+  if (loss.height) add(m.ht > 0.8 ? "high" : "low", loss.height);
+  const ref = [];
+  if (avail < full) ref.push(`${full}점 중 ${avail}점어치 항목만 측정`);
+  if (it.elbow != null && m.av != null && m.av < ARM_WARN) ref.push("팔꿈치 참고만");
+  // 현재 과제 미달(포핸드 팔꿈치 폄, 백핸드 거리 벗어남)이면 점수가 높아도 등급은 '보통'까지
+  const taskFail = s.kind === "포핸드" ? it.elbow != null && it.elbow < 1 : it.space != null && it.space < 1;
+  return { score: Math.round(100 * got / avail), it, W, keys, avail, got, loss, drill, ref, partial: avail < full / 2, taskFail, weak };
+}
+const grade = (v) => v == null ? "" : v >= 85 ? "아주 좋음" : v >= 70 ? "좋음" : v >= 50 ? "보통" : "고칠 점 많음";
+const shotGrade = (sc) => sc.taskFail && sc.score >= 70 ? "보통 · 과제 미달" : grade(sc.score) + (sc.taskFail ? " · 과제 미달" : "");
+const shotCls = (sc) => sc.taskFail && sc.score >= 70 ? "m" : gradeCls(sc.score);
+const gradeCls = (v) => v == null ? "" : v >= 70 ? "g" : v >= 50 ? "m" : "r";
+
+// ---------- 그리기 ----------
+const EDGES = [["l_sh","r_sh"],["l_sh","l_el"],["l_el","l_wr"],["r_sh","r_el"],["r_el","r_wr"],["l_sh","l_hip"],["r_sh","r_hip"],["l_hip","r_hip"],["l_hip","l_kn"],["l_kn","l_an"],["r_hip","r_kn"],["r_kn","r_an"]];
+const imgCache = {};
+function drawFrame(cv, s, f, opt = {}) {
+  const C = CL[s.ci], ctx = cv.getContext("2d");
+  const [x0, y0, side] = s.box, sc = cv.width / side;
+  const key = s.ci + ":" + s.i + ":" + f;
+  const src = Array.isArray(s.imgs) ? s.imgs[f - s.a] : (s.imgs || {})[f];
+  let img = imgCache[key];
+  if (!img && src) { img = new Image(); imgCache[key] = img; img.src = "data:image/jpeg;base64," + src; }
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (img && !(img.complete && img.naturalWidth)) { img.addEventListener("load", () => drawFrame(cv, s, f, opt), { once: true }); return; }
+  if (img) ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  else { ctx.fillStyle = "#bbb"; ctx.font = "13px sans-serif"; ctx.fillText("사진 없음 · 랠리 리포트에서 보기", 8, cv.height - 10); }
+  const P = (k) => { const p = C.pt(f, k); return p ? [(p[0] - x0) * sc, (p[1] - y0) * sc] : null; };
+  const h = C.h;
+  for (const [a, b] of EDGES) {
+    const pa = P(a), pb = P(b); if (!pa || !pb) continue;
+    const arm = (a === h + "_sh" && b === h + "_el") || (a === h + "_el" && b === h + "_wr");
+    ctx.lineWidth = arm ? 4 : 2;
+    ctx.strokeStyle = arm ? (opt.armColor || "#ff3355") : "rgba(140,210,255,.75)";
+    ctx.beginPath(); ctx.moveTo(...pa); ctx.lineTo(...pb); ctx.stroke();
+  }
+  if (opt.angle != null) {
+    const e = P(h + "_el");
+    if (e) { ctx.font = "bold 16px sans-serif"; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.85)"; const tx = Math.round(opt.angle) + "°"; ctx.strokeText(tx, e[0] + 8, e[1] - 8); ctx.fillStyle = "#fff"; ctx.fillText(tx, e[0] + 8, e[1] - 8); }
+  }
+  if (opt.contact && f === s.contact) {
+    const cx = C.centerX(f);
+    if (cx != null) { ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo((cx - x0) * sc, 0); ctx.lineTo((cx - x0) * sc, cv.height); ctx.stroke(); ctx.setLineDash([]); }
+    if (s.ball) {
+      const bx = (s.ball[0] - x0) * sc, by = (s.ball[1] - y0) * sc;
+      ctx.strokeStyle = "#ffe600"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bx, by, 10, 0, 7); ctx.stroke();
+    }
+  }
+  if (opt.label) { ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, 0, cv.width, 24); ctx.fillStyle = "#fff"; ctx.font = "13px sans-serif"; ctx.fillText(opt.label, 8, 16); }
+}
+function gauge(label, value, valTxt, lo, hi, zLo, zHi, endL, endR, bad) {
+  if (value == null) return "";
+  const p = (v) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  return `<div class="gauge"><div class="lab"><span>${label}</span><b>${valTxt}</b></div>
+    <div class="bar"><div class="zone" style="left:${p(zLo)}%;width:${p(zHi) - p(zLo)}%"></div><div class="mk${bad ? " bad" : ""}" style="left:${p(value)}%"></div></div>
+    <div class="ends"><span>${endL}</span><span>초록 칸 = 목표</span><span>${endR}</span></div></div>`;
+}
+
+// ---------- 모든 샷 계산 ----------
+const ALL = CL.flatMap(C => C.S);
+const sid = (s) => s.ci + "_" + s.i;
+// 잰 항목이 배점의 절반 미만(예: 앵글 때문에 거리가 빠진 백핸드 = 높이 40점만)이면 점수를 내지 않고 평균·우선순위·집계에서 뺀다 (2026-12-19).
+// 카드에는 잰 항목 내역만 참고로(scRef).
+function evalShot(s) { const C = CL[s.ci], m = C.metrics(s), sc = score(s, m); return { s, C, m, fb: feedback(s, m, C), sc: sc && !sc.partial ? sc : null, scRef: sc && sc.partial ? sc : null }; }
+
+// 점수를 많이 잃은 훈련법 순서. 동점이면 현재 과제 순서(PRIORITY).
+function priorities(rows) {
+  const scored = rows.filter(x => x.sc);
+  if (!scored.length) return [];
+  const tot = {}, hit = {}, weak = {};
+  scored.forEach(x => Object.entries(x.sc.drill).forEach(([id, v]) => { tot[id] = (tot[id] || 0) + v; hit[id] = (hit[id] || 0) + 1; weak[id] = (weak[id] || 0) + (x.sc.weak[id] || 0); }));
+  return PRIORITY.filter(id => tot[id]).map(id => ({ id, avg: tot[id] / scored.length, n: hit[id], d: scored.length, weak: weak[id] / tot[id] }))
+    .filter(x => x.avg >= 2).sort((a, b) => b.avg - a.avg || PRIORITY.indexOf(a.id) - PRIORITY.indexOf(b.id));
+}
+function itemStats(rows) {
+  const scored = rows.filter(x => x.sc);
+  return Object.keys(ITEMS).map(k => {
+    const has = scored.filter(x => x.sc.it[k] != null);
+    return { k, n: has.length, avg: has.length ? mean(has.map(x => x.sc.it[k])) : null,
+      loss: scored.length ? scored.reduce((a, x) => a + (x.sc.loss[k] || 0), 0) / scored.length : 0 };
+  }).filter(x => x.n);
+}
+
+// ---------- 요약 ----------
+function renderSummary() {
+  const all = ALL.filter(s => !s.excl).map(evalShot);
+  const fh = all.filter(x => x.s.kind === "포핸드" && x.m.el != null);
+  const bent = fh.filter(x => x.m.el <= num("thEl")).length;
+  const nMiss = all.filter(x => x.s.kind === "포핸드" && x.m.setMiss).length;
+  const nElOut = nMiss + all.filter(x => x.s.kind === "포핸드" && x.m.elAngle).length;
+  const pct = fh.length ? Math.round(100 * bent / fh.length) : null;
+  const grounds = all.filter(x => isGround(x.s) && x.m.sp != null && !x.m.spHold);
+  const spOk = grounds.filter(x => x.m.sp >= num("thLo") && x.m.sp <= num("thHi")).length;
+  const scored = all.filter(x => x.sc);
+  const avg = scored.length ? Math.round(mean(scored.map(x => x.sc.score))) : null;
+  const cnt = {};
+  all.forEach(x => x.fb.forEach(f => { cnt[f.id] = (cnt[f.id] || 0) + 1; }));
+  const nF = all.filter(x => x.s.kind === "포핸드").length;
+  const nB = all.filter(x => isBH(x.s.kind)).length;
+  const denom = (id) => ["elbow", "elbow_ok"].includes(id) ? nF - nElOut : id === "early" ? nF - nMiss : nF + nB;  // 팔꿈치를 판정 못 한 샷은 분모에서 뺌
+  const bads = PRIORITY.filter(id => cnt[id]).map(id => ({ id, n: cnt[id], d: denom(id) }));
+  const goods = Object.keys(GOOD_TXT).filter(id => cnt[id]).map(id => ({ id, n: cnt[id], d: denom(id) })).sort((a, b) => b.n / b.d - a.n / a.d);
+  const top = priorities(all).slice(0, 2);
+  const lossTot = scored.length ? 100 - mean(scored.map(x => x.sc.score)) : 0;
+
+  const f = $("focus");
+  if (top.length) {
+    const b = top[0];
+    f.className = "focus";
+    f.innerHTML = `<div class="k">이번 주 고칠 1가지</div><div class="t">${esc(DRILLS[b.id].title)}</div><p>${esc(BAD_TXT[b.id][0])}. 샷 하나에 평균 ${b.avg.toFixed(1)}점을 여기서${b.id === "elbow" ? "(팔꿈치·준비 시간)" : ""} 잃었어요(잃은 점수의 ${Math.min(100, Math.round(100 * b.avg / Math.max(lossTot, 1e-9)))}%). ${esc(BAD_TXT[b.id][1])}</p>${b.weak >= 0.5 ? `<p class="caution">단, 이 판단의 근거(잃은 점수)의 ${Math.round(100 * b.weak)}%가 ${b.id === "elbow" ? "팔이 화면에서 짧게 찍힌" : "비스듬한 앵글에서 잰"} 샷에서 나왔어요. 앵글 때문에 실제보다 나쁘게 나왔을 수 있으니, 훈련 전에 공 치는 쪽 정면 대각에서 한 번 더 찍어 확인하세요.</p>` : ""}`;
+  } else {
+    f.className = "focus allgood";
+    f.innerHTML = `<div class="k">이번 영상 결론</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하면서 다음 영상에서도 같은 결과가 나오는지 확인해요.</p>`;
+  }
+  $("nums").innerHTML = `
+    <div class="num"><div class="l">평균 샷 점수</div><div class="v ${gradeCls(avg)}">${avg == null ? "–" : avg + "점"}</div><div class="s">${avg == null ? "점수 낸 샷 없음" : `${grade(avg)} · 그라운드 ${scored.length}구`}</div></div>
+    <div class="num"><div class="l">분석한 샷</div><div class="v">${all.length}</div><div class="s">포핸드 ${nF} · 백핸드 ${nB} · 그 밖 ${all.length - nF - nB}${MULTI ? ` · 랠리 ${CL.length}개` : ""}</div></div>
+    <div class="num"><div class="l">포핸드 팔꿈치 굽힘</div><div class="v" style="color:${pct != null && pct >= num("thPct") ? "var(--good)" : "var(--red)"}">${pct == null ? "–" : pct + "%"}</div><div class="s">목표 ${num("thPct")}% 이상${nElOut ? ` · ${nElOut}구 판정 제외` : ""}</div></div>
+    <div class="num"><div class="l">거리 알맞은 샷</div><div class="v">${grounds.length ? Math.round(100 * spOk / grounds.length) + "%" : "–"}</div><div class="s">${grounds.length ? `${spOk}/${grounds.length}구` : "판정한 샷 없음"}</div></div>`;
+
+  const st = itemStats(all);
+  $("items").innerHTML = st.length ? st.map(x => `<div class="item"><div class="lab"><b>${esc(ITEMS[x.k].label)}</b><span>평균 ${Math.round(100 * x.avg)}% · 샷당 −${x.loss.toFixed(1)}점 · ${x.n}구 측정</span></div>
+    <div class="ibar"><div style="width:${Math.round(100 * x.avg)}%" class="${gradeCls(100 * x.avg)}"></div></div></div>`).join("")
+    + `<p class="hint">항목 점수 100% = 기준 안. 샷당 −점수 = 그 항목 때문에 샷 점수(100점)에서 평균 몇 점이 깎였는지. 배점: 포핸드 ${Object.entries(WEIGHTS["포핸드"]).map(([k, v]) => ITEMS[k].short + " " + v).join(" · ")}, 백핸드 ${Object.entries(WEIGHTS["백핸드"]).map(([k, v]) => ITEMS[k].short + " " + v).join(" · ")}.</p>`
+    : `<p class="hint">점수를 낸 그라운드 스트로크가 없어요.</p>`;
+
+  const li = (txt, n, d) => `<li><div style="display:flex;gap:8px"><b>${esc(txt[0])}</b><span class="cnt">${d}구 중 ${n}구</span></div><span>${esc(txt[1])}</span></li>`;
+  $("goods").innerHTML = goods.length ? goods.map(g => li(GOOD_TXT[g.id], g.n, g.d)).join("") : `<li><span>아직 기준을 넘은 항목이 없어요.</span></li>`;
+  $("bads").innerHTML = bads.length ? bads.map(b => li(BAD_TXT[b.id], b.n, b.d)).join("") : `<li><span>자주 나온 문제가 없어요.</span></li>`;
+  $("drills").innerHTML = top.length ? top.map((b, k) => {
+    const d = DRILLS[b.id];
+    const now = b.id === "elbow" ? `굽힘 ${fh.length}구 중 ${bent}구(${pct}%), 팔꿈치·준비 시간에서 샷당 −${b.avg.toFixed(1)}점` : `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
+    return `<div class="drill"><div class="top"><span class="no">훈련 ${k + 1}</span><h3>${esc(d.title)}</h3></div>
+      <div class="cue">${esc(d.cue)}</div><p class="why"><b>왜 효과가 있나요?</b> ${esc(d.why)}</p>
+      <div class="grid">${d.steps.map(([ti, l]) => `<div class="step"><b>${esc(ti)}</b><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`).join("")}</div>
+      <div class="pass">${esc(d.pass(now))}</div></div>`;
+  }).join("") : `<p class="hint">자주 나온 고칠 점이 없어요. 지금 연습을 유지해요.</p>`;
+
+  if (MULTI) renderOverall(all, st, top, avg);
+  renderKindAcc();
+}
+
+// ---------- 종합 리포트: 총평 · 랠리별 점수 ----------
+function renderOverall(all, st, top, avg) {
+  const scored = all.filter(x => x.sc);
+  const nF = all.filter(x => x.s.kind === "포핸드").length, nB = all.filter(x => isBH(x.s.kind)).length;
+  const P = [];
+  P.push(`랠리 ${CL.length}개에서 샷 ${all.length}개(포핸드 ${nF}, 백핸드 ${nB})를 분석했어요. 점수를 낸 그라운드 스트로크 ${scored.length}구의 평균은 <b>${avg == null ? "–" : avg + "점"}</b>(${grade(avg)})이에요.`
+    + (scored.length ? ` 70점 이상 ${scored.filter(x => x.sc.score >= 70).length}구, 50점 미만 ${scored.filter(x => x.sc.score < 50).length}구.` : ""));
+  if (st.length) {
+    const best = [...st].sort((a, b) => b.avg - a.avg)[0], worst = [...st].sort((a, b) => b.loss - a.loss)[0];
+    P.push(`가장 잘된 항목은 <b>${esc(ITEMS[best.k].short)}</b>(평균 ${Math.round(100 * best.avg)}%), 점수를 가장 많이 잃은 항목은 <b>${esc(ITEMS[worst.k].short)}</b>(샷당 −${worst.loss.toFixed(1)}점)이에요.`
+      + (top.length ? ` 그래서 먼저 훈련할 것은 <b>'${esc(DRILLS[top[0].id].title)}'</b>${top[1] ? `, 그다음은 '${esc(DRILLS[top[1].id].title)}'` : ""}이에요.` : "")
+      + (top.length && top[0].weak >= 0.5 ? ` 다만 이 결론은 앵글 때문에 믿기 어려운 측정에 많이 기대고 있어요(근거의 ${Math.round(100 * top[0].weak)}%).` : ""));
+  }
+  const byClip = CL.map(C => scored.filter(x => x.C === C).map(x => x.sc.score));
+  const withSc = byClip.filter(a => a.length);
+  if (withSc.length >= 4) {
+    const half = Math.floor(withSc.length / 2), a = Math.round(mean(withSc.slice(0, half).flat())), b = Math.round(mean(withSc.slice(half).flat()));
+    P.push(b <= a - 5 ? `뒤쪽 랠리 평균(${b}점)이 앞쪽(${a}점)보다 ${a - b}점 낮아요. 지치면서 준비가 늦어졌을 수 있어요(추정).`
+      : b >= a + 5 ? `뒤쪽 랠리 평균(${b}점)이 앞쪽(${a}점)보다 ${b - a}점 높아요. 몸이 풀리면서 좋아졌을 수 있어요(추정).`
+      : `앞쪽 랠리(${a}점)와 뒤쪽 랠리(${b}점)의 점수가 비슷해요.`);
+  }
+  const R = [];
+  const nMiss = all.filter(x => x.s.kind === "포핸드" && x.m.setMiss).length;
+  const nArm = scored.filter(x => x.sc.ref.includes("팔꿈치 참고만")).length;
+  const nElAng = all.filter(x => x.s.kind === "포핸드" && x.m.elAngle).length;
+  const nHold = all.filter(x => isGround(x.s) && x.m.spHold).length;
+  const nPart = all.filter(x => x.scRef).length;
+  if (nMiss) R.push(`포핸드 ${nMiss}구는 준비 자세를 못 찾아 팔꿈치를 점수에서 뺐어요.`);
+  if (nArm) R.push(`${nArm}구는 팔이 화면에서 짧게 찍혀 팔꿈치 점수를 참고만 하세요.`);
+  if (nElAng) R.push(`포핸드 ${nElAng}구는 앵글 때문에 팔꿈치 각도가 말이 안 되는 값(60° 미만)으로 나와 점수에서 뺐어요.`);
+  if (nHold) R.push(`${nHold}구는 비스듬하거나 옆에서 찍혀(골반 방향 ±${SP_YAW}° 밖) 거리를 점수에서 뺐어요.`);
+  if (nPart) R.push(`${nPart}구는 잰 항목이 배점의 절반 미만이라(대부분 앵글 때문에 빠짐) 점수를 내지 않고 평균·훈련 순서에서 뺐어요.`);
+  R.push("배점과 기준은 아직 검증 전 추정값이라, 같은 자리에서 찍은 영상끼리 비교할 때 의미가 있어요.");
+  $("overall").innerHTML = P.map(p => `<p>${p}</p>`).join("") + `<p class="hint"><b>믿을 수 있는 정도</b> ${R.map(esc).join(" ")}</p>`;
+
+  $("rallies").innerHTML = `<table><thead><tr><th>랠리</th><th>원본 시각</th><th>샷</th><th>평균 점수</th><th>가장 낮은 샷</th><th></th></tr></thead><tbody>${CL.map((C, ci) => {
+    const xs = all.filter(x => x.C === C), sc = xs.filter(x => x.sc), a = sc.length ? Math.round(mean(sc.map(x => x.sc.score))) : null;
+    const low = sc.length ? sc.reduce((p, x) => x.sc.score < p.sc.score ? x : p) : null;
+    const k = (kind) => xs.filter(x => x.s.kind === kind).length;
+    return `<tr><td><a href="#r${ci}">${esc(clipName(C))}</a></td><td>${esc((C.D.meta && C.D.meta.start) || "–")}</td><td>포 ${k("포핸드")} · 백 ${xs.filter(x => isBH(x.s.kind)).length}${xs.filter(x => !isGround(x.s)).length ? ` · 기타 ${xs.filter(x => !isGround(x.s)).length}` : ""}</td>
+      <td><span class="sbar"><span class="${gradeCls(a)}" style="width:${a || 0}%"></span></span><b class="${gradeCls(a)}">${a == null ? "–" : a + "점"}</b></td>
+      <td>${low ? `<a href="#shot${sid(low.s)}">${low.s.i + 1}번째 ${esc(low.s.kind)} ${low.sc.score}점</a>` : "–"}</td>
+      <td><a href="${encodeURI(C.D.video + "_분석.html")}">랠리 리포트 ↗</a></td></tr>`;
+  }).join("")}</tbody></table>`;
+}
+
+// ---------- 샷 카드 ----------
+function scoreLine(sc, m) {
+  if (!sc) return "";
+  const parts = Object.keys(sc.W).map(k => sc.it[k] != null ? `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}`
+    : `${ITEMS[k].short} –/${sc.W[k]}(${k === "elbow" && m.setMiss ? "준비 자세 못 찾음" : k === "elbow" && m.elAngle ? "앵글 때문에 못 잼" : k === "space" && m.spHold ? "앵글 때문에 판정 안 함" : k === "elbow" || k === "ready" ? "측정 못 함" : "공 못 찾음"})`);
+  const full = Object.values(sc.W).reduce((a, b) => a + b, 0);
+  const sum = `${Math.round(sc.got)}/${sc.avail}` + (sc.partial ? ` → 잰 항목이 배점 ${full}점의 절반 미만이라 점수를 내지 않고 집계에서 뺐어요` : sc.avail < 100 ? ` → 100점 환산 ${sc.score}점` : "");
+  return `<p class="hint scl"><b>점수 내역</b> ${parts.join(" · ")} = ${sum}${sc.ref.length ? ` · 참고: ${esc(sc.ref.join(", "))}` : ""}</p>`;
+}
+function renderShot(s) {
+  const k = sid(s), C = CL[s.ci], x = evalShot(s), m = x.m, fb = x.fb, sc = x.sc, scRef = x.scRef;
+  const el = $("shot" + k);
+  el.className = "shot" + (s.excl ? " excl" : "");
+  const v = sc ? sc.score : null;
+  el.querySelector(".shead").innerHTML = `${v != null ? `<span class="sc ${shotCls(sc)}">${v}<small>점</small></span>` : ""}<span class="n">${MULTI ? esc(clipName(C)) + " · " : ""}${s.i + 1}번째 샷</span><span class="chip">${esc(s.kind)}</span>${v != null ? `<span class="chip ${shotCls(sc)}">${shotGrade(sc)}</span>` : s.excl ? "" : `<span class="chip">${scRef ? "점수 없음 · 잰 항목이 적음" : isGround(s) ? "점수 없음 · 측정한 항목 없음" : "점수 없음 · 평가 안 하는 종류"}</span>`}<span class="hint">${C.t(s.contact)}${s.excl ? " · 집계에서 뺌" : ""}</span>`;
+  el.querySelector(".fb").innerHTML = fb.map(x => `<li class="${x.type}"><b>${esc(x.title)}</b>${x.why ? `<br><span class="hint">${esc(x.why)}</span>` : ""}</li>`).join("");
+  let g = "";
+  if (s.kind === "포핸드") g += gauge("준비 자세 팔꿈치", m.el, f0(m.el), 60, 180, 60, num("thEl"), "굽힘", "쭉 폄", m.el != null && m.el > num("thEl"));
+  if (isGround(s)) {
+    g += gauge("공과 몸 사이 거리", m.spHold ? null : m.sp, m.sp == null ? "–" : "키의 " + pc(m.sp), 0, 1, num("thLo"), num("thHi"), "몸에 붙음", "멂", m.sp != null && (m.sp < num("thLo") || m.sp > num("thHi")));
+    g += gauge("타점 높이", m.ht, f2(m.ht), 0, 1.1, 0.4, 0.8, "발", "머리 위", m.ht != null && (m.ht > 0.85 || m.ht < 0.35));
+  }
+  el.querySelector(".gauges").innerHTML = g + scoreLine(sc || scRef, m);
+  const isFH = s.kind === "포핸드", armOk = m.el != null && m.el <= num("thEl");
+  drawFrame($("cvA" + k), s, s.backswing, { angle: isFH ? C.elbow2d(s.backswing) : null, armColor: isFH && !m.setMiss ? (armOk ? "#2ecc71" : "#ff3355") : "#ffffff" });
+  drawFrame($("cvB" + k), s, s.contact, { contact: true, armColor: "#ffffff" });
+  $("kind" + k).value = s.kind;
+  const lab = kindLabel(s);
+  $("kst" + k).textContent = lab == null ? `확인 전 (자동: ${s.kind_auto})` : lab === s.kind_auto ? "✓ 확인함 · 자동 분류 맞음" : `✓ 확인함 · 자동은 '${s.kind_auto}'였음`;
+  $("kok" + k).hidden = lab != null;
+  if (!MULTI) {
+    $("ex" + k).textContent = s.excl ? "다시 넣기" : "이 샷 빼기";
+    $("rng" + k).value = s.cur;
+    drawScrub(s);
+  }
+}
+function drawScrub(s) {
+  const C = CL[s.ci], f = s.cur;
+  const tag = f === s.contact ? " · 공 맞힌 순간" : f === s.backswing ? " · 준비 자세" : "";
+  drawFrame($("cv" + sid(s)), s, f, { contact: true, label: `${C.t(f)}${tag}` });
+}
+function shotHTML(s) {
+  const k = sid(s), C = CL[s.ci];
+  const fixUI = MULTI ? `<p class="hint"><a href="${encodeURI(C.D.video + "_분석.html")}">${esc(clipName(C))} 리포트 열기 ↗</a> 자동 측정이 틀렸으면 거기서 고치면 이 종합 리포트에도 반영돼요(같은 브라우저).</p>`
+    : `<details><summary>프레임 보기·고치기</summary><div class="fix">
+        <canvas id="cv${k}" width="420" height="420"></canvas>
+        <input type="range" id="rng${k}" min="${s.a}" max="${s.b}" step="1" aria-label="프레임 이동">
+        <div class="row"><button data-d="-1">◀ 이전</button><button data-d="1">다음 ▶</button><button data-go="backswing">준비 자세로</button><button data-go="contact">맞힌 순간으로</button></div>
+        <div class="row"><button class="pri" data-set="contact">이 장면이 공 맞힌 순간</button><button class="pri" data-set="backswing">이 장면이 준비 자세</button></div>
+        <div class="row"><button id="ex${k}">이 샷 빼기</button></div>
+        <p class="hint">공 위치가 틀리면 공 맞힌 장면에서 사진 속 공을 눌러 주세요. 고친 내용은 이 브라우저에 저장돼요.</p>
+      </div></details>`;
+  return `<div class="shot" id="shot${k}">
+    <div class="pics"><figure><canvas id="cvA${k}" width="300" height="300"></canvas><figcaption>준비 자세 (빨강 = 팔 폄, 초록 = 굽힘)</figcaption></figure>
+      <figure><canvas id="cvB${k}" width="300" height="300"></canvas><figcaption>공 맞힌 순간 (노란 원 = 공, 점선 = 몸 중심)</figcaption></figure></div>
+    <div><div class="shead"></div><ul class="fb"></ul><div class="gauges"></div>
+      <div class="row kindrow"><label>샷 종류 <select id="kind${k}">${KINDS.map(x => `<option>${x}</option>`).join("")}</select></label><button id="kok${k}">자동 분류 맞아요</button>${C.D.src ? `<button id="play${k}">▶ 영상 (0.5배속)</button>` : ""}<span class="hint" id="kst${k}"></span></div>
+      ${C.D.src ? `<video id="vid${k}" class="clip" hidden muted playsinline controls preload="none"></video><p class="hint" id="vst${k}"></p>` : ""}
+      ${fixUI}</div></div>`;
+}
+function layoutShots() {
+  const order = MULTI ? $("sort").value : "time";
+  if (order === "time") {
+    $("shots").innerHTML = CL.map((C, ci) => (MULTI ? `<h3 class="rhead" id="r${ci}">${esc(clipName(C))}${C.D.meta && C.D.meta.start ? ` <span class="hint">원본 ${esc(C.D.meta.start)}</span>` : ""} <a class="hint" href="${encodeURI(C.D.video + "_분석.html")}">랠리 리포트 ↗</a></h3>` : "")
+      + C.S.map(shotHTML).join("")).join("");
+  } else {
+    const xs = ALL.map(s => ({ s, v: (evalShot(s).sc || {}).score })).filter(x => x.v != null).sort((a, b) => order === "low" ? a.v - b.v : b.v - a.v);
+    $("shots").innerHTML = xs.map(x => shotHTML(x.s)).join("") + `<p class="hint">점수 없는 샷(서브·뺀 샷 등)은 '랠리 순서'에서 볼 수 있어요.</p>`;
+  }
+  if (!MULTI) bindFix();
+  bindKind();
+}
+// 샷 종류 확인: 고른 종류 = 정답 라벨. 예전 리포트에서 종류만 바꾼 것도 라벨로 친다.
+const kindLabel = (s) => s.kindLabel != null ? s.kindLabel : s.kind !== s.kind_auto ? s.kind : null;
+function bindKind() {
+  ALL.forEach(s => {
+    const k = sid(s), C = CL[s.ci];
+    if (!$("kind" + k)) return;
+    $("kind" + k).onchange = (e) => { s.kind = e.target.value; s.kindLabel = s.kind; C.save(); renderAll(); };
+    $("kok" + k).onclick = () => { s.kind = s.kind_auto; s.kindLabel = s.kind_auto; C.save(); renderAll(); };
+    if ($("play" + k)) $("play" + k).onclick = () => playShot(s);
+  });
+}
+// 접촉 1.2초 전 ~ 0.6초 후를 0.5배속으로 재생. 영상은 리포트 폴더 기준 상대 경로(D.src)라 리포트와 영상 폴더를 같이 옮겨야 함.
+function playShot(s) {
+  const C = CL[s.ci], k = sid(s), v = $("vid" + k), tc = C.D.ts[s.contact];
+  const t0 = Math.max(0, tc - 1.2), t1 = tc + 0.6;
+  const go = () => { v.currentTime = t0; v.playbackRate = 0.5; v.play().catch(() => {}); };
+  v.hidden = false; $("vst" + k).textContent = `공 맞힌 순간 ≈ ${tc.toFixed(2)}초 (영상 시간)`;
+  v.ontimeupdate = () => { if (v.currentTime >= t1) v.pause(); };
+  v.onerror = () => { v.hidden = true; $("vst" + k).textContent = "영상 파일을 못 찾았어요: " + C.D.src + " (리포트 폴더 기준)"; };
+  if (!v.getAttribute("src")) { v.src = encodeURI(C.D.src); v.addEventListener("loadedmetadata", go, { once: true }); v.load(); }
+  else go();
+}
+function renderKindAcc() {
+  const auto = {}; ALL.forEach(s => { auto[s.kind_auto] = (auto[s.kind_auto] || 0) + 1; });
+  const lab = ALL.filter(s => kindLabel(s) != null), ok = lab.filter(s => kindLabel(s) === s.kind_auto);
+  let html = `<p><b>자동 분류</b> ${KINDS.filter(x => auto[x]).map(x => `${esc(x)} ${auto[x]}`).join(" · ")} (전체 ${ALL.length}구)</p>`;
+  if (!lab.length) html += `<p class="hint">아직 확인한 샷이 없어요. 샷 카드의 '샷 종류'에서 맞으면 '자동 분류 맞아요', 틀리면 맞는 종류를 고르세요. 슬라이스·발리·드롭샷은 사진 두 장으로 구분하기 어려우니 '▶ 영상'으로 확인하세요.</p>`;
+  else {
+    html += `<p><b>확인한 샷 ${lab.length}구 중 ${ok.length}구 맞음 (${Math.round(100 * ok.length / lab.length)}%)</b> · 확인 전 ${ALL.length - lab.length}구</p>`;
+    const rows = KINDS.filter(a => lab.some(s => s.kind_auto === a));
+    const cols = KINDS.filter(b => lab.some(s => kindLabel(s) === b));
+    html += `<table><thead><tr><th>자동 분류 ↓ / 실제 →</th>${cols.map(c => `<th>${esc(c)}</th>`).join("")}<th>맞은 비율</th></tr></thead><tbody>${rows.map(a => {
+      const xs = lab.filter(s => s.kind_auto === a), hit = xs.filter(s => kindLabel(s) === a).length;
+      return `<tr><td><b>${esc(a)}</b></td>${cols.map(c => { const n = xs.filter(s => kindLabel(s) === c).length; return `<td${c === a ? ' class="diag"' : ""}>${n || ""}</td>`; }).join("")}<td>${hit}/${xs.length} (${Math.round(100 * hit / xs.length)}%)</td></tr>`;
+    }).join("")}</tbody></table><p class="hint">종류마다 10구 이상 확인하면 그 종류의 정확도를 어느 정도 믿을 수 있어요(추정). 확인한 내용은 이 브라우저에 저장되고, 랠리 리포트와 종합 리포트가 함께 써요.</p>`;
+  }
+  $("kindacc").innerHTML = html;
+}
+function renderAll() { renderSummary(); ALL.forEach(s => { if ($("shot" + sid(s))) renderShot(s); }); }
+
+function bindFix() {
+  ALL.forEach(s => {
+    const k = sid(s), C = CL[s.ci], el = $("shot" + k);
+    $("rng" + k).addEventListener("input", (e) => { s.cur = +e.target.value; drawScrub(s); });
+    el.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { s.cur = Math.max(s.a, Math.min(s.b, s.cur + +b.dataset.d)); $("rng" + k).value = s.cur; drawScrub(s); });
+    el.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { s.cur = s[b.dataset.go]; $("rng" + k).value = s.cur; drawScrub(s); });
+    el.querySelectorAll("[data-set]").forEach(b => b.onclick = () => {
+      if (b.dataset.set === "contact" && s.contact !== s.cur) { s.contact = s.cur; s.ball = null; s.ball_auto = false; }
+      if (b.dataset.set === "backswing") s.backswing = s.cur;
+      C.save(); renderAll();
+    });
+    $("ex" + k).onclick = () => { s.excl = !s.excl; C.save(); renderAll(); };
+    $("cv" + k).addEventListener("click", (e) => {
+      const r = e.currentTarget.getBoundingClientRect(), sc = s.box[2] / r.width;
+      s.contact = s.cur;
+      s.ball = [s.box[0] + (e.clientX - r.left) * sc, s.box[1] + (e.clientY - r.top) * sc];
+      s.ball_auto = false;
+      C.save(); renderAll();
+    });
+  });
+}
+
+function build() {
+  const handTxt = HAND === "r" ? "오른손잡이" : "왼손잡이";
+  if (MULTI) {
+    document.title = "종합 리포트 · " + RAW.title;
+    $("title").textContent = "종합 스윙 리포트";
+    const sec = CL.reduce((a, C) => a + C.D.n / C.D.fps, 0);
+    $("meta").textContent = `${RAW.title} · 랠리 ${CL.length}개 · 영상 합계 ${(sec / 60).toFixed(1)}분 · ${handTxt}`;
+    ["overallSec", "rallySec", "sortRow"].forEach(id => $(id).hidden = false);
+    $("reset").hidden = true;
+    $("sort").onchange = () => { layoutShots(); renderAll(); };
+    const ys = CL.filter(C => C.VIEW).map(C => C.VIEW.yaw);
+    if (ys.length) {
+      const st = { ok: 0, hold: 0 }; CL.forEach(C => st[C.spState()]++);
+      const sg = (v) => (v > 0 ? "+" : "") + Math.round(v) + "°";
+      $("view").hidden = false;
+      $("view").innerHTML = `<b>촬영 방향</b> 골반 방향 ${sg(Math.min(...ys))} ~ ${sg(Math.max(...ys))} (중앙값 ${sg(median(ys))}, 자동 추정)<br><b>공과 몸 사이 거리</b> 판정 ${st.ok}개 랠리 · 앵글 때문에 판정 안 함 ${st.hold}개 (골반 방향 ±${SP_YAW}° 밖)`;
+    }
+  } else {
+    const C = CL[0], D = C.D, VIEW = C.VIEW;
+    $("meta").textContent = `${D.video} · ${(D.n / D.fps).toFixed(1)}초 영상 · ${handTxt}`;
+    if (VIEW) {
+      const st = C.spState();
+      const spTxt = st === "ok" ? "판정" : `판정 안 함 (골반 방향 ±${SP_YAW}° 밖, 실제보다 짧게 찍힘)`;
+      $("view").hidden = false;
+      $("view").innerHTML = `<b>촬영 방향</b> ${esc(VIEW.label)}${VIEW.side ? " (" + esc(VIEW.side) + ")" : ""} · 골반 방향 ${VIEW.yaw > 0 ? "+" : ""}${Math.round(VIEW.yaw)}° (자동 추정)<br><span class="hint">공과 몸 사이 거리: ${spTxt} · 팔꿈치: 60° 미만(앵글 때문에 못 잼)은 판정 안 함, 팔이 짧게 찍힌 샷은 "참고만"</span>`;
+    }
+  }
+  layoutShots();
+  ["thEl", "thPct", "thLo", "thHi"].forEach(id => $(id).addEventListener("input", renderAll));
+  $("reset").onclick = () => { try { localStorage.removeItem(CL[0].KEY); } catch (e) {} location.reload(); };
+  $("csv").onclick = () => {
+    const rows = [["video", "shot", "kind", "kind_auto", "kind_checked", "excluded", "contact_s", "set_s", "hold_s", "elbow_2d_deg", "elbow_3d_deg", "elbow_bent", "spacing_H", "contact_height_H", "score", "score_items", "feedback", "view_yaw_deg", "spacing_reliability", "arm_visible"]];
+    ALL.forEach(s => {
+      const { C, m, fb, sc } = evalShot(s), VIEW = C.VIEW;
+      rows.push([C.D.video, s.i + 1, s.kind, s.kind_auto, kindLabel(s) != null ? 1 : 0, s.excl ? 1 : 0, C.t(s.contact).replace("초", ""), C.t(s.backswing).replace("초", ""), m.holdS == null ? "" : m.holdS.toFixed(2),
+        m.elRaw == null ? "" : m.elRaw.toFixed(1), m.el3 == null ? "" : m.el3.toFixed(1), s.kind === "포핸드" && (m.setMiss || m.elAngle) ? "판정 제외" : s.kind === "포핸드" && m.el != null ? (m.el <= num("thEl") ? "굽힘" : "폄") : "",
+        m.sp == null ? "" : m.sp.toFixed(3), m.ht == null ? "" : m.ht.toFixed(3), sc ? sc.score : "", sc ? '"' + sc.keys.map(k => `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}`).join(" / ") + '"' : "",
+        '"' + fb.map(x => (x.type === "g" ? "+" : x.type === "r" ? "-" : "") + x.title).join(" / ") + '"',
+        VIEW ? VIEW.yaw : "", C.spState(), m.av == null ? "" : m.av.toFixed(2)]);
+    });
+    const blob = new Blob(["﻿" + rows.map(r => r.join(",")).join("\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (MULTI ? RAW.title + "_종합" : CL[0].D.video + "_분석") + ".csv"; a.click();
+  };
+}
+build(); renderAll();
+}
+</script>
+</body>
+</html>

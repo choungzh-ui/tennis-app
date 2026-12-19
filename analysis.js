@@ -1,0 +1,246 @@
+// analyze.py의 측정 로직을 그대로 옮긴 것 (2026-12-19). 숫자·순서를 바꾸지 말 것: PC 결과와 같아야 한다.
+// P: 프레임마다 17관절 [x, y, vis] (원본 px, 없으면 NaN), Wd: world [x, y, z].
+export const KP_NAMES = ["nose", "l_sh", "r_sh", "l_el", "r_el", "l_wr", "r_wr", "l_hip", "r_hip", "l_kn", "r_kn", "l_an", "r_an", "l_heel", "r_heel", "l_ft", "r_ft"];
+export const KP_IDX = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+export const NI = Object.fromEntries(KP_NAMES.map((k, i) => [k, i]));
+const fin = Number.isFinite;
+
+// ---------------- 포즈 추적 (track_video)
+export function poseToArrays(res, k, x0, y0, sx, sy) {
+  const lm = res.landmarks[k], wl = res.worldLandmarks[k];
+  return {
+    pts: KP_IDX.map(i => [Math.fround(lm[i].x * sx + x0), Math.fround(lm[i].y * sy + y0), Math.fround(lm[i].visibility ?? 0)]),
+    w: KP_IDX.map(i => [wl[i].x, wl[i].y, wl[i].z]),
+  };
+}
+export function bodyBbox(pts) {
+  let good = pts.filter(p => p[2] > 0.3);
+  if (good.length < 5) good = pts;
+  const xs = good.map(p => p[0]), ys = good.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+// 작은 선수도 찾도록 프레임을 겹치는 타일로 나눠 탐색 (search_full)
+function searchFull(detect, src, W, H, tmp) {
+  let best = null;
+  for (const tile of [Math.trunc(H * 0.5), Math.trunc(H * 0.8)]) {
+    const step = Math.trunc(tile / 2);
+    for (let y0 = 0; y0 < Math.max(1, H - tile + 1); y0 += step) {
+      for (let x0 = 0; x0 < Math.max(1, W - tile + 1); x0 += step) {
+        const cw = Math.min(tile, W - x0), ch = Math.min(tile, H - y0);
+        tmp.width = cw; tmp.height = ch;
+        tmp.getContext("2d").drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch);
+        const res = detect(tmp);
+        for (let k = 0; k < res.landmarks.length; k++) {
+          const { pts, w } = poseToArrays(res, k, x0, y0, cw, ch);
+          const [, y1, , y2] = bodyBbox(pts);
+          const score = pts.reduce((a, p) => a + p[2], 0) / pts.length * (y2 - y1);
+          if (best === null || score > best.score) best = { score, pts, w };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// 한 프레임 처리. state = { prev, lost } 를 이어서 넘긴다.
+export function trackFrame(detect, src, W, H, state, tmp) {
+  let got = null;
+  if (state.prev) {
+    const [x1, y1, x2, y2] = bodyBbox(state.prev);
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+    const side = Math.max(x2 - x1, y2 - y1) * 1.9 + 40;
+    const x0 = Math.trunc(Math.max(0, cx - side / 2)), y0 = Math.trunc(Math.max(0, cy - side / 2));
+    const x3 = Math.trunc(Math.min(W, cx + side / 2)), y3 = Math.trunc(Math.min(H, cy + side / 2));
+    const cw = x3 - x0, ch = y3 - y0;
+    if (cw > 0 && ch > 0) {
+      const scale = 512 / Math.max(cw, ch);
+      const sw = Math.round(cw * scale), sh = Math.round(ch * scale);  // cv2.resize(fx=scale) 크기
+      tmp.width = sw; tmp.height = sh;
+      const c = tmp.getContext("2d");
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = scale > 1 ? "low" : "high";
+      c.drawImage(src, x0, y0, cw, ch, 0, 0, sw, sh);
+      const res = detect(tmp);
+      let bestd = null;
+      for (let k = 0; k < res.landmarks.length; k++) {
+        const { pts, w } = poseToArrays(res, k, x0, y0, cw, ch);
+        const [bx1, by1, bx2, by2] = bodyBbox(pts);
+        const d = Math.hypot((bx1 + bx2) / 2 - cx, (by1 + by2) / 2 - cy);
+        if (bestd === null || d < bestd) { bestd = d; got = { pts, w }; }
+      }
+      if (got && bestd > side * 0.45) got = null;
+    }
+  }
+  if (!got && (!state.prev || state.lost >= 3)) {
+    if (state.lost === 0 || state.lost % 15 === 3) {  // 잃어버리면 가끔만 전체 탐색 (느림)
+      const b = searchFull(detect, src, W, H, tmp);
+      if (b) got = { pts: b.pts, w: b.w };
+    }
+  }
+  if (got) { state.prev = got.pts; state.lost = 0; }
+  else { state.lost += 1; if (state.lost > 30) state.prev = null; }
+  return got;
+}
+
+// ---------------- numpy 대응
+function percentile(arr, q) {  // numpy 기본(linear)
+  const a = arr.filter(fin).sort((x, y) => x - y);
+  if (!a.length) return NaN;
+  const pos = (a.length - 1) * q / 100, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return a[lo] + (a[hi] - a[lo]) * (pos - lo);
+}
+function median(arr) { return percentile(arr, 50); }
+function nanmedianCols(rows) {  // rows: [[x,y],...] → [median x, median y]
+  return [0, 1].map(j => median(rows.map(r => r[j])));
+}
+// a: n×d 배열(NaN 가능) → 열마다 선형 보간 (np.interp: 양 끝은 가장 가까운 값)
+export function interpNan(a) {
+  const n = a.length, d = n ? a[0].length : 0, out = a.map(r => r.slice());
+  for (let j = 0; j < d; j++) {
+    const idx = []; for (let i = 0; i < n; i++) if (fin(out[i][j])) idx.push(i);
+    if (idx.length < 2) continue;
+    let p = 0;
+    for (let i = 0; i < n; i++) {
+      if (fin(a[i][j])) continue;
+      if (i <= idx[0]) { out[i][j] = a[idx[0]][j]; continue; }
+      if (i >= idx[idx.length - 1]) { out[i][j] = a[idx[idx.length - 1]][j]; continue; }
+      while (idx[p + 1] < i) p++;
+      const i0 = idx[p], i1 = idx[p + 1];
+      out[i][j] = a[i0][j] + (a[i1][j] - a[i0][j]) * (i - i0) / (i1 - i0);
+    }
+  }
+  return out;
+}
+function smooth(a, win) {  // 이동 평균, 양 끝은 가장자리 값으로 채움
+  if (win <= 1) return a;
+  const n = a.length, pad = Math.floor(win / 2), d = a[0].length;
+  const g = (i) => a[Math.min(n - 1, Math.max(0, i))];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const r = new Array(d).fill(0);
+    for (let k = 0; k < win; k++) { const v = g(i - pad + k); for (let j = 0; j < d; j++) r[j] += v[j] / win; }
+    out.push(r);
+  }
+  return out;
+}
+function gradient(a) {
+  const n = a.length;
+  return a.map((_, i) => a[0].map((__, j) => n < 2 ? 0 : i === 0 ? a[1][j] - a[0][j] : i === n - 1 ? a[n - 1][j] - a[n - 2][j] : (a[i + 1][j] - a[i - 1][j]) / 2));
+}
+const xy = (P, f, k) => [P[f][NI[k]][0], P[f][NI[k]][1]];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const hipMid = (P) => P.map(fr => [(fr[NI.l_hip][0] + fr[NI.r_hip][0]) / 2, (fr[NI.l_hip][1] + fr[NI.r_hip][1]) / 2]);
+export const hipTrack = (P) => interpNan(hipMid(P));
+
+// ---------------- 키 H (height_px)
+export function heightPx(P) {
+  const tot = [];
+  for (let f = 0; f < P.length; f++) {
+    const sh = [(P[f][NI.l_sh][0] + P[f][NI.r_sh][0]) / 2, (P[f][NI.l_sh][1] + P[f][NI.r_sh][1]) / 2];
+    const hip = [(P[f][NI.l_hip][0] + P[f][NI.r_hip][0]) / 2, (P[f][NI.l_hip][1] + P[f][NI.r_hip][1]) / 2];
+    const seg = (a, b) => dist(xy(P, f, a), xy(P, f, b));
+    const head = dist(xy(P, f, "nose"), sh), torso = dist(sh, hip);
+    const leg = (seg("l_hip", "l_kn") + seg("l_kn", "l_an") + seg("r_hip", "r_kn") + seg("r_kn", "r_an")) / 2;
+    const t = head + torso + leg;
+    if (fin(t)) tot.push(t);
+  }
+  if (!tot.length) return NaN;
+  const hi = percentile(tot, 80);
+  return median(tot.filter(t => t >= hi)) / 0.88;
+}
+
+// 관절 하나의 궤적: 가시도 낮은 점·튀는 점 제거 후 보간 (clean_track)
+export function cleanTrack(P, Hpx, name) {
+  const a = P.map(fr => { const p = fr[NI[name]]; return p[2] < 0.5 || !fin(p[2]) ? [NaN, NaN] : [p[0], p[1]]; });
+  const n = a.length;
+  for (let i = 0; i < n; i++) {
+    const win = a.slice(Math.max(0, i - 3), Math.min(n, i + 4));
+    if (!win.some(r => fin(r[0]) || fin(r[1]))) continue;
+    const med = nanmedianCols(win);
+    if (fin(a[i][0]) && fin(a[i][1]) && Math.hypot(a[i][0] - med[0], a[i][1] - med[1]) > 0.15 * Hpx) a[i] = [NaN, NaN];
+  }
+  return interpNan(a);
+}
+
+// 골반 기준 라켓 손목 속도 피크 = 스윙 후보 (find_shots)
+export function findShots(P, fps, Hpx, hand) {
+  const wr = cleanTrack(P, Hpx, hand + "_wr");
+  const hip = interpNan(hipMid(P));
+  if (!wr.every(r => fin(r[0]) && fin(r[1]))) return { picked: [], v: new Array(P.length).fill(0) };
+  const rel = smooth(wr.map((r, i) => [r[0] - hip[i][0], r[1] - hip[i][1]]), 5);
+  const v = gradient(rel).map(g => Math.hypot(g[0], g[1]) * fps / Hpx);
+  const thr = Math.max(1.5, percentile(v, 98) * 0.4);
+  const gap = Math.trunc(fps * 0.9);
+  const order = v.map((x, i) => i).sort((a, b) => (fin(v[b]) ? v[b] : -Infinity) - (fin(v[a]) ? v[a] : -Infinity));
+  const picked = [];
+  for (const f of order) {
+    if (!(v[f] >= thr)) break;
+    if (picked.every(p => Math.abs(f - p) > gap)) picked.push(f);
+  }
+  return { picked: picked.sort((a, b) => a - b), v };
+}
+
+// 샷 종류 대분류 (classify) — 리포트 JS가 더 세분함
+export function classify(P, f, Hpx, hand) {
+  const o = hand === "r" ? "l" : "r";
+  const wr = xy(P, f, hand + "_wr"), ow = xy(P, f, o + "_wr"), nose = xy(P, f, "nose");
+  const ok = (p) => fin(p[0]) && fin(p[1]);
+  if (ok(wr) && ok(nose) && wr[1] < nose[1] - 0.05 * Hpx) return "서브/스매시";
+  if (ok(ow) && dist(wr, ow) < 0.12 * Hpx) return "백핸드";
+  const shh = xy(P, f, hand + "_sh"), sho = xy(P, f, o + "_sh");
+  const pts = ["l_sh", "r_sh", "l_hip", "r_hip"].map(k => xy(P, f, k));
+  const ctr = [pts.reduce((a, p) => a + p[0], 0) / 4, pts.reduce((a, p) => a + p[1], 0) / 4];
+  const ax = [shh[0] - sho[0], shh[1] - sho[1]], na = Math.hypot(ax[0], ax[1]);
+  if (ok(ax) && na > 1e-6 && ok(wr)) {
+    const d = ((wr[0] - ctr[0]) * ax[0] + (wr[1] - ctr[1]) * ax[1]) / na;
+    if (d < -0.15 * Hpx) return "백핸드";  // ctr에 NaN이 있으면 비교가 false (numpy와 같음)
+  }
+  return "포핸드";
+}
+
+// 테이크백 세팅 자세 (set_position)
+export function setPosition(P, c, fps, Hpx, hand) {
+  const wr = cleanTrack(P, Hpx, hand + "_wr");
+  const a = Math.max(0, c - Math.trunc(1.0 * fps));
+  const b = Math.max(a + 1, c - Math.trunc(0.25 * fps));
+  const ys = wr.slice(a, b).map(r => r[1]);
+  if (!ys.some(fin)) return { top: a, hold: [a] };
+  let top = a, best = Infinity;
+  ys.forEach((y, i) => { if (fin(y) && y < best) { best = y; top = a + i; } });
+  const lim = wr[top][1] + 0.06 * Hpx;
+  let lo = top; while (lo - 1 >= a && wr[lo - 1][1] <= lim) lo--;
+  let hi = top; while (hi + 1 < c - Math.trunc(0.12 * fps) && wr[hi + 1][1] <= lim) hi++;
+  const hold = []; for (let f = lo; f <= hi; f++) hold.push(f);
+  return { top, hold };
+}
+
+// 촬영 방향 (camera_view) — 측정값에는 안 쓰고 리포트의 신뢰도 표시에만
+export function cameraView(P, Wd, hand) {
+  let s = 0, c = 0, m = 0;
+  for (let f = 0; f < P.length; f++) {
+    const d = [0, 1, 2].map(j => Wd[f][NI.l_hip][j] - Wd[f][NI.r_hip][j]);
+    const vis = Math.min(P[f][NI.l_hip][2], P[f][NI.r_hip][2]);
+    if (!d.every(fin) || !(vis >= 0.5)) continue;
+    const a = Math.atan2(d[2], d[0]); s += Math.sin(a); c += Math.cos(a); m++;
+  }
+  if (m < 10) return null;
+  s /= m; c /= m;
+  const yaw = Math.atan2(s, c) * 180 / Math.PI, ay = Math.abs(yaw);
+  const label = ay < 30 ? "정면" : ay < 60 ? "정면 대각" : ay <= 120 ? "측면" : "후면 쪽";
+  const side = ay >= 10 ? ((yaw > 0) === (hand === "r") ? "포핸드 쪽" : "백핸드 쪽") : null;
+  return { yaw: Math.round(yaw * 10) / 10, R: Math.round(Math.hypot(s, c) * 100) / 100, label, side };
+}
+
+// 리포트 사진 영역 (crop_box)
+export function cropBox(P, a, b, Hpx, W, H) {
+  const pts = [];
+  for (let f = a; f <= b; f++) for (const p of P[f]) if (fin(p[0]) && fin(p[1])) pts.push(p);
+  if (!pts.length) return [0, 0, W, H];
+  const x1 = Math.min(...pts.map(p => p[0])), x2 = Math.max(...pts.map(p => p[0]));
+  const y1 = Math.min(...pts.map(p => p[1])), y2 = Math.max(...pts.map(p => p[1]));
+  const pad = 0.55 * Hpx, cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+  let side = Math.max(x2 - x1, y2 - y1) + 2 * pad;
+  side = Math.min(side, W, H);
+  const clip = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  return [Math.trunc(clip(cx - side / 2, 0, W - side)), Math.trunc(clip(cy - side / 2, 0, H - side)), Math.trunc(side), Math.trunc(side)];
+}

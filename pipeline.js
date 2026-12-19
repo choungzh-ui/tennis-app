@@ -1,0 +1,186 @@
+// 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
+import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
+import { openVideo, frames, roiRGBA } from "./video.js";
+import * as A from "./analysis.js";
+import * as B from "./ball.js";
+
+const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
+const fin = Number.isFinite;
+let log = () => {};
+
+let lmk = null, lmkDelegate = null;
+async function getLandmarker(delegate) {
+  if (lmk && lmkDelegate === delegate) return lmk;
+  if (lmk) lmk.close();
+  log("분석 모델 불러오는 중… (처음 한 번 약 10MB)");
+  const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm");
+  // PC와 같은 모델 파일이 옆에 있으면 그것을, 없으면 구글 배포본(같은 'full' 모델)
+  let base = { modelAssetPath: MODEL_REMOTE };
+  try { const r = await fetch("../models/pose_landmarker_full.task"); if (r.ok) base = { modelAssetBuffer: new Uint8Array(await r.arrayBuffer()) }; } catch (e) {}
+  lmk = await PoseLandmarker.createFromOptions(fileset, {
+    baseOptions: { ...base, delegate }, runningMode: "IMAGE", numPoses: 2,
+    minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4,
+  });
+  lmkDelegate = delegate;
+  return lmk;
+}
+
+async function loadTemplate() {
+  for (const u of ["report_template.html", "../report_template.html"]) {
+    try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
+  }
+  throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
+}
+
+export async function analyze(file, { hand = "r", delegate = "GPU", onStatus = () => {}, onProgress = () => {}, debug = false, pose = null } = {}) {
+  // pose (개발용): PC 리포트의 포즈를 그대로 써서 공·접촉 계산만 비교 → 차이가 포즈 때문인지 이식 오류인지 가름
+  log = onStatus;
+  const t0 = performance.now();
+  log("영상 여는 중…");
+  const V = await openVideo(file);
+  const L = pose ? null : await getLandmarker(delegate);
+  const detect = (cv) => L.detect(cv);
+  const { n, W, H, fps } = V;
+  const P = [], Wd = [];
+  const nanRow = () => A.KP_NAMES.map(() => [NaN, NaN, NaN]);
+  const state = { prev: null, lost: 0 }, tmp = document.createElement("canvas");
+  let done = 0;
+  if (pose) pose.forEach((fr, i) => { P[i] = fr; Wd[i] = nanRow(); });
+  else for await (const { i, canvas } of frames(V)) {
+    const got = A.trackFrame(detect, canvas, W, H, state, tmp);
+    P[i] = got ? got.pts : nanRow(); Wd[i] = got ? got.w : nanRow();
+    done++;
+    if (done % 10 === 0) {
+      const sec = (performance.now() - t0) / 1000;
+      log(`자세 찾는 중 ${done}/${n} 프레임 · ${sec.toFixed(0)}초 · 남은 시간 약 ${Math.round(sec / done * (n - done))}초`);
+      onProgress(done / n);
+    }
+  }
+  for (let i = 0; i < n; i++) if (!P[i]) { P[i] = nanRow(); Wd[i] = nanRow(); }
+  const cover = P.filter(fr => fin(fr[0][0])).length / n;
+  const Hpx = A.heightPx(P);
+  if (!fin(Hpx)) throw new Error("선수를 찾지 못했어요. 선수가 크게 보이게 찍은 영상으로 다시 해 주세요.");
+  const { picked, v } = A.findShots(P, fps, Hpx, hand);
+  const view = A.cameraView(P, Wd, hand);
+  // 2차 디코딩: 스윙마다 접촉 ±0.35초에서 공 찾기 (ball_contact). 프레임 f의 후보는 f-2, f, f+2가 필요 → 5프레임만 들고 있음
+  const hip = A.hipTrack(P);
+  const BW = picked.map(c0 => ({ c0, w: B.ballWindow(hip, c0, fps, Hpx, n, W, H), store: new Map(), blobs: {} }));
+  let colorPath = null;
+  const inWin = (i) => BW.some(x => x.w && i >= x.w.a - 2 && i <= x.w.b + 2);
+  if (BW.some(x => x.w)) {
+    log("공 찾는 중…");
+    for await (const { i, ctx, frame } of frames(V, inWin, true)) {
+      for (const x of BW) {
+        if (!x.w || i < x.w.a - 2 || i > x.w.b + 2) continue;
+        const [rx0, ry0, rx1, ry1] = x.w.roi, rw = rx1 - rx0, rh = ry1 - ry0;
+        const px = await roiRGBA(frame, V, ctx, x.w.roi);
+        colorPath = px.how;
+        x.store.set(i, B.grayAndYellow(px.data, rw, rh));
+        const f = i - 2;  // f+2 가 막 들어옴
+        if (f >= x.w.a && f <= x.w.b && x.store.has(f - 2) && x.store.has(f)) {
+          x.blobs[f] = B.ballBlobs(x.store.get(f - 2).gray, x.store.get(f).gray, x.store.get(i).gray, x.store.get(f).col, rw, rh, rx0, ry0, Hpx);
+        }
+        x.store.delete(i - 4);
+      }
+    }
+  }
+  const dbgBlobs = !debug ? null : (BW.map(x => ({ c0: x.c0, roi: x.w && x.w.roi, blobs: Object.fromEntries(Object.entries(x.blobs).map(([f, bs]) => [f, bs.map(b => [Math.round(b[0] * 10) / 10, Math.round(b[1] * 10) / 10, b[2]])])) })));
+  const pre = Math.trunc(1.05 * fps), post = Math.trunc(0.2 * fps);
+  const shots = BW.map(({ c0, w, blobs }) => {
+    const bc = w ? B.ballContact(blobs, hip, c0, Hpx) : null;
+    let c = c0, ball = null;
+    if (bc && Math.abs(bc[0] - c0) <= Math.trunc(0.3 * fps)) { c = bc[0]; ball = bc[1]; }
+    const { top, hold } = A.setPosition(P, c, fps, Hpx, hand);
+    const a = Math.max(0, c - pre), b = Math.min(n - 1, c + post);
+    return { contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind: A.classify(P, c, Hpx, hand),
+      ball, ball_auto: ball != null, ball_frame: ball ? c : null, a, b, box: A.cropBox(P, a, b, Hpx, W, H), imgs: [] };
+  });
+  // 2차 디코딩: 샷 구간 사진만 잘라서 저장 (PC와 같이 360px JPEG)
+  log("사진 만드는 중…");
+  const need = new Map();
+  shots.forEach(s => { for (let f = s.a; f <= s.b; f++) need.set(f, (need.get(f) || []).concat([s])); });
+  const out = document.createElement("canvas"); out.width = out.height = 360;
+  const oc = out.getContext("2d");
+  if (need.size) for await (const { i, canvas } of frames(V, (i) => need.has(i))) {
+    for (const s of need.get(i)) {
+      const [x0, y0, w, h] = s.box;
+      oc.drawImage(canvas, x0, y0, w, h, 0, 0, 360, 360);
+      s.imgs[i - s.a] = out.toDataURL("image/jpeg", 0.72).split(",")[1];
+    }
+  }
+  const r1 = (x) => fin(x) ? Math.round(x * 10) / 10 : null;
+  const name = file.name.replace(/\.[^.]+$/, "");
+  const D = {
+    video: name, fps, ts: V.ts.map(x => Math.round(x * 1000) / 1000), n, W, H, Hpx: Math.round(Hpx * 10) / 10, hand,
+    kp: A.KP_NAMES,
+    pose: P.map(fr => fr.map(p => [r1(p[0]), r1(p[1]), fin(p[2]) ? Math.round(p[2] * 100) / 100 : 0])),
+    world: Wd.map(fr => fr.map(p => p.map(x => fin(x) ? Math.round(x * 1e4) / 1e4 : null))),
+    speed: v.map(x => fin(x) ? Math.round(x * 100) / 100 : 0),
+    view, shots, src: null,
+    meta: { app: "web-2", delegate, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100 },
+  };
+  if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });
+  return D;
+}
+
+export async function reportHTML(D) {
+  const tpl = await loadTemplate();
+  return tpl.replace("/*__DATA__*/null", JSON.stringify(D));
+}
+
+// ---------------- PC 결과와 비교 (개발용)
+// PC 리포트 파일에서 데이터(RAW) 꺼내기
+export async function readPC(url) {
+  const t = await (await fetch(url)).text();
+  const i = t.indexOf("const RAW = ");
+  const s = t.slice(i + 12), end = s.search(/;\r?\n/);
+  return JSON.parse(s.slice(0, end).trim());
+}
+export const pcPose = (R) => R.pose.map(fr => fr.map(p => [p[0] ?? NaN, p[1] ?? NaN, p[0] == null ? NaN : p[2]]));
+
+export async function compareWithPC(D, url) {
+  const R = typeof url === "string" ? await readPC(url) : url;
+  const I = Object.fromEntries(D.kp.map((k, j) => [k, j]));
+  const el2d = (X, f, h) => {
+    const g = (k) => X.pose[f] && X.pose[f][I[`${h}_${k}`]];
+    const sh = g("sh"), el = g("el"), wr = g("wr");
+    if (!sh || !el || !wr || sh[0] == null || el[0] == null || wr[0] == null || Math.min(sh[2], el[2], wr[2]) < 0.5) return null;
+    const u = [sh[0] - el[0], sh[1] - el[1]], w = [wr[0] - el[0], wr[1] - el[1]];
+    return Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1]) / (Math.hypot(...u) * Math.hypot(...w))))) * 180 / Math.PI;
+  };
+  const med = (a) => { const b = a.filter(fin).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : null; };
+  const pct = (a, q) => { const b = a.filter(fin).sort((x, y) => x - y); return b.length ? b[Math.floor((b.length - 1) * q)] : null; };
+  const both = [], jd = [];
+  for (let f = 0; f < Math.min(D.n, R.n); f++) {
+    const a = D.pose[f], b = R.pose[f];
+    if (a[0][0] == null || b[0][0] == null) continue;
+    both.push(f);
+    const ds = a.map((p, j) => p[2] >= 0.5 && b[j][2] >= 0.5 ? Math.hypot(p[0] - b[j][0], p[1] - b[j][1]) / R.Hpx : NaN);
+    jd.push(med(ds));
+  }
+  // 같은 계산(analysis.js)을 PC 포즈에도 돌려서, 차이가 포즈에서만 나오는지 본다
+  const toP = (X) => X.pose.map(fr => fr.map(p => [p[0] ?? NaN, p[1] ?? NaN, p[0] == null ? NaN : p[2]]));
+  const Pw = toP(D), Pp = toP(R);
+  const pcPeaks = A.findShots(Pp, R.fps, R.Hpx, R.hand).picked;
+  // PC 샷마다 가장 가까운 폰 샷과 비교 (PC 리포트 파일의 자동값 기준: contact_auto, ball, kind, hold)
+  const e = (X, hold) => { const v = med(hold.map(f => el2d(X, f, X.hand))); return v == null ? null : +v.toFixed(1); };
+  const shotRows = R.shots.map(rs => {
+    const pc = rs.contact_auto;
+    const ws = D.shots.reduce((b, s) => !b || Math.abs(s.contact - pc) < Math.abs(b.contact - pc) ? s : b, null);
+    const rb = rs.ball_auto ? rs.ball : null;
+    const bd = ws && ws.ball && rb ? +(Math.hypot(ws.ball[0] - rb[0], ws.ball[1] - rb[1]) / R.Hpx).toFixed(3) : null;
+    return { pc, dc: ws ? ws.contact - pc : null, ball: [ws && ws.ball ? ws.ball.map(Math.round) : null, rb ? rb.map(Math.round) : null, bd],
+      kind: [ws && ws.kind, rs.kind], hold: [ws && ws.hold[0], ws && ws.hold.length, rs.hold[0], rs.hold.length],
+      elbow: [ws ? e(D, ws.hold) : null, e(R, rs.hold)] };
+  });
+  const rep = {
+    frames: [D.n, R.n], ts_maxdiff: Math.max(...D.ts.map((x, j) => Math.abs(x - R.ts[j]))).toFixed(4), fps: [D.fps.toFixed(3), R.fps.toFixed(3)],
+    detected: [D.pose.filter(p => p[0][0] != null).length, R.pose.filter(p => p[0][0] != null).length, both.length],
+    Hpx: [D.Hpx, R.Hpx], view: [D.view && D.view.yaw, R.view && R.view.yaw],
+    joint_diff_H: { median: med(jd) && +med(jd).toFixed(4), p90: pct(jd, 0.9) && +pct(jd, 0.9).toFixed(4), max: pct(jd, 1) && +pct(jd, 1).toFixed(4) },
+    n_shots: [D.shots.length, R.shots.length],
+    swing_peaks: { web: D.shots.map(s => s.contact), pc_pose: pcPeaks, pc_ball_contact: R.shots.map(s => s.contact_auto) },
+    shots: shotRows, sec: D.meta.sec, color: D.meta.color,
+  };
+  return rep;
+}

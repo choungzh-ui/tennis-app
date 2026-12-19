@@ -1,0 +1,121 @@
+// analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
+// 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
+const fin = Number.isFinite;
+
+// RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))
+// HSV는 OpenCV의 정수 나눗셈 표 방식 그대로 (2026-12-19): 1,677만 색 전부 H·S가 OpenCV와 같음.
+// 실수 계산 + 반올림이던 이전 방식은 1,641색에서 노란색 판정이 달랐음.
+const rint = (x) => { const f = Math.floor(x), d = x - f; return d > 0.5 || (d === 0.5 && f % 2) ? f + 1 : f; };  // cvRound(짝수 반올림)
+const SDIV = new Int32Array(256), HDIV = new Int32Array(256);
+for (let i = 1; i < 256; i++) { SDIV[i] = rint((255 << 12) / i); HDIV[i] = rint((180 << 12) / (6 * i)); }
+export function grayAndYellow(rgba, w, h) {
+  const n = w * h, gray = new Uint8Array(n), col = new Uint8Array(n);
+  for (let p = 0, q = 0; p < n; p++, q += 4) {
+    const r = rgba[q], g = rgba[q + 1], b = rgba[q + 2];
+    gray[p] = (r * 9798 + g * 19235 + b * 3735 + 16384) >> 15;  // OpenCV 5 BGR2GRAY (15비트 계수, 1,677만 색 전부 일치. 14비트 계수는 43,864색 다름)
+    const v = Math.max(r, g, b);
+    if (v < 100) continue;
+    const d = v - Math.min(r, g, b);
+    if (((d * SDIV[v] + 2048) >> 12) < 60) continue;
+    let hh = v === r ? g - b : v === g ? b - r + 2 * d : r - g + 4 * d;
+    hh = (hh * HDIV[d] + 2048) >> 12;
+    if (hh < 0) hh += 180;
+    if (hh >= 22 && hh <= 50) col[p] = 1;
+  }
+  return { gray, col };
+}
+
+// 프레임 f의 공 후보 [(x, y, area)] (ball_blobs). g0,g1,g2 = f-2, f, f+2 회색, col = f의 노란색
+export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx) {
+  const n = w * h, mo = new Uint8Array(n);
+  for (let p = 0; p < n; p++) mo[p] = Math.abs(g1[p] - g0[p]) > 15 && Math.abs(g1[p] - g2[p]) > 15 ? 1 : 0;
+  // 3×3 팽창 후 노란색과 AND
+  const m = new Uint8Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x;
+    if (!col[p]) continue;
+    let hit = 0;
+    for (let dy = -1; dy <= 1 && !hit; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && mo[yy * w + xx]) { hit = 1; break; } } }
+    m[p] = hit;
+  }
+  // 8방향 연결 덩어리. 순서는 OpenCV connectedComponents와 같게 = 덩어리가 처음 나오는 2×2 블록 순서(두 줄씩 훑음).
+  // 궤적 잇기가 먼저 온 덩어리부터 하므로 순서가 다르면 다른 궤적이 됨 (무작위 그림 300장 전부 이 순서와 일치, 2026-12-19).
+  const lab = new Int32Array(n), out = [], stack = [];
+  const amin = (0.02 * Hpx) ** 2, amax = (0.11 * Hpx) ** 2;
+  let L = 0;
+  const bw2 = (w + 1) >> 1;
+  for (let p0 = 0; p0 < n; p0++) {
+    if (!m[p0] || lab[p0]) continue;
+    L++; lab[p0] = L; stack.push(p0);
+    let area = 0, sx = 0, sy = 0, xmin = w, xmax = -1, ymin = h, ymax = -1, key = Infinity;
+    while (stack.length) {
+      const p = stack.pop(), x = p % w, y = (p - x) / w;
+      area++; sx += x; sy += y; const k = (y >> 1) * bw2 + (x >> 1); if (k < key) key = k;
+      if (x < xmin) xmin = x; if (x > xmax) xmax = x; if (y < ymin) ymin = y; if (y > ymax) ymax = y;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const q = yy * w + xx; if (m[q] && !lab[q]) { lab[q] = L; stack.push(q); } } }
+    }
+    const bw = xmax - xmin + 1, bh = ymax - ymin + 1;
+    if (amin <= area && area <= amax && Math.max(bw, bh) <= 4 * Math.max(1, Math.min(bw, bh))) out.push([sx / area + x0, sy / area + y0, area, key]);
+  }
+  return out.sort((a, b) => a[3] - b[3]).map(o => o.slice(0, 3));
+}
+
+// 접촉 프레임·공 위치 (ball_contact). blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
+export function ballContact(blobs, hip, c0, Hpx) {
+  const vmax = 0.35 * Hpx, tracks = [];
+  for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
+    for (const [x, y] of blobs[f]) {
+      let best = null;
+      for (const t of tracks) {
+        const [lf, lx, ly] = t[t.length - 1];
+        if (lf !== f - 1) continue;
+        let px, py, tol;
+        if (t.length >= 2) { px = 2 * lx - t[t.length - 2][1]; py = 2 * ly - t[t.length - 2][2]; tol = 0.12 * Hpx; }
+        else { px = lx; py = ly; tol = vmax; }
+        const d = Math.hypot(x - px, y - py);
+        if (d < tol && (best === null || d < best[0])) best = [d, t];
+      }
+      if (best) best[1].push([f, x, y]); else tracks.push([[f, x, y]]);
+    }
+  }
+  const fit = (fs, vs) => {  // np.polyfit(…, 1)
+    const n = fs.length, mf = fs.reduce((a, b) => a + b, 0) / n, mv = vs.reduce((a, b) => a + b, 0) / n;
+    let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (fs[i] - mf) ** 2; sxy += (fs[i] - mf) * (vs[i] - mv); }
+    const k = sxy / sxx; return (q) => mv + k * (q - mf);
+  };
+  const lin = (t, k, back) => { const pts = back ? t.slice(0, 3) : t.slice(-3); const fs = pts.map(p => p[0]); return [fit(fs, pts.map(p => p[1]))(k), fit(fs, pts.map(p => p[2]))(k)]; };
+  const median = (a) => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  const spd = (t) => median(t.slice(0, -1).map((p, i) => Math.hypot(t[i + 1][1] - p[1], t[i + 1][2] - p[2])));
+  // 1) 나가는 공: 빠르고(≥0.08H/프레임) 몸에서 멀어지는 궤적
+  const outs = tracks.filter(t => {
+    if (t.length < 4 || spd(t) < 0.08 * Hpx) return false;
+    const [f0, x0, y0] = t[0], d0 = Math.hypot(x0 - hip[f0][0], y0 - hip[f0][1]);
+    const f3 = t[3][0], d3 = Math.hypot(t[3][1] - hip[f3][0], t[3][2] - hip[f3][1]);
+    return d3 > d0 + 0.15 * Hpx && d0 < 1.3 * Hpx;
+  });
+  if (!outs.length) return null;
+  const out = outs.reduce((a, t) => Math.abs(t[0][0] - c0) < Math.abs(a[0][0] - c0) ? t : a);
+  const fs = out[0][0];
+  // 2) 들어오는 공: 나가는 공 직전에 끝나는 궤적 중 시간까지 맞춰 외삽했을 때 가장 가깝게 만나는 것
+  let best = null;
+  for (const t of tracks) {
+    const lf = t[t.length - 1][0];
+    if (t === out || t.length < 4 || !(fs - 10 <= lf && lf < fs)) continue;
+    for (let k = lf; k <= fs; k++) {
+      const pi = lin(t, k, false), po = lin(out, k, true), d = Math.hypot(pi[0] - po[0], pi[1] - po[1]);
+      if (best === null || d < best[0]) best = [d, k, [(pi[0] + po[0]) / 2, (pi[1] + po[1]) / 2]];
+    }
+  }
+  if (best && best[0] < 0.15 * Hpx) return [best[1], best[2]];
+  const k = fs - 2;  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
+  return [k, lin(out, k, true)];
+}
+
+// 샷 하나의 공 탐색 창과 ROI (ball_contact 앞부분)
+export function ballWindow(hip, c0, fps, Hpx, n, W, H) {
+  const a = Math.max(2, c0 - Math.trunc(0.35 * fps)), b = Math.min(n - 3, c0 + Math.trunc(0.35 * fps));
+  if (!fin(hip[c0][0]) || !fin(hip[c0][1])) return null;
+  const [cx, cy] = hip[c0], R = 2.2 * Hpx;
+  const roi = [Math.trunc(Math.max(0, cx - R)), Math.trunc(Math.max(0, cy - R)), Math.trunc(Math.min(W, cx + R)), Math.trunc(Math.min(H, cy + R))];
+  return { a, b, roi };
+}

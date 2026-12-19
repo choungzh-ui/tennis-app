@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>테니스 스윙 분석</title>
+<meta name="theme-color" content="#14532d">
+<style>
+:root{--ink:#1a1a1a;--muted:#666;--line:#ddd;--green:#14532d}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);background:#fafaf7}
+header{background:var(--green);color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;font-size:13px;opacity:.85}
+main{padding:16px;max-width:720px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+label.file{display:block;border:2px dashed #9ca3af;border-radius:10px;padding:22px;text-align:center;cursor:pointer;color:var(--muted)}
+input[type=file]{display:block;margin:10px auto 0;max-width:100%}
+.row{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:15px}
+button{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid var(--line);background:#fff}
+button.pri{background:var(--green);color:#fff;border-color:var(--green);width:100%;margin-top:14px;font-weight:700}
+button:disabled{opacity:.5}
+progress{width:100%;height:10px;margin-top:12px}
+#status{margin-top:10px;font-size:14px;color:var(--muted);min-height:1.5em}
+#result{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column}
+#result[hidden]{display:none}
+#result .bar{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--line);background:#f5f5f0}
+#result iframe{flex:1;border:0;width:100%}
+.hint{font-size:13px;color:var(--muted)}
+pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-radius:6px}
+</style>
+</head>
+<body>
+<header><h1>테니스 스윙 분석</h1><p>폰에서 바로 분석 · 영상은 이 폰 밖으로 나가지 않아요</p></header>
+<main>
+  <div class="card">
+    <label class="file">분석할 영상 고르기 (랠리 하나, 10~30초 권장)
+      <input type="file" id="file" accept="video/*">
+    </label>
+    <div class="row">
+      <label><input type="checkbox" id="lefty"> 왼손잡이</label>
+      <label><input type="checkbox" id="cpu"> CPU로 계산 (느림, PC와 같은 방식)</label>
+    </div>
+    <button class="pri" id="go">분석 시작</button>
+    <progress id="bar" max="1" value="0" hidden></progress>
+    <div id="status"></div>
+  </div>
+  <div class="card hint">
+    <b>되는 것</b>: 선수 자세, 스윙 찾기, 공 자동 찾기(공 맞힌 순간·공과 몸 사이 거리·타점 높이), 포핸드 준비 자세 팔꿈치, 샷 종류, 촬영 방향.<br>
+    공을 못 찾은 샷은 손목이 가장 빠른 순간을 공 맞힌 순간으로 써요. 리포트의 '프레임 보기·고치기'에서 공을 직접 누르면 다시 계산돼요.<br>
+    <b>아직 안 되는 것</b>: 여러 영상 종합 리포트, 긴 경기 영상에서 랠리 자르기.<br>
+    분석 중에는 화면을 켜 두세요. 20초 영상에 몇 분 걸릴 수 있어요.
+  </div>
+  <pre id="cmpout" hidden></pre>
+</main>
+<div id="result" hidden>
+  <div class="bar"><button onclick="document.getElementById('result').hidden=true">← 돌아가기</button><button id="save">리포트 저장</button></div>
+  <iframe id="frame" title="분석 리포트"></iframe>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
