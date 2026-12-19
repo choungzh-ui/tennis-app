@@ -1,5 +1,5 @@
 // 폰 앱 화면. 분석은 pipeline.js.
-import { analyze, reportHTML, compareWithPC } from "./pipeline.js";
+import { analyze, reportHTML, compareWithPC } from "./pipeline.js?v=3cdfcdaf";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
