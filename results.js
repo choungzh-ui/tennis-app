@@ -62,19 +62,38 @@ export function makeEntry(sess) {
 // ---------- 과제와 졸업 (2026-12-19, 사용자 요청) ----------
 // 과제 = 지금 집중해서 고치는 1~2가지. 최근 기록 3번(그 과제를 5구 이상 판정한 기록만) 연속 70% 이상이면 '졸업' → 다음 과제를 추천.
 // 다음 과제 = 아직 안 해 본 항목 중 이번 영상 달성률이 가장 낮은 것. 직접 고를 수도 있음. 저장 = localStorage `tennis-tasks`.
-// 리포트 템플릿의 판정·점수(과제 미달 등급, 우선순위)는 그대로 처음 과제(팔꿈치·백핸드 거리) 기준.
+// 처음 쓰는 사람(저장된 과제·기록 없음)은 과제 없이 시작 → 첫 분석 결과로 달성률이 낮은 1~2개를 과제로 정함 (2026-12-19, 친구에게 공유).
+// 기록은 있는데 과제를 저장한 적 없는 사람(이전 버전 사용자)은 처음 과제(팔꿈치·백핸드 거리)를 그대로 저장.
+// 리포트의 '과제 미달' 등급은 앱이 넘긴 현재 과제(RAW.tasks)로 매김. 우선순위 동점 순서(PRIORITY)는 그대로.
 const T_KEY = "tennis-tasks", GRAD_N = 3, GRAD_MIN = 5;
 export const TASKS = {
-  elbow: { label: "포핸드 컴팩트 테이크백", unit: "포핸드", okTxt: "팔꿈치를 굽혀 준비" },
-  bhSpace: { label: "백핸드 공과 몸 사이 거리", unit: "백핸드", okTxt: "알맞은 거리" },
-  finish: { label: "어깨 위까지 끝까지 휘두르기", unit: "그라운드 샷", okTxt: "어깨 위까지 마무리" },
-  knee: { label: "무릎 굽혀 낮게 치기", unit: "그라운드 샷", okTxt: "무릎을 굽혀서 침" },
-  space: { label: "공과 몸 사이 거리 (포·백)", unit: "그라운드 샷", okTxt: "알맞은 거리" },
+  elbow: { label: "포핸드 컴팩트 테이크백", unit: "포핸드", okTxt: "팔꿈치를 굽혀 준비", desc: "준비 자세에서 팔꿈치를 굽힌 샷이 70% 이상 · 큐 \"달릴 때 라켓은 허리 옆, 팔꿈치 굽힘\"" },
+  bhSpace: { label: "백핸드 공과 몸 사이 거리", unit: "백핸드", okTxt: "알맞은 거리", desc: "백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
+  finish: { label: "어깨 위까지 끝까지 휘두르기", unit: "그라운드 샷", okTxt: "어깨 위까지 마무리", desc: "공을 친 뒤 라켓이 어깨 위까지 올라간 샷이 70% 이상" },
+  knee: { label: "무릎 굽혀 낮게 치기", unit: "그라운드 샷", okTxt: "무릎을 굽혀서 침", desc: "칠 때 무릎을 굽혀 낮게 친 샷이 70% 이상" },
+  space: { label: "공과 몸 사이 거리 (포·백)", unit: "그라운드 샷", okTxt: "알맞은 거리", desc: "포핸드·백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
 };
 const NO = ["①", "②"];
+// 앱을 열 때 한 번만 봄: 분석하면 기록이 먼저 저장되므로 나중에 보면 처음 쓰는 사람도 기록이 있는 것처럼 보임
+const OLD_USER = (() => { try { return !localStorage.getItem("tennis-tasks") && JSON.parse(localStorage.getItem("tennis-history") || "[]").length > 0; } catch (e) { return false; } })();
 export function taskState() {
   try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur) && s.cur.length) return { cur: s.cur.filter(id => TASKS[id]), done: s.done || [] }; } catch (e) {}
-  return { cur: ["elbow", "bhSpace"], done: [] };
+  if (OLD_USER) { const s = { cur: ["elbow", "bhSpace"], done: [] }; setTaskState(s); return s; }  // 이전 버전 사용자
+  return { cur: [], done: [] };  // 처음 쓰는 사람: 첫 분석 뒤 정함
+}
+export const curTasks = () => taskState().cur;
+// 첫 과제: 이번 영상에서 3구 이상 판정한 항목 중 목표 미만을 달성률 낮은 순으로 2개 (모두 목표 이상이면 가장 낮은 1개)
+function firstTasks(ck) {
+  const meas = Object.keys(TASKS).filter(id => id !== "space" && ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
+  const low = meas.filter(id => ck[id].pct < GOAL).slice(0, 2);
+  return low.length ? low : meas.slice(0, 1);
+}
+// 홈 화면 '지금 연습 과제'
+export function renderHomeTasks() {
+  const box = $("homeGoals"); if (!box) return;
+  const cur = taskState().cur;
+  box.innerHTML = cur.length ? cur.map((id, k) => `<div class="goal"><div class="no">${k + 1}</div><div><b>${esc(TASKS[id].label)}</b><small>${esc(TASKS[id].desc)}</small></div></div>`).join("")
+    : `<p class="hint" style="margin:0">아직 과제가 없어요. 첫 영상을 분석하면 가장 먼저 고칠 1~2가지를 연습 과제로 정해 드려요.</p>`;
 }
 const setTaskState = (s) => { try { localStorage.setItem(T_KEY, JSON.stringify(s)); } catch (e) {} };
 const ckOne = (c) => c ? { pct: c.pct ?? null, n: c.n || 0, ok: c.ok || 0 } : { pct: null, n: 0, ok: 0 };
@@ -138,7 +157,10 @@ const img = (src, alt) => src ? `<img src="${src}" alt="${esc(alt)}" loading="la
 // hooks = { openDetail(ci), openAll(), shotImg(ci, i), play(videoEl, ci, i), coach(ci?, i?) }
 export function renderSession(sess, hooks) {
   const S = sess.summary, P = sess.prev, top = S.top[0];
-  const st = taskState(), ck = checksOf(S);
+  const ck = checksOf(S);
+  let st = taskState();
+  if (!st.cur.length) { const f = firstTasks(ck); if (f.length) { st = { cur: f, done: st.done }; setTaskState(st); sess.firstPick = true; } }
+  renderHomeTasks();
   const H = (() => { const all = loadHistory(), i = all.findIndex(e => e.key === sess.key); return i >= 0 ? all.slice(0, i + 1) : all.concat([makeEntry(sess)]); })();
   const grads = st.cur.filter(id => isGrad(id, H));
   const t1sub = `포핸드 ${S.task1.n}구 중 ${S.task1.bent}구가 팔꿈치를 굽혀 준비${S.task1.excl ? ` · ${S.task1.excl}구는 찍힌 각도 때문에 못 봤어요` : ""}`;
@@ -166,13 +188,16 @@ export function renderSession(sess, hooks) {
     ${brag ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들에게 공유해 볼까요?</span></div><button class="btn" id="sBrag">공유하기</button></div>` : ""}
     ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${esc(top.bad[0])}. 이것만 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.${top.weak >= 0.5 ? " (찍힌 각도 때문에 실제보다 낮게 나왔을 수 있어요)" : ""}</p></div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
-    <div class="card"><div class="eyebrow">과제 체크</div><div class="tasks">
+    <div class="card"><div class="eyebrow">과제 체크</div>
+    ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">첫 영상 결과로 연습 과제를 정했어요. 이번 영상에서 달성률이 가장 낮은 항목이에요. 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
+    ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 이번 영상에는 판정할 수 있는 포핸드·백핸드가 부족했어요. 다음 영상을 분석하면 정해 드리거나, 아래에서 직접 골라요.</p>`}
+    <div class="tasks">
       ${st.cur.map((id, k) => taskCard(NO[k], TASKS[id].label, ck[id].pct, id === "elbow" ? t1sub : `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}`, P && ckOf(P)[id] ? ckOf(P)[id].pct : null,
         id === "elbow" ? "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)" : id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요")).join("")}
     </div>
     ${grads.map(id => { const nx = nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>최근 ${GRAD_N}번 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
       ${nx ? `<button class="btn pri sm" data-grad="${id}:${nx}">다음 과제로: ${esc(TASKS[nx].label)}${ck[nx].pct != null ? ` (이번 ${ck[nx].pct}%)` : ""}</button>` : `<span>남은 과제가 없어요. 지금 실력을 유지해요!</span>`}</div>`; }).join("")}
-    <details class="tpick"><summary>과제 바꾸기</summary><p class="hint" style="margin:6px 0">집중할 과제를 1~2개 골라요. 이번 영상 달성률을 보고 낮은 것부터 고르면 좋아요.</p>
+    <details class="tpick"${st.cur.length ? "" : " open"}><summary>${st.cur.length ? "과제 바꾸기" : "과제 직접 고르기"}</summary><p class="hint" style="margin:6px 0">집중할 과제를 1~2개 골라요. 이번 영상 달성률을 보고 낮은 것부터 고르면 좋아요. 샷의 '과제 미달' 표시는 다음 분석부터 바뀐 과제로 매겨요.</p>
       ${Object.keys(TASKS).map(id => `<label><input type="checkbox" name="tsel" value="${id}"${st.cur.includes(id) ? " checked" : ""}><span>${esc(TASKS[id].label)}</span><em>${ck[id].pct == null ? "판정 못 함" : `이번 ${ck[id].pct}%`}${st.done.some(d => d.id === id) ? " · 졸업" : ""}</em></label>`).join("")}
       <button class="btn sm" id="tSave">이 과제로 정하기</button></details></div>
     ${S.kinds && S.kinds.length ? `<div class="card"><div class="eyebrow">샷 종류별 점수</div><ul class="kinds">${S.kinds.map(k => `<li><span>${esc(k.kind)}</span><span class="bar"><i class="${clsOf(k.avg)}" style="width:${k.avg || 0}%"></i></span><b class="${clsOf(k.avg)}">${k.avg == null ? "–" : k.avg + "점"}</b><em>${k.scored}/${k.n}구</em></li>`).join("")}</ul>
@@ -349,10 +374,10 @@ export function renderHistory(onChange = () => {}) {
   }
   const last = H[H.length - 1], prev = H.length > 1 ? H[H.length - 2] : null;
   const st = taskState(), series = st.cur.map(id => H.map(e => ({ date: e.date, v: ckOf(e)[id].pct, n: ckOf(e)[id].n, ok: ckOf(e)[id].ok, e })));
-  const sc = H.map(e => ({ date: e.date, v: e.avg, n: e.scored, e })), c0 = st.cur[0], l0 = ckOf(last)[c0], p0 = prev ? ckOf(prev)[c0] : null;
+  const sc = H.map(e => ({ date: e.date, v: e.avg, n: e.scored, e })), c0 = st.cur[0], l0 = c0 ? ckOf(last)[c0] : { pct: null }, p0 = prev && c0 ? ckOf(prev)[c0] : null;
   box.innerHTML = `
     <div class="tiles">
-      <div class="tile"><div class="l">과제 ① 최근</div><div class="v">${l0.pct == null ? "–" : l0.pct + "%"}</div><div class="s">${p0 && l0.pct != null && p0.pct != null ? `지난번 ${p0.pct}%` : `목표 ${GOAL}%`}</div></div>
+      <div class="tile"><div class="l">과제 ① 최근</div><div class="v">${l0.pct == null ? "–" : l0.pct + "%"}</div><div class="s">${!c0 ? "과제를 아직 안 정했어요" : p0 && l0.pct != null && p0.pct != null ? `지난번 ${p0.pct}%` : `목표 ${GOAL}%`}</div></div>
       <div class="tile"><div class="l">분석 기록</div><div class="v">${H.length}</div><div class="s">${md(H[0].date)} 부터</div></div>
       <div class="tile"><div class="l">최근 7일 훈련</div><div class="v">${weekPractice().length}회</div><div class="s">결과 화면에서 기록</div></div>
     </div>
@@ -361,7 +386,7 @@ export function renderHistory(onChange = () => {}) {
     ${lineChart("chSc", "평균 샷 점수", sc, { unit: "점" })}
     <div class="card"><div class="spread"><h2 style="margin:0">분석 기록</h2><button class="btn sm" id="hCsv">CSV 저장</button></div>
       <ul class="list hist">${[...H].reverse().map(e => `<li><div class="grow"><div class="t">${md(e.date)} · ${esc(e.title)}</div>
-        <div class="s">평균 ${e.avg ?? "–"}점 · ${st.cur.map((id, k) => `${NO[k]} ${ckOf(e)[id].pct ?? "–"}% (${ckOf(e)[id].n}구)`).join(" · ")} · 샷 ${e.shots}개</div></div>
+        <div class="s">평균 ${e.avg ?? "–"}점 · ${st.cur.map((id, k) => `${NO[k]} ${ckOf(e)[id].pct ?? "–"}% (${ckOf(e)[id].n}구) · `).join("")}샷 ${e.shots}개</div></div>
         <button class="btn sm" data-del="${esc(e.key)}" aria-label="이 기록 지우기">지우기</button>
         <details><summary>그날 피드백</summary>${e.top.length ? `<p style="margin:6px 0">이번 주 훈련: <b>${esc(e.top[0].title)}</b> (샷당 −${e.top[0].avg}점)</p>` : ""}${e.goods.length ? `<p style="margin:4px 0">✓ ${e.goods.map(esc).join(" · ")}</p>` : ""}${e.bads.length ? `<p style="margin:4px 0">! ${e.bads.map(esc).join(" · ")}</p>` : ""}</details></li>`).join("")}</ul>
       <p class="hint">기록은 이 폰 브라우저에만 저장돼요. 같은 영상을 다시 분석하면 그 기록을 바꿔요.</p></div>

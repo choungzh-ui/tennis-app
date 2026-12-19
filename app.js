@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=3426a8c6";
-import { findRallies, clock } from "./rally.js?v=3426a8c6";
-import { openCoach } from "./coach.js?v=3426a8c6";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate } from "./results.js?v=3426a8c6";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=95ae8dd8";
+import { findRallies, clock } from "./rally.js?v=95ae8dd8";
+import { openCoach } from "./coach.js?v=95ae8dd8";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=95ae8dd8";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -12,6 +12,7 @@ const esc = (x) => String(x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
 const SET_KEY = "tennis-app-settings";
 let settings = { hand: "r", delegate: "GPU" };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SET_KEY) || "{}")); } catch (e) {}
+renderHomeTasks();
 function bindSettings() {
   for (const k of ["hand", "delegate"]) {
     document.querySelectorAll(`input[name=${k}]`).forEach(r => {
@@ -313,7 +314,7 @@ const okItems = () => items.filter(x => x.D && x.D.shots.length);
 const noImgs = (D) => ({ ...D, shots: D.shots.map(s => ({ ...s, imgs: {} })) });
 async function summaryHTML() {
   const ok = okItems();
-  return ok.length === 1 ? reportHTML(noImgs(ok[0].D)) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title);
+  return ok.length === 1 ? reportHTML({ ...noImgs(ok[0].D), tasks: curTasks() }) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title, { tasks: curTasks() });
 }
 async function openSession(refresh = false) {
   const ok = okItems();
@@ -367,9 +368,9 @@ async function fullOf(x) {
 }
 const savedSrc = (x) => match ? match.file.name : (x.V && x.V.name) || x.label;  // 저장본은 같은 폴더의 영상 파일 이름으로
 async function render(v, forSave = false) {
-  if (v.kind === "all") return combinedHTML(okItems().map(x => slim({ ...x.D, src: forSave ? savedSrc(x) : x.url })), title);
+  if (v.kind === "all") return combinedHTML(okItems().map(x => slim({ ...x.D, src: forSave ? savedSrc(x) : x.url })), title, { tasks: curTasks() });
   const x = items[v.i], D = await fullOf(x);
-  return reportHTML({ ...D, src: forSave ? savedSrc(x) : x.url });
+  return reportHTML({ ...D, src: forSave ? savedSrc(x) : x.url, tasks: curTasks() });
 }
 // 리포트는 srcdoc(같은 출처)로 열고, 다 그려지면 리포트가 'report-ready'를 알려 줌. 오류·시간 초과는 화면에 표시 (2026-12-19: 폰에서 빈 화면)
 let frameListener = null, frameTimer = null;

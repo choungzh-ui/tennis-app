@@ -165,7 +165,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
   <div><b>준비 자세 팔꿈치 각도</b>라켓을 뒤로 빼고 공을 기다리는 동안 팔이 얼마나 굽었는지. 180°는 완전히 편 팔, 90°는 직각.</div>
   <div><b>공과 몸 사이 거리</b>공을 맞힐 때 공이 몸 중심에서 옆으로 얼마나 떨어졌는지. 내 키를 100%로 놓고 잰 값.</div>
   <div><b>타점 높이</b>공을 맞힌 높이를 키 대비로. 0.5≈허리, 0.7≈가슴, 0.9≈머리.</div>
-  <div><b>샷 점수</b>포핸드·백핸드마다 100점 만점. 포핸드 = 팔꿈치 40 · 거리 30 · 높이 20 · 준비 시간 10, 백핸드 = 거리 60 · 높이 40. 판정 못 한 항목은 빼고 나머지로 100점 환산. 85 이상 아주 좋음, 70 이상 좋음, 50 이상 보통. 현재 과제(포핸드 팔꿈치, 백핸드 거리)를 못 넘으면 점수가 높아도 '보통 · 과제 미달'.</div>
+  <div><b>샷 점수</b>샷마다 100점 만점, 종류마다 보는 항목이 달라요. 포핸드 = 팔꿈치 35 · 거리 20 · 높이 15 · 준비 시간 10 · 피니시 10 · 무릎 10, 백핸드 = 거리 45 · 높이 25 · 피니시 15 · 무릎 15, 서브 = 타점 25 · 팔 펴짐 15 · 토스 20 · 트로피 15 · 무릎 15 · 마무리 10, 슬라이스 = 거리 45 · 높이 30 · 무릎 25. 판정 못 한 항목은 빼고 나머지로 100점 환산. 85 이상 아주 좋음, 70 이상 좋음, 50 이상 보통. 지금 연습 과제를 못 넘으면 점수가 높아도 '보통 · 과제 미달'.</div>
   <div><b>기다린 시간</b>준비 자세를 만들고 공을 기다린 시간. 길수록 일찍 준비해서 여유가 있었다는 뜻.</div>
 </div>
 <details>
@@ -201,6 +201,8 @@ if (EMBED) window.addEventListener("error", (e) => parent.postMessage({ type: "r
 // RAW = 영상 하나의 데이터(D) 또는 종합 리포트 {title, hand, clips: [D, ...]} (combine.py)
 const RAW = /*__DATA__*/null;
 const MULTI = Array.isArray(RAW.clips);
+// 현재 과제: 폰 앱이 그 사람의 과제를 넘김(RAW.tasks, 빈 배열 = 아직 과제 없음). PC 리포트는 없으니 처음 과제(팔꿈치·백핸드 거리) (2026-12-19)
+const CUR_TASKS = Array.isArray(RAW.tasks) ? RAW.tasks : ["elbow", "bhSpace"];
 const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "발리", "드롭샷", "서브", "스매시", "기타"];
 // 점수·피드백은 현재 과제인 포핸드·백핸드(양손·한손)만. 나머지 종류는 분류만 하고 채점에서 뺀다 (2026-12-19).
 const SP_YAW = 30;  // 공과 몸 사이 거리는 골반 방향 ±30° 안에서만 판정 (추정 기준)
@@ -672,8 +674,10 @@ function score(s, m) {
   const ref = [];
   if (avail < full) ref.push(`${full}점 중 ${avail}점어치 항목만 측정`);
   if (it.elbow != null && m.av != null && m.av < ARM_WARN) ref.push("팔꿈치 참고만");
-  // 현재 과제 미달(포핸드 팔꿈치 폄, 백핸드 거리 벗어남)이면 점수가 높아도 등급은 '보통'까지
-  const taskFail = s.kind === "포핸드" ? it.elbow != null && it.elbow < 1 : isBH(s.kind) ? it.space != null && it.space < 1 : false;
+  // 현재 과제 미달이면 점수가 높아도 등급은 '보통'까지. 과제마다: 팔꿈치 = 포핸드, 백핸드 거리 = 백핸드, 거리·피니시·무릎 = 포·백 모두
+  const fh = s.kind === "포핸드", bh = isBH(s.kind), miss = (k) => it[k] != null && it[k] < 1, has = (id) => CUR_TASKS.includes(id);
+  const taskFail = (fh && has("elbow") && miss("elbow")) || (bh && has("bhSpace") && miss("space"))
+    || ((fh || bh) && ((has("space") && miss("space")) || (has("finish") && miss("finish")) || (has("knee") && miss("knee"))));
   return { score: Math.round(100 * got / avail), it, W, keys, avail, got, loss, drill, ref, partial: avail < full / 2, taskFail, weak };
 }
 const grade = (v) => v == null ? "" : v >= 85 ? "아주 좋음" : v >= 70 ? "좋음" : v >= 50 ? "보통" : "고칠 점 많음";
