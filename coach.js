@@ -18,20 +18,25 @@ const isBH = (k) => /백핸드/.test(k);
 const isGround = (k) => k === "포핸드" || isBH(k);
 const unq = (s) => String(s || "").replace(/[“”"]/g, "");
 
-// ---------- 코멘트 (같은 판정을 여러 말로) ----------
-const SAY = {
-  elbow_ok: ["팔꿈치 굽힘 좋아요! 컴팩트한 테이크백이에요", "라켓이 허리 옆에 잘 붙어 있었어요", "준비 자세 깔끔해요. 이 느낌 그대로!", "작게 빼고 치는 것, 딱 좋아요", "팔꿈치를 접은 채 기다렸어요. 좋아요"],
-  elbow: ["팔이 쭉 펴졌어요. 라켓은 허리 옆에!", "테이크백이 커요. 팔꿈치를 접어 보세요", "라켓이 크게 돌아갔어요. 더 작게 빼요", "팔을 펴서 뒤로 뺐어요. 팔꿈치 굽힘 기억!", "준비할 때 팔꿈치를 살짝 접어 주세요"],
-  space_ok: ["공과의 거리가 딱 알맞아요", "발로 거리를 잘 맞췄어요", "팔이 편하게 나갈 공간이 있었어요", "거리 조절 좋아요!"],
-  close: ["공에 너무 붙었어요. 한 발 비켜서요", "공이 몸 가까이 왔어요. 먼저 옆으로 빠져 주세요", "팔이 몸에 끼였어요. 공과 거리를 조금 더 두세요"],
-  far: ["공이 멀었어요. 마지막 걸음을 잘게!", "팔을 뻗어서 쳤어요. 한 걸음 더 다가가요", "거리가 멀어요. 발로 먼저 다가가세요"],
-  height_ok: ["허리 높이, 치기 좋은 타점이에요", "타점 높이 좋아요", "힘 싣기 좋은 높이에서 쳤어요"],
-  high: ["공이 높았어요. 한 걸음 물러나서 내려올 때 쳐요", "머리 높이에서 쳤어요. 조금 기다렸다 쳐 보세요"],
-  low: ["낮은 공이에요. 무릎을 더 굽혀요", "공이 낮았어요. 허리 말고 무릎으로 내려가요"],
-  early: ["준비가 빨랐어요. 여유 있게 쳤어요", "일찍 준비하고 기다렸어요"],
+// ---------- 코칭 말 (2026-12-19, 사용자 요청: 점수는 말하지 않고 코치처럼 잘한 건 칭찬, 고칠 건 피드백) ----------
+// 샷마다 '칭찬 한 마디(잘한 점이 있으면)' + '고칠 점과 어떻게 고칠지(있으면)' + '앞 샷과 비교(있으면)'.
+// 판정 id는 리포트 feedback()의 것 그대로. 말에는 숫자를 넣지 않음(듣기에 자연스럽고, 나중에 녹음 파일로 바꾸기 쉬움).
+const GOOD = {  // 잘한 점 → 칭찬 (우선순위 = 현재 과제 먼저)
+  elbow_ok: ["준비 자세 좋았어요. 팔꿈치를 잘 접었어요.", "테이크백이 컴팩트했어요. 아주 좋아요.", "라켓을 허리 옆에 두고 잘 준비했어요.", "팔꿈치 굽힘, 딱 좋았어요.", "작게 빼서 준비한 거, 그거예요!"],
+  space_ok: ["공과의 거리를 발로 잘 맞췄어요.", "거리 조절 좋았어요.", "공이랑 간격이 딱 알맞았어요.", "발로 공 옆에 잘 섰어요."],
+  early: ["준비가 빨라서 여유 있게 쳤어요.", "일찍 준비하고 기다린 거 좋아요."],
+  height_ok: ["치기 좋은 높이에서 잘 맞혔어요.", "타점 높이 좋았어요."],
 };
-const ORDER = ["elbow", "close", "far", "high", "low", "elbow_ok", "space_ok", "early", "height_ok"];  // 과제 실패 먼저, 그다음 잘한 점
-const GRADE = [[85, ["아주 좋아요!", "훌륭해요!", "멋진 샷!"]], [70, ["좋아요!", "잘했어요!", "괜찮은 샷이에요"]], [50, ["조금만 더!", "아쉬워요, 거의 다 왔어요"]], [0, ["다음 샷에서 다시!", "괜찮아요, 하나씩 고쳐 봐요"]]];
+const FIX = {  // 고칠 점 → 무엇이 문제인지 + 어떻게
+  elbow: ["팔이 쭉 펴졌어요. 다음엔 라켓을 허리 옆에 두고 팔꿈치를 접어서 준비해요.", "테이크백이 조금 커요. 팔꿈치를 굽혀서 작게 빼 봐요.", "라켓이 크게 돌았어요. 팔꿈치를 몸 가까이 붙여 보세요.", "준비할 때 팔이 펴졌어요. 달리면서 라켓은 허리 옆, 기억해요."],
+  close: ["공에 너무 붙었어요. 공이 오면 먼저 한 발 비켜서요.", "공이 몸 가까이 왔어요. 옆으로 한 발 빠져서 칠 공간을 만들어요.", "팔이 몸에 끼였어요. 공과 조금 더 거리를 둬 봐요."],
+  far: ["공이 멀었어요. 마지막 걸음을 잘게 해서 더 다가가요.", "팔을 뻗어서 쳤어요. 발로 한 걸음 더 다가가 봐요.", "거리가 멀었어요. 큰 걸음으로 가고, 마지막엔 잔걸음으로 맞춰요."],
+  high: ["공이 높았어요. 한 걸음 물러나서 내려올 때 쳐 봐요.", "머리 높이에서 쳤어요. 조금 기다렸다가 허리 높이에서 쳐요."],
+  low: ["낮은 공이었어요. 허리 말고 무릎을 굽혀서 낮춰요.", "공이 낮았어요. 무릎으로 내려가서 쳐요."],
+};
+const GOOD_ORDER = ["elbow_ok", "space_ok", "early", "height_ok"], FIX_ORDER = ["elbow", "close", "far", "high", "low"];
+const BUT = ["다만", "그런데", "하나만 더,", ""];  // 칭찬 뒤 교정 앞에 붙이는 말
+const NUM = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
 
 function phraser() {
   const used = {};
@@ -41,34 +46,31 @@ function phraser() {
   };
 }
 
-// 샷 순서대로 코멘트 만들기 (앞 샷과 비교·연속 기록 포함)
-function buildComments(shots, th) {
+// 샷 순서대로 코칭 말 만들기. 반환: { good, fix, cmp } (각각 한 문장, 없으면 "")
+function buildComments(shots) {
   const pick = phraser(), hist = { "포핸드": [], "백핸드": [] };
   const out = new Map();
   for (const x of shots) {
-    const ids = new Set(x.fb.map(f => f.id));
-    const key = isBH(x.kind) ? "백핸드" : x.kind;
-    if (!isGround(x.kind)) { out.set(x, { main: `${x.kind}는 아직 채점하지 않아요`, extra: "" }); continue; }
-    const mainId = ORDER.find(id => ids.has(id) && SAY[id]);
-    let main = mainId ? pick(mainId, SAY[mainId]) : (x.fb.find(f => f.type !== "n") || x.fb[0] || {}).title || "";
-    const extra = [];
+    if (!isGround(x.kind)) { out.set(x, { good: "", fix: "", cmp: "", note: `${x.kind}는 아직 코칭하지 않아요` }); continue; }
+    const ids = new Set(x.fb.map(f => f.id)), key = isBH(x.kind) ? "백핸드" : "포핸드";
+    const gId = GOOD_ORDER.find(id => ids.has(id)), fId = FIX_ORDER.find(id => ids.has(id));
+    const good = gId ? pick(gId, GOOD[gId]) : "";
+    let fix = fId ? pick(fId, FIX[fId]) : "";
+    if (fix && good) { const b = pick("but", BUT); if (b) fix = `${b} ${fix}`; }
     const H = hist[key], prev = H[H.length - 1];
+    let cmp = "";
     if (prev) {
-      if (x.m.el != null && prev.m.el != null) {
-        const d = Math.round(prev.m.el - x.m.el);
-        if (prev.ids.has("elbow") && ids.has("elbow_ok")) extra.push("이번엔 굽혔어요! 바로 고쳤네요");
-        else if (d >= 10) extra.push(`아까보다 팔꿈치를 ${d}° 더 굽혔어요`);
-        else if (d <= -10) extra.push(`아까보다 ${-d}° 더 펴졌어요`);
-      }
-      if (prev.ids.has("close") || prev.ids.has("far")) { if (ids.has("space_ok")) extra.push("이번엔 거리를 맞췄어요!"); }
-      if (x.score != null && prev.score != null && x.score - prev.score >= 15) extra.push(`앞 ${key}보다 ${x.score - prev.score}점 올랐어요`);
+      if (prev.ids.has("elbow") && ids.has("elbow_ok")) cmp = "아까 펴졌던 팔꿈치, 이번엔 바로 고쳤네요!";
+      else if ((prev.ids.has("close") || prev.ids.has("far")) && ids.has("space_ok")) cmp = "아까보다 거리를 훨씬 잘 맞췄어요!";
+      else if (x.m.el != null && prev.m.el != null && prev.m.el - x.m.el >= 10) cmp = "아까보다 팔꿈치가 더 접혔어요. 좋아지고 있어요.";
+      else if (x.m.el != null && prev.m.el != null && x.m.el - prev.m.el >= 10 && !fId) cmp = "아까보다 팔이 조금 더 펴졌어요.";
     }
-    H.push({ ids, m: x.m, score: x.score });
+    H.push({ ids, m: x.m });
     const streak = (id) => { let n = 0; for (let k = H.length - 1; k >= 0 && H[k].ids.has(id); k--) n++; return n; };
-    if (ids.has("elbow_ok") && streak("elbow_ok") >= 3) extra.push(`포핸드 ${streak("elbow_ok")}구 연속 컴팩트!`);
-    else if (ids.has("space_ok") && streak("space_ok") >= 3) extra.push(`${streak("space_ok")}구 연속 거리 알맞음!`);
-    const gr = x.score == null ? "" : pick("g" + GRADE.findIndex(g => x.score >= g[0]), GRADE.find(g => x.score >= g[0])[1]);
-    out.set(x, { main, extra: extra[0] || "", grade: gr });
+    if (!cmp && ids.has("elbow_ok") && streak("elbow_ok") >= 3) cmp = `${NUM[Math.min(10, streak("elbow_ok"))]} 번 연속 컴팩트해요. 이대로 쭉 가요!`;
+    else if (!cmp && ids.has("space_ok") && streak("space_ok") >= 3) cmp = `${NUM[Math.min(10, streak("space_ok"))]} 번 연속 거리가 딱 좋아요!`;
+    const note = !good && !fix ? "이번 샷은 찍힌 각도 때문에 잘 보지 못했어요" : "";
+    out.set(x, { good, fix, cmp, note, fid: fId || "" });
   }
   return out;
 }
@@ -110,8 +112,7 @@ function say(parts, { force = false } = {}) {
   });
 }
 const hush = () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); };
-const LEAD = ["자,", "이번엔", "기억하세요.", "좋아요,", ""];
-const SCORE_SAY = (n) => n >= 85 ? [`${n}점! 아주 좋아요.`, `와, ${n}점이에요.`, `${n}점, 훌륭해요.`] : n >= 70 ? [`${n}점이에요.`, `${n}점, 좋아요.`, `이번 샷은 ${n}점.`] : n >= 50 ? [`${n}점이에요.`, `음, ${n}점.`, `이번엔 ${n}점이에요.`] : [`${n}점.`, `이번엔 ${n}점이에요.`];
+const LEAD = ["자,", "이번엔", "기억하세요.", "다시 한번,", ""];
 
 // 목소리 고르기 창 (코칭 화면 안)
 function voicePanel(P, onClose) {
@@ -139,7 +140,7 @@ export function openCoach(sess, clip, start = null) {
   const S = sess.summary, th = S.th || { el: 130, spLo: 0.35, spHi: 0.55 }, cues = S.cues || {};
   const P = pref();
   const all = [...S.shots].sort((a, b) => a.ci - b.ci || a.contact - b.contact);
-  const said = buildComments(all, th), pickL = phraser();
+  const said = buildComments(all), pickL = phraser();
   const cis = [...new Set(all.map(x => x.ci))];
   const el = $("coach");
   el.hidden = false; document.body.style.overflow = "hidden";
@@ -220,13 +221,15 @@ export function openCoach(sess, clip, start = null) {
   }
   const COL = { g: "#22c55e", r: "#ef4444", n: "#cbd5d1" };
 
-  function card(k, t, sub = "", cls = "") { $("cCard").className = "ccard " + cls; $("cCard").innerHTML = `<div class="k">${k}</div><div class="t">${t}</div>${sub ? `<p>${sub}</p>` : ""}`; }
+  function card(k, t, sub = "", cls = "") { $("cCard").className = "ccard " + cls; $("cCard").innerHTML = `<div class="k">${k}</div>${t ? `<div class="t">${t}</div>` : ""}${sub ? `<p>${sub}</p>` : ""}`; }
   function cue(text) { const c = $("cCue"); if (!text) { c.hidden = true; return; } c.hidden = false; c.innerHTML = text; }
+  // 칭찬(✓)·교정(!)·비교를 줄마다
+  const lines = (s) => [s.good && `<span class="ln g">✓ ${esc(s.good)}</span>`, s.fix && `<span class="ln r">! ${esc(s.fix)}</span>`, s.cmp && `<span class="ln c">${esc(s.cmp)}</span>`, s.note && `<span class="ln n">${esc(s.note)}</span>`].filter(Boolean).join("");
   function logShot(x, s) {
     const key = ci + ":" + x.i; if (logged.has(key)) return; logged.add(key);
     const L = $("cLog"); if (L.querySelector(".hint")) L.innerHTML = "";
     const li = document.createElement("li");
-    li.innerHTML = `<b class="${x.cls ? "sc-" + x.cls : ""}">${x.score == null ? "–" : x.score + "점"}</b><div><span>${esc(x.kind)} · ${esc(x.t)}</span>${esc(s.main)}${s.extra ? `<em>${esc(s.extra)}</em>` : ""}</div>`;
+    li.innerHTML = `<b class="${x.cls ? "sc-" + x.cls : ""}">${x.score == null ? "–" : x.score + "점"}</b><div><span>${esc(x.kind)} · ${esc(x.t)}</span>${lines(s)}</div>`;
     li.onclick = () => go(x.tc - 1.6, true);
     L.prepend(li);
   }
@@ -261,7 +264,7 @@ export function openCoach(sess, clip, start = null) {
     for (const s of C.shots) if (rel >= s.tc - 1.6 && rel <= s.tc + 2.4 && (!x || Math.abs(s.tc - rel) < Math.abs(x.tc - rel))) x = s;
     if (P.slow && !v.paused) { const slow = x && rel >= x.tc - 0.4 && rel <= x.tc + 0.35; const want = slow ? 0.5 : 1; if (v.playbackRate !== want) v.playbackRate = want; }
     if (!x) { if (phaseKey !== "none") { phaseKey = "none"; cue(""); } return; }
-    const s = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || { main: "", extra: "" };
+    const s = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || { good: "", fix: "", cmp: "", note: "" };
     const ve = verdictEl(x), vs = verdictSp(x);
     const holdA = x.ha != null ? x.ha - 0.05 : x.tc - 0.55, holdB = x.hb != null ? x.hb + 0.15 : x.tc - 0.35;
     let phase = rel < holdA ? "cue" : rel <= holdB && rel < x.tc - 0.05 ? "set" : rel <= x.tc + 0.6 ? "hit" : "res";
@@ -298,7 +301,10 @@ export function openCoach(sess, clip, start = null) {
       cue(isGround(x.kind) ? `<span>다음 샷 · ${kindTxt}</span><b>${esc(unq(cu))}</b>` : `<span>${kindTxt}</span><b>아직 채점하지 않는 샷이에요</b>`);
       const look = x.kind === "포핸드" ? `준비 자세에서 팔꿈치를 볼게요 (${th.el}° 이하면 굽힘)` : isBH(x.kind) ? `공과 몸 사이 거리를 볼게요 (키의 ${Math.round(100 * th.spLo)}~${Math.round(100 * th.spHi)}%)` : "아직 채점하지 않는 샷이에요";
       card("다음 샷 · " + kindTxt, esc(look), isGround(x.kind) ? "영상 위 큐를 떠올리며 보세요" : "");
-      if (P.voice && isGround(x.kind) && !v.paused) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`]); }
+      // 큐는 매번 말하지 않음: 그 종류 첫 샷이거나, 앞 같은 종류 샷에서 그 점을 고쳐야 했을 때만 (코치가 필요할 때 한 번 더 짚어 주듯)
+      const k = all.findIndex(a => a.ci === x.ci && a.i === x.i), prevSame = all.slice(0, k).reverse().find(a => isBH(a.kind) === isBH(x.kind) && isGround(a.kind));
+      const need = !prevSame || (x.kind === "포핸드" ? said.get(prevSame).fid === "elbow" : ["close", "far"].includes(said.get(prevSame).fid));
+      if (P.voice && isGround(x.kind) && !v.paused && need) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`]); }
     } else if (phase === "set") {
       cue("");
       if (ve) card("준비 자세", esc(ve.t), ve.warn ? "팔이 화면에서 짧게 찍혀서 각도는 참고만 하세요" : "", "c-" + ve.c);
@@ -309,9 +315,9 @@ export function openCoach(sess, clip, start = null) {
       else card("공 맞는 순간 · " + kindTxt, "", "");
     } else {
       cue("");
-      card(`${kindTxt} · ${x.score == null ? "점수 없음" : `<b class="sc-${x.cls}">${x.score}점</b> ${esc(s.grade || "")}`}`, esc(s.main), s.extra ? `<b class="cext">${esc(s.extra)}</b>` : "", "c-" + ({ g: "g", r: "r", m: "m" }[x.cls] || "n"));
+      card(`${kindTxt} · 코치 한마디${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", lines(s), "c-" + (s.fix ? "r" : s.good ? "g" : "n"));
       logShot(x, s);
-      if (P.voice && !v.paused) say([x.score != null ? pickL("sc" + Math.floor(x.score / 15), SCORE_SAY(x.score)) : "", s.main, s.extra], { force: true });
+      if (P.voice && !v.paused && (s.good || s.fix)) say([s.good, s.fix, s.cmp], { force: true });  // 점수는 말하지 않음
     }
   }
   function label(p, text, col) {
@@ -331,7 +337,8 @@ export function openCoach(sess, clip, start = null) {
     const top = S.top && S.top[0];
     card("영상 끝 · 오늘의 정리", S.avg == null ? "점수를 낸 샷이 없어요" : `평균 ${S.avg}점 ${esc(S.grade || "")}`,
       lines.map(esc).join("<br>") + (top ? `<br><b class="cext">다음에 기억할 것: ${esc(unq(top.cue))}</b>` : ""));
-    if (P.voice) say(["수고했어요!", S.avg != null ? `오늘 평균은 ${S.avg}점이에요.` : "", top ? `다음에 칠 때는 이것만 기억하세요. ${unq(top.cue)}` : ""], { force: true });
+    const best = S.goods && S.goods[0];
+    if (P.voice) say(["수고했어요!", best ? `오늘은 ${best.t[0].replace(/요$/, "요.")}` : "", top ? `다음에 칠 때는 이것만 기억해요. ${unq(top.cue)}` : ""], { force: true });
   }
   load(ci, start ? start.i : null);
 }
