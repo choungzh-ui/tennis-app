@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=a104cbe2";
-import { findRallies, clock } from "./rally.js?v=a104cbe2";
-import { openCoach } from "./coach.js?v=a104cbe2";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=a104cbe2";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=b0db30e4";
+import { findRallies, clock } from "./rally.js?v=b0db30e4";
+import { openCoach } from "./coach.js?v=b0db30e4";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=b0db30e4";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -127,6 +127,7 @@ function status(t) {
 }
 const setBar = (p) => { $("barFill").style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%"; };
 async function startWork(t, steps = true) {
+  $("lastCard").hidden = true; restoredShort = null;
   busy = true; stop = false; workT0 = performance.now();
   $("work").hidden = false; $("workTitle").textContent = t; setBar(0); status("");
   $("go").disabled = true; $("goRally").disabled = true; $("cancel").disabled = false;
@@ -325,11 +326,13 @@ async function openSession(refresh = false) {
   }
   try {
     const summary = await reportSummary(await summaryHTML());
-    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : "오늘의 스윙", date: sessDate, items: ok, summary };
+    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : restoredShort || "오늘의 스윙", date: sessDate, items: ok, summary };
     const e = makeEntry(sess);
     sess.prev = prevEntry(e);
     saveEntry(e);
     renderSession(sess, hooks);
+    lastPut({ savedAt: Date.now(), title, sessDate, sessKey, short: sess.titleShort, items: ok.map(x => ({ label: x.label, sub: x.sub, D: { ...x.D, src: null } })) })
+      .catch(e => console.warn("지난 결과 저장 실패", e));
   } catch (err) {
     console.error(err);
     $("sessBody").innerHTML = `<div class="card"><h2>결과를 정리하지 못했어요</h2><p class="muted">${esc(err.message)}</p><button class="btn" id="sRetry">다시 시도</button> <button class="btn" id="sRaw">자세한 리포트 열기</button></div>`;
@@ -337,7 +340,7 @@ async function openSession(refresh = false) {
   }
 }
 const hooks = {
-  coach: (ci = null, i = null) => { if (!sess) return; document.querySelectorAll(".bottom").forEach(b => { b.hidden = true; b.querySelectorAll("video").forEach(v => v.pause()); }); $("dim").hidden = true;
+  coach: (ci = null, i = null) => { if (!sess) return; if (okItems().some(x => !x.url)) { toast(NO_VIDEO); return; } document.querySelectorAll(".bottom").forEach(b => { b.hidden = true; b.querySelectorAll("video").forEach(v => v.pause()); }); $("dim").hidden = true;
     openCoach(sess, (k) => { const x = okItems()[k]; return { D: x.D, url: x.url, label: x.label }; }, ci == null ? null : { ci, i }); },
   openDetail: (ci) => { const x = okItems()[ci]; if (!x) return; viewStack = [{ kind: "one", i: items.indexOf(x) }]; show(viewStack[0]); },
   openAll: () => { viewStack = [{ kind: "all" }]; show(viewStack[0]); },
@@ -348,6 +351,7 @@ const hooks = {
     return v ? "data:image/jpeg;base64," + v : null;
   },
   play: (v, ci, i) => {  // 접촉 1.2초 전 ~ 0.6초 후, 0.5배속 (리포트 ▶ 영상과 같음)
+    if (!okItems()[ci].url) { toast(NO_VIDEO); return; }
     const x = okItems()[ci], D = x.D, tc = (D.t0 || 0) + D.ts[D.shots[i].contact];
     const go = () => { v.currentTime = Math.max(0, tc - 1.2); v.playbackRate = 0.5; v.play().catch(() => {}); };
     v.ontimeupdate = () => { if (v.currentTime >= tc + 0.6) v.pause(); };
@@ -361,6 +365,7 @@ $("sShare").onclick = () => { if (sess) openShare(sess, hooks).catch(e => toast(
 let viewStack = [];  // [{kind: "all"} | {kind: "one", i}]
 async function fullOf(x) {
   if (x.full) return x.full;
+  if (!x.V) return x.D;  // 다시 연 지난 결과: 영상이 없어 저장된 사진(샷마다 2장)만
   $("vTitle").textContent = `${x.label} · 사진 만드는 중…`;
   const D = { ...x.D, shots: x.D.shots.map(s => ({ ...s })) };
   await photos(x.V, D.shots);
@@ -420,6 +425,53 @@ $("vSave").onclick = async () => {
   a.download = v.kind === "all" ? `${title}_종합.html` : `${items[v.i].D.video}_분석.html`;
   a.click();
 };
+
+// ---------- 뒤로가기 (2026-12-20, 사용자 요청: 분석 후 폰 뒤로가기를 누르면 페이지를 떠나 결과가 다 사라졌음) ----------
+// 화면(결과·리포트·코칭·아래 시트)이 열려 있거나 분석 중이거나 홈에 결과가 있으면 history에 표시 하나를 넣어 둠.
+// 뒤로가기 = 맨 위 화면 닫기. 분석 중이면 그대로, 홈이면 '한 번 더 누르면 나가요' 안내 후 다음 뒤로가기에 나감.
+const LAYERS = [  // 위에 있는 것부터 [열려 있나, 닫기]
+  [() => [...document.querySelectorAll(".bottom")].some(b => !b.hidden), () => $("dim").click()],
+  [() => !$("coach").hidden, () => { const b = $("cClose"); if (b) b.click(); else $("coach").hidden = true; }],
+  [() => !$("viewer").hidden, () => $("vBack").click()],
+  [() => !$("sess").hidden, () => $("sClose").click()],
+];
+let guarded = false, skipPop = 0, exitArmed = false;
+const homeState = () => !$("rallyCard").hidden || !$("results").hidden;
+const needGuard = () => busy || LAYERS.some(([open]) => open()) || homeState();
+function guardCheck() {
+  if (needGuard()) { if (!guarded) { history.pushState({ tennisGuard: 1 }, ""); guarded = true; exitArmed = false; } }
+  else if (guarded) { guarded = false; skipPop++; history.back(); }  // 앱 안 버튼으로 다 닫음 → 넣어 둔 표시를 치움
+}
+window.addEventListener("popstate", () => {
+  if (skipPop) { skipPop--; return; }
+  guarded = false;
+  const top = LAYERS.find(([open]) => open());
+  if (top) { top[1](); setTimeout(guardCheck, 0); return; }
+  if (busy) { toast("분석 중이에요. 그만하려면 '멈추기'를 누르세요."); guardCheck(); return; }
+  if (homeState() && !exitArmed) { exitArmed = true; toast("뒤로가기를 한 번 더 누르면 앱을 나가요. 결과는 다시 열어도 '지난 분석'에 남아 있어요."); }
+});
+new MutationObserver(() => setTimeout(guardCheck, 0)).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+
+// ---------- 지난 분석 결과 (이 폰 IndexedDB, 마지막 1개) ----------
+// 페이지를 떠나거나 새로 열어도 결과 화면·자세한 리포트(사진 2장)는 다시 볼 수 있음. 영상 파일은 저장할 수 없어 재생·코칭은 영상을 다시 골라야 함.
+const NO_VIDEO = "지난 결과라 영상이 없어요. 영상 재생·코칭은 영상을 다시 골라 분석하면 돼요.";
+let restoredShort = null, lastRec = null;
+function lastDB() { return new Promise((ok, no) => { const r = indexedDB.open("tennis-app", 1); r.onupgradeneeded = () => r.result.createObjectStore("last"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+async function lastPut(v) { const db = await lastDB(); return new Promise((ok, no) => { const tx = db.transaction("last", "readwrite"); tx.objectStore("last").put(v, "sess"); tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); }); }
+async function lastGet() { const db = await lastDB(); return new Promise((ok, no) => { const r = db.transaction("last").objectStore("last").get("sess"); r.onsuccess = () => ok(r.result || null); r.onerror = () => no(r.error); }); }
+function showLast() {
+  if (!lastRec || items.length || busy) return;
+  const n = lastRec.items.length, sh = lastRec.items.reduce((a, x) => a + x.D.shots.length, 0), d = new Date(lastRec.savedAt);
+  $("lastSum").textContent = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} · 영상 ${n}개 · 샷 ${sh}개`;
+  $("lastCard").hidden = false;
+}
+$("lastOpen").onclick = () => {
+  if (!lastRec) return;
+  items = lastRec.items.map(x => ({ ...x, url: null, V: null })); title = lastRec.title || ""; sessDate = lastRec.sessDate || ""; sessKey = lastRec.sessKey || "";
+  restoredShort = lastRec.short || null; match = null; stopped = false;
+  $("lastCard").hidden = true; showResults(); openSession();
+};
+lastGet().then(r => { lastRec = r; showLast(); }).catch(e => console.warn("지난 결과 읽기 실패", e));
 
 // ---------- 개발용 ----------
 // ?src=영상주소[&cmp=PC리포트][&cpu=1] : 한 클립 분석 + PC와 비교,  ?match=긴영상주소 : 랠리 찾기 화면 시험

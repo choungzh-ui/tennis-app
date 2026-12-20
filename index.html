@@ -290,6 +290,12 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <ul class="list" id="resList" style="margin-top:8px"></ul>
   </div>
 
+  <div class="card" id="lastCard" hidden>
+    <div class="spread"><h2 style="margin:0">지난 분석</h2><span class="hint" id="lastSum"></span></div>
+    <button class="btn pri" id="lastOpen">결과 다시 보기</button>
+    <p class="hint" style="margin:8px 0 0">점수·피드백·리포트를 다시 볼 수 있어요. 영상 재생과 코칭은 영상을 다시 골라야 해요.</p>
+  </div>
+
   <div class="card" id="first">
     <h2>이렇게 찍으면 점수가 정확해요</h2>
     <div class="do">네트 옆에서 선수 앞쪽 대각선으로, 폰은 가로로, 몸 전체가 나오게</div>
@@ -377,7 +383,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 a104cbe2</span></footer>
+<footer><span id="ver">버전 b0db30e4</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -404,6 +410,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=a104cbe2"></script>
+<script type="module" src="app.js?v=b0db30e4"></script>
 </body>
 </html>
