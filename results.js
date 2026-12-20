@@ -74,25 +74,50 @@ export const TASKS = {
   finish: { label: "어깨 위까지 끝까지 휘두르기", unit: "그라운드 샷", okTxt: "어깨 위까지 마무리", desc: "공을 친 뒤 라켓이 어깨 위까지 올라간 샷이 70% 이상" },
   knee: { label: "무릎 굽혀 낮게 치기", unit: "그라운드 샷", okTxt: "무릎을 굽혀서 침", desc: "칠 때 무릎을 굽혀 낮게 친 샷이 70% 이상" },
   space: { label: "공과 몸 사이 거리 (포·백)", unit: "그라운드 샷", okTxt: "알맞은 거리", desc: "포핸드·백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
+  head: { label: "치는 순간 머리 고정", unit: "그라운드 샷", okTxt: "머리를 고정", desc: "공을 친 뒤 0.2초 동안 머리가 거의 안 움직인 샷이 70% 이상 · 큐 \"맞는 자리를 끝까지 본다\"" },
+  serve: { label: "서브 기본 자세", unit: "서브", okTxt: "고칠 점 없음", desc: "토스 팔·트로피 자세·무릎·타점 높이·팔 펴짐·마무리에서 고칠 점이 없는 서브가 70% 이상" },
 };
 const NO = ["①", "②"];
 
 // ---------- 실력 단계별 코칭 순서 (2026-12-20, 사용자 요청 '실력 수준에 따라 집중할 코칭을 나눠 차례대로 하나씩') ----------
 // 설정의 '테니스 시작한 달'로 구력 → 단계. 단계를 정하면 과제는 한 번에 1개, 아래 순서대로(졸업하면 다음 것).
 // 순서 근거(코칭 관례, 추정): 준비(테이크백)와 공까지 거리(발)가 모든 스윙의 바탕 → 스윙 마무리 → 하체(낮은 자세) → 움직이며 치기(백핸드 이동).
-// 다음 단계(머리 고정·몸 앞에서 맞히기·서브)는 기준 검증 전이라 아직 과제로 안 씀(보여 주기만).
+// 중급(머리 고정·서브)은 2026-12-20 사용자 요청('상급 코칭도 추가')으로 자동 채점 과제가 됨(기준은 추정, 검증 전).
+// 🔒 항목 = 아직 자동으로 못 재는 것: 코칭 내용(큐·이유·훈련·스스로 확인하는 법)만 보여 주고 과제로는 안 씀. '앱:' = 못 재는 이유·필요한 것.
+const G = (name, cue, why, drill, self, app) => ({ name, cue, why, drill, self, app });
 export const LEVELS = [
   { name: "입문", from: 0, desc: "시작 ~ 6개월: 준비 자세와 공까지 거리", steps: ["elbow", "space", "finish"] },
   { name: "초급", from: 6, desc: "6개월 ~ 2년: 하체와 움직이며 치기", steps: ["knee", "bhSpace"] },
-  { name: "중급", from: 24, desc: "2년 이상: 타점·시선·서브 (준비 중)", steps: [], soon: ["머리 고정", "몸 앞에서 맞히기", "서브"] },
+  { name: "중급", from: 24, desc: "2년 ~ 5년: 시선과 서브", steps: ["head", "serve"],
+    soon: [G("몸 앞에서 맞히기", "공은 앞발보다 앞에서", "몸 옆이나 뒤에서 맞으면 팔로만 밀게 되고 공이 짧아져요. 앞에서 맞히면 체중이 공에 실려요.",
+      ["벽 앞에 앞발을 두고, 라켓면이 앞발보다 30cm 앞에서 공에 닿는 자세로 멈춤 섀도 10회", "볼 머신·피드 공으로 '앞에서 맞혔다'고 느낀 공만 세며 10개 × 3세트"],
+      "옆(코트 옆, 진행 방향과 직각)에서 찍은 영상에서 공 맞는 순간 라켓이 앞발보다 앞에 있으면 성공", "정측면 영상에서만 잴 수 있어요. 정측면 영상으로 기준을 확인하면 과제로 바뀌어요.")] },
+  { name: "상급", from: 60, desc: "5년 이상: 라켓 스피드·발·몸통·서브 구질", steps: [],
+    soon: [
+      G("래깅 (손잡이 끝이 공을 향하게)", "손이 먼저, 라켓 머리는 나중에", "손목과 팔을 늦게 풀면 라켓 머리 속도가 빨라지고 회전이 많이 걸려요. 상급자 포핸드의 힘은 대부분 여기서 나와요.",
+        ["손잡이 끝(버트캡)이 공 쪽을 가리키는 순간에서 멈춤 섀도 10회", "느린 피드 공으로 '손 먼저' 큐만 생각하고 20개", "랠리에서 회전이 많이 걸린 공 10개 세기"],
+        "옆에서 찍은 영상에서 공 맞기 직전 손잡이 끝이 공 쪽, 라켓 머리는 뒤에 남아 있으면 성공", "라켓 찾기는 시험해 봤어요(95% 찾음). 공 위치 오류에 민감해서 판정 기준을 확인 중이에요."),
+      G("스플릿 스텝", "상대가 치는 순간 살짝 점프", "두 발로 가볍게 착지하면서 공 방향을 보면 첫발이 0.2초쯤 빨라져요. 상급으로 갈수록 공이 빨라서 첫발이 승부를 갈라요.",
+        ["제자리에서 '탁' 소리에 맞춰 스플릿 → 좌우로 한 발 10회 × 3세트", "랠리 중 상대 타구음과 내 착지를 맞추기 20번"],
+        "영상에서 상대가 공을 칠 때 내 두 발이 막 땅에 닿고 있으면 성공", "상대 타구 시각(소리)과 내 발목 높이로 잴 수 있을지 검토 중이에요."),
+      G("몸통 회전과 체중 이동", "등이 보이게 돌리고, 뒷발에서 앞발로", "어깨를 충분히 돌려 감았다가 풀면서 체중을 앞으로 옮기면 팔 힘 없이도 공이 깊게 가요.",
+        ["라켓 없이 양손을 모아 어깨를 90° 돌렸다 풀기 15회", "뒷발에 체중을 싣고 치면서 앞발로 옮겨 서는 섀도 10회", "랠리에서 친 뒤 뒷발 뒤꿈치가 들리는지 확인 10구"],
+        "뒤에서 찍은 영상에서 준비 때 등이 보이고, 친 뒤 뒷발 뒤꿈치가 들려 있으면 성공", "어깨 회전은 3D 자세가 정확해야 해서 아직 못 재요."),
+      G("서브 구질 (킥·슬라이스)", "토스 위치로 구질을 바꾼다", "플랫 서브만으로는 상급자를 상대하기 어려워요. 회전 서브는 안정적으로 들어가고 바운드 뒤 튀어 올라요.",
+        ["킥: 토스를 머리 위 살짝 뒤, 라켓을 아래에서 위로 쓸어 올리기 10개 × 3", "슬라이스: 토스를 오른쪽 앞, 공의 오른쪽 옆을 깎기 10개 × 3", "두 번째 서브를 킥으로 10개 중 7개 넣기"],
+        "두 번째 서브가 10개 중 7개 이상 들어가고, 바운드 뒤 높게 튀면 성공", "공 회전은 60fps 영상으로 보이지 않아 못 재요. 서브 자세(토스·트로피 등)는 중급 '서브 기본 자세'에서 재요."),
+    ] },
 ];
 const ROAD = LEVELS.flatMap(l => l.steps);
 export function profile() { try { return JSON.parse(localStorage.getItem("tennis-app-settings") || "{}"); } catch (e) { return {}; } }
+// 단계 = 설정에서 직접 고른 단계(p.level 0~3) > 구력으로 자동. 구력과 실력이 다를 수 있어 직접 고를 수 있게 함
 export function levelInfo(p = profile()) {
-  if (!p.start || !/^\d{4}-\d{2}$/.test(p.start)) return null;
-  const [y, m] = p.start.split("-").map(Number), now = new Date(), months = Math.max(0, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m);
-  let li = 0; LEVELS.forEach((l, i) => { if (months >= l.from) li = i; });
-  return { months, li, level: LEVELS[li], startAt: ROAD.indexOf(LEVELS.slice(li).flatMap(l => l.steps)[0] ?? ROAD[ROAD.length - 1]) };
+  const hasStart = p.start && /^\d{4}-\d{2}$/.test(p.start), pick = Number.isInteger(p.level) && LEVELS[p.level];
+  if (!hasStart && !pick) return null;
+  let months = null;
+  if (hasStart) { const [y, m] = p.start.split("-").map(Number), now = new Date(); months = Math.max(0, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m); }
+  let li = 0; if (pick) li = p.level; else LEVELS.forEach((l, i) => { if (months >= l.from) li = i; });
+  return { months, li, picked: !!pick, level: LEVELS[li], startAt: ROAD.indexOf(LEVELS.slice(li).flatMap(l => l.steps)[0] ?? ROAD[ROAD.length - 1]) };
 }
 // 로드맵 다음 과제: 내 단계 첫 항목부터, 졸업했거나 최근 3번 연속 70% 이상인 것은 건너뜀. 다 끝나면 앞 단계까지 다시 보고, 그래도 없으면 null
 function nextRoad(st, H = loadHistory(), skip = []) {
@@ -119,7 +144,7 @@ export const curTasks = () => taskState().cur;
 // 첫 과제: 이번 영상에서 3구 이상 판정한 항목 중 목표 미만을 달성률 낮은 순으로 2개 (모두 목표 이상이면 가장 낮은 1개)
 function firstTasks(ck) {
   if (levelInfo()) { const nx = nextRoad({ cur: [], done: [] }); if (nx) return [nx]; }  // 단계를 정했으면 로드맵 첫 과제 1개
-  const meas = Object.keys(TASKS).filter(id => id !== "space" && ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
+  const meas = ["elbow", "bhSpace", "finish", "knee"].filter(id => ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
   const low = meas.filter(id => ck[id].pct < GOAL).slice(0, 2);
   return low.length ? low : meas.slice(0, 1);
 }
@@ -137,18 +162,20 @@ export function roadHTML(st = taskState()) {
   const H = loadHistory(), mark = (id) => st.cur.includes(id) ? "now" : st.done.some(d => d.id === id) || isGrad(id, H) ? "done" : "next";
   const ic = { now: "▶", done: "✓", next: "○" };
   const k = ROAD.findIndex(id => st.cur.includes(id));
-  return `<details class="road"><summary class="eyebrow" style="margin-top:12px;cursor:pointer">코칭 순서 보기 · ${L.level.name} 단계 (구력 ${L.months}개월)${k >= 0 ? ` · ${k + 1}/${ROAD.length}번째` : ""}</summary>${LEVELS.map((l, i) => `
-    <div class="lv${i === L.li ? " me" : ""}"><b>${l.name}</b><small>${esc(l.desc)}</small><div class="steps">${l.steps.map(id => `<span class="st ${mark(id)}">${ic[mark(id)]} ${esc(TASKS[id].label)}</span>`).join("")}${(l.soon || []).map(x => `<span class="st soon">🔒 ${esc(x)}</span>`).join("")}</div></div>`).join("")}<p class="hint" style="margin:6px 0 0">한 번에 하나씩. 최근 3번 연속 70% 이상이면 졸업하고 다음 것으로 넘어가요.</p></details>`;
+  return `<details class="road"><summary class="eyebrow" style="margin-top:12px;cursor:pointer">코칭 순서 보기 · ${L.level.name} 단계${L.months != null ? ` (구력 ${L.months}개월)` : ""}${k >= 0 ? ` · ${k + 1}/${ROAD.length}번째` : ""}</summary>${LEVELS.map((l, i) => `
+    <div class="lv${i === L.li ? " me" : ""}"><b>${l.name}</b><small>${esc(l.desc)}</small><div class="steps">${l.steps.map(id => `<span class="st ${mark(id)}">${ic[mark(id)]} ${esc(TASKS[id].label)}</span>`).join("")}</div>
+      ${(l.soon || []).map(g => `<details class="guide"><summary><span class="st soon">🔒 ${esc(g.name)}</span><em>눌러서 코칭 보기</em></summary>
+        <div class="cue">${esc(g.cue)}</div><p>${esc(g.why)}</p><ol>${g.drill.map(d => `<li>${esc(d)}</li>`).join("")}</ol><p><b>스스로 확인</b> ${esc(g.self)}</p><p class="hint">자동 채점 준비 중 · ${esc(g.app)}</p></details>`).join("")}</div>`).join("")}<p class="hint" style="margin:6px 0 0">한 번에 하나씩. 최근 3번 연속 70% 이상이면 졸업하고 다음 것으로 넘어가요.</p></details>`;
 }
 const setTaskState = (s) => { try { localStorage.setItem(T_KEY, JSON.stringify(s)); } catch (e) {} };
 const ckOne = (c) => c ? { pct: c.pct ?? null, n: c.n || 0, ok: c.ok || 0 } : { pct: null, n: 0, ok: 0 };
 export function checksOf(S) {
   const c = S.checks || {};
   return { elbow: ckOne(c.elbow || { pct: S.task1.pct, n: S.task1.n, ok: S.task1.bent }), bhSpace: ckOne({ pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok }),
-    finish: ckOne(c.finish), knee: ckOne(c.knee), space: ckOne(c.space || { pct: S.spacing.pct, n: S.spacing.n, ok: S.spacing.ok }) };
+    finish: ckOne(c.finish), knee: ckOne(c.knee), space: ckOne(c.space || { pct: S.spacing.pct, n: S.spacing.n, ok: S.spacing.ok }), head: ckOne(c.head), serve: ckOne(c.serve) };
 }
 // 예전 기록(ck 없음)은 있는 값만
-const ckOf = (e) => e.ck || { elbow: ckOne({ pct: e.t1.pct, n: e.t1.n, ok: e.t1.bent }), bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }), finish: ckOne(null), knee: ckOne(null) };
+const ckOf = (e) => ({ ...Object.fromEntries(Object.keys(TASKS).map(id => [id, ckOne(null)])), ...(e.ck || { elbow: ckOne({ pct: e.t1.pct, n: e.t1.n, ok: e.t1.bent }), bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }) }) });
 // 그 과제를 판정한 최근 기록 GRAD_N개 (이번 기록까지)
 function recentFor(id, H) { return H.filter(e => (ckOf(e)[id] || {}).n >= GRAD_MIN).slice(-GRAD_N).map(e => ckOf(e)[id].pct); }
 const isGrad = (id, H) => { const r = recentFor(id, H); return r.length === GRAD_N && r.every(v => v != null && v >= GOAL); };

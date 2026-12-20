@@ -34,6 +34,8 @@ main{max-width:620px;margin:0 auto;padding:12px 14px 40px}
 .goals{display:grid;gap:10px}
 .road .lv{padding:8px 0;border-top:1px solid #e6ece8;opacity:.75}.road .lv.me{opacity:1}.road .lv b{font-size:14px}.road .lv small{display:block;color:#5b6b63;font-size:12px;margin:1px 0 6px}
 .road .steps{display:flex;flex-wrap:wrap;gap:6px}.road .st{font-size:12px;padding:3px 8px;border-radius:12px;background:#eef2ef;color:#41524a}
+.road .guide{margin:6px 0 0}.road .guide summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}.road .guide summary em{font-size:11px;color:#8a978f;font-style:normal}
+.road .guide .cue{margin:8px 0 4px;font-weight:700;color:var(--brand)}.road .guide p,.road .guide ol{font-size:13px;margin:4px 0;color:#3c4b44}.road .guide ol{padding-left:18px}
 .road .st.now{background:var(--brand);color:#fff;font-weight:700}.road .st.done{background:#e3f4d4;color:#2f6b1d}.road .st.soon{background:none;border:1px dashed #c4cfc8;color:#8a978f}
 .goal{display:flex;gap:12px;align-items:flex-start}
 .goal .no{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ball);color:var(--brand);font-weight:800;display:grid;place-items:center;font-size:14px}
@@ -366,6 +368,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="card">
     <label class="field"><span>이름 (공유 이미지에 나와요)</span><input type="text" id="setName" maxlength="12" placeholder="예: 민수" autocomplete="nickname"></label>
     <label class="field"><span>테니스 시작한 달 (구력)</span><input type="month" id="setStart"></label>
+    <label class="field"><span>실력 단계</span><select id="setLv"><option value="">구력으로 자동</option><option value="0">입문</option><option value="1">초급</option><option value="2">중급</option><option value="3">상급</option></select></label>
     <p class="hint" id="setLevel" style="margin:-4px 0 12px"></p>
     <label class="field"><span>키 (cm)</span><input type="number" id="setHeight" inputmode="numeric" min="120" max="220" placeholder="예: 170"></label>
     <p class="hint" style="margin:-4px 0 12px">공과 몸 사이 거리를 cm로도 알려 드려요. 채점은 영상 속 키에 대한 비율로 해서 점수는 키를 넣어도 그대로예요.</p>
@@ -391,7 +394,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 7aa8b147</span></footer>
+<footer><span id="ver">버전 5fb64871</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -418,6 +421,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=7aa8b147"></script>
+<script type="module" src="app.js?v=5fb64871"></script>
 </body>
 </html>

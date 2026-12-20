@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=7aa8b147";
-import { findRallies, clock } from "./rally.js?v=7aa8b147";
-import { openCoach } from "./coach.js?v=7aa8b147";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS } from "./results.js?v=7aa8b147";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=5fb64871";
+import { findRallies, clock } from "./rally.js?v=5fb64871";
+import { openCoach } from "./coach.js?v=5fb64871";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS } from "./results.js?v=5fb64871";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -21,7 +21,13 @@ function bindSettings() {
     });
   }
   // 구력·키 (2026-12-20): 구력 → 실력 단계별 코칭 순서, 키 → 거리 cm 표시(채점은 그대로)
-  const lvTxt = () => { const L = levelInfo(settings); $("setLevel").textContent = L ? `구력 ${L.months}개월 · ${L.level.name} 단계 (${L.level.desc})` : "넣으면 실력 단계에 맞춰 고칠 것을 하나씩 차례대로 정해 드려요."; };
+  const lvTxt = () => { const L = levelInfo(settings); $("setLevel").textContent = L ? `${L.months != null ? `구력 ${L.months}개월 · ` : ""}${L.level.name} 단계${L.picked ? "(직접 고름)" : ""} · ${L.level.desc}` : "구력을 넣거나 단계를 고르면 실력에 맞춰 고칠 것을 하나씩 차례대로 정해 드려요."; };
+  $("setLv").value = Number.isInteger(settings.level) ? String(settings.level) : "";
+  $("setLv").onchange = () => {
+    settings.level = $("setLv").value === "" ? null : +$("setLv").value; localStorage.setItem(SET_KEY, JSON.stringify(settings)); lvTxt();
+    const nx = levelInfo(settings) ? applyRoadmap() : null;
+    $("setSaved").textContent = nx ? `저장했어요. 지금 과제: ${TASKS[nx].label}` : "저장했어요.";
+  };
   $("setStart").value = settings.start || ""; $("setStart").max = new Date().toISOString().slice(0, 7); lvTxt();
   $("setStart").onchange = () => {
     settings.start = $("setStart").value || null; localStorage.setItem(SET_KEY, JSON.stringify(settings)); lvTxt();

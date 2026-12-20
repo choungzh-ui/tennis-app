@@ -954,7 +954,10 @@ function renderSummary() {
       checks: (() => {
         const r = (ok, bad) => { const g = all.filter(x => isGround(x.s)); const n1 = g.filter(x => x.fb.some(f => f.id === ok)).length, n2 = g.filter(x => x.fb.some(f => f.id === bad)).length; return { ok: n1, n: n1 + n2, pct: n1 + n2 ? Math.round(100 * n1 / (n1 + n2)) : null }; };
         const sp = (() => { const g = all.filter(x => isGround(x.s)); const a = g.filter(x => x.fb.some(f => f.id === "space_ok")).length, b = g.filter(x => x.fb.some(f => f.id === "close" || f.id === "far")).length; return { ok: a, n: a + b, pct: a + b ? Math.round(100 * a / (a + b)) : null }; })();
-        return { elbow: { ok: bent, n: fh.length, pct }, space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee") };
+        // 머리 고정·서브 (2026-12-20, 중급 코칭 순서): 서브 = 서브 6항목 중 3개 이상 잰 서브에서 고칠 점(!)이 하나도 없으면 통과
+        const SVI = ["reach", "ext", "toss", "trophy", "sknee", "follow"];
+        const sv = (() => { const s = all.filter(x => x.s.kind === "서브" && x.fb.filter(f => SVI.includes(f.id.replace(/_ok$/, ""))).length >= 3); const a = s.filter(x => !x.fb.some(f => SVI.includes(f.id))).length; return { ok: a, n: s.length, pct: s.length ? Math.round(100 * a / s.length) : null }; })();
+        return { elbow: { ok: bent, n: fh.length, pct }, space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), head: r("head_ok", "head"), serve: sv };
       })(),
       top: top.map(b => {
         const d = DRILLS[b.id];
