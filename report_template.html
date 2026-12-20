@@ -382,7 +382,14 @@ function serveM(c) {
 // 지금: 준비 자세 시작 ~ 접촉 0.25초 전에서 위팔·아래팔이 둘 다 원래 길이의 60% 이상 보이는 프레임만 모아 중앙값. 3프레임 미만이면 '앵글 때문에 못 잼'.
 //  원래 길이 = 그 영상에서 (화면 속 팔 길이 ÷ 그 순간 몸통 길이)의 95백분위, 그 순간 몸통 길이 = ±1초 몸통 길이 90백분위(앞뒤로 움직여도 크기 보정).
 //  60%: 50%면 겹친 값이 다시 섞이고(연습 10백분위 31°), 70%면 잴 수 있는 샷이 경기 46구 중 18구로 줄어듦.
-const EL_VIS = 0.6;
+// 다시 바꿈 (2026-12-20 저녁, 사용자 요청 '확인 후 바꿔줘'): 테이크백 정점(s.backswing = 손목 최고점, 손으로 고친 백스윙도 같음) ±0.1초에서
+//  팔이 원래 길이의 30% 이상 보이고, 라켓 쪽 어깨·팔꿈치·손목이 화면 안이고, 2D 각도 60° 이상인 프레임의 중앙값. 2프레임 미만이면 '앵글 때문에 못 잼'.
+//  이유: 일부러 굽힘/폄 섀도 스윙(폰 두 대 동시, 굽힘 14·폄 16)에서 위 방식은 굽힘 171° vs 폄 165°로 구분 못 함 — 굽힌 스윙도 정점에서만 굽고(66~120°)
+//   라켓을 떨어뜨리며 휘두를 때 펴지는데(160~178°), 정점 프레임은 팔이 짧게 보여(60% 미만) 빠지고 펴지는 프레임이 뽑혔음(프레임 띠 눈 확인).
+//  결과: 섀도 측면(yaw 63°) 굽힘 138° vs 폄 163°(기준 145°에서 90%), 정면 쪽(23°) 104° vs 146°. 손 편집 경기 포핸드 10구(눈으로 '폄') 전부 130° 넘음(137~167°, 이전 방식 9/10).
+//   경기 랠리 판정이 바뀐 14구 눈 확인: 정점 값이 맞음 6, 경계(≈130°) 4, 화면 밖·백핸드 오분류 4(이전 방식은 못 잼, 새 방식은 2구가 값이 나옴 — 종류 확인으로 거름).
+//  30%: 60%면 정점 프레임이 거의 다 빠짐(섀도 굽힘 14구 중 3구만 잼), 보임 조건이 없으면 선수가 화면 밖일 때 엉뚱한 값(경기 랠리30 #2 168°).
+const EL_VIS = 0.3;
 function pctl(a, q) { a = a.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); if (!a.length) return null; const i = (a.length - 1) * q, lo = Math.floor(i); return lo + 1 < a.length ? a[lo] + (a[lo + 1] - a[lo]) * (i - lo) : a[lo]; }
 const ARM = (() => {
   const vp = (f, k) => { const p = pt(f, k); return p && p[2] >= 0.5 ? p : null; };
@@ -399,17 +406,17 @@ const ARM = (() => {
   const vis = (f) => ua[f] != null && fa[f] != null && tref[f] && Lu && Lf ? Math.min(ua[f] / tref[f] / Lu, fa[f] / tref[f] / Lf) : null;
   return { vis };
 })();
+function inFrame(f) {  // 라켓 쪽 어깨·팔꿈치·손목이 화면 안
+  return ["_sh", "_el", "_wr"].every(k => { const p = pt(f, h + k); return p && p[0] > 0 && p[1] > 0 && p[0] < D.W && p[1] < D.H; });
+}
 function elbowVis(s) {
-  const hf = holdFrames(s); if (!hf.length) return { el: null, f: null, n: 0, vis: null };
-  const a0 = hf[0], end = Math.max(a0, fIdx(D.ts[s.contact] - 0.25)), good = [];
-  for (let f = a0; f <= end && f < D.n; f++) { const v = ARM.vis(f), e = v != null && v >= EL_VIS ? elbow2d(f) : null; if (e != null) good.push([f, e, v]); }
-  // 팔이 보이는 프레임이 0.17초 넘게 끊겨 여러 덩어리면 공 치기 직전 덩어리(3프레임 이상)만 씀 (2026-12-20).
-  // 이유: 앞 덩어리는 공 오기 전 두 손으로 라켓을 든 준비 자세일 수 있음(경기 랠리13 #2: 준비 자세 99~111° + 테이크백 166~169° → 중앙값 109°).
-  const gapF = Math.max(1, Math.round(D.fps / 6)), runs = [];
-  for (const g of good) { const r = runs[runs.length - 1]; if (r && g[0] - r[r.length - 1][0] <= gapF) r.push(g); else runs.push([g]); }
-  const last = runs.filter(r => r.length >= 3).pop();
-  if (!last) return { el: null, f: null, n: good.length, vis: null };
-  good.length = 0; good.push(...last);
+  const top = s.backswing; if (top == null) return { el: null, f: null, n: 0, vis: null };
+  const w = Math.round(0.1 * D.fps), good = [];
+  for (let f = Math.max(0, top - w); f <= top + w && f < D.n; f++) {
+    const v = ARM.vis(f), e = v != null && v >= EL_VIS && inFrame(f) ? elbow2d(f) : null;
+    if (e != null && e >= EL_MIN) good.push([f, e, v]);
+  }
+  if (good.length < 2) return { el: null, f: null, n: good.length, vis: null };
   const el = median(good.map(g => g[1])), rep = good.reduce((b, g) => Math.abs(g[1] - el) < Math.abs(b[1] - el) ? g : b);
   return { el, f: rep[0], n: good.length, vis: median(good.map(g => g[2])) };
 }
