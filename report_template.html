@@ -489,6 +489,8 @@ const ARM_WARN = 0.5;  // 위팔·아래팔 중 짧은 쪽이 기준 길이의 5
 const f2 = (v) => v == null ? "–" : v.toFixed(2);
 const f0 = (v) => v == null ? "–" : Math.round(v) + "°";
 const pc = (v) => Math.round(v * 100) + "%";
+// 키(cm)를 앱 설정에 넣었으면 거리를 cm로도 (2026-12-20). H = 화면 속 선 키라 비율 × 키 = 실제 거리(추정). 채점은 비율 그대로
+const HCM = +RAW.hcm || 0, cmTxt = (v) => HCM && v != null ? ` (약 ${Math.round(v * HCM)}cm)` : "", cmRange = (a, b) => HCM ? ` (약 ${Math.round(a * HCM)}~${Math.round(b * HCM)}cm)` : "";
 const isGround = (s) => s.kind === "포핸드" || isBH(s.kind);
 const isScored = (s) => isGround(s) || SERVE_KINDS.includes(s.kind) || SLICE_LIKE.includes(s.kind);
 const wkey = (s) => s.kind === "포핸드" ? "포핸드" : isBH(s.kind) ? "백핸드" : SERVE_KINDS.includes(s.kind) ? s.kind : "슬라이스";
@@ -533,13 +535,13 @@ function feedback(s, m, C) {
     if (m.sp < lo) {
       const lv = lvOf(lo - m.sp, 0.05, 0.10);
       out.push({ id: "close", type: "r", lv, title: ["", "공이 몸에 조금 가까워요", "공이 몸에 너무 가까워요", "공에 몸이 붙어서 쳤어요"][lv],
-        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}). ${["", "반 걸음만 공에서 떨어지면 돼요.", "팔이 몸에 끼여 힘을 싣기 어려워요.", "팔을 펼 공간이 없어서 몸통 회전도 막혀요."][lv]}` });
+        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 공에서 떨어지면 돼요.", "팔이 몸에 끼여 힘을 싣기 어려워요.", "팔을 펼 공간이 없어서 몸통 회전도 막혀요."][lv]}` });
     } else if (m.sp > hi) {
       const lv = lvOf(m.sp - hi, 0.05, 0.10);
       out.push(fbItem({ id: "far", type: "r", lv, title: ["", "공이 몸에서 조금 멀어요", "공이 몸에서 너무 멀어요", "팔을 다 뻗어서 겨우 맞혔어요"][lv],
-        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}). ${["", "반 걸음만 더 다가가면 돼요.", "발 대신 팔을 뻗어서 거리를 맞췄어요.", "균형이 무너지고 공에 힘이 실리지 않아요."][lv]}` },
+        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 더 다가가면 돼요.", "발 대신 팔을 뻗어서 거리를 맞췄어요.", "균형이 무너지고 공에 힘이 실리지 않아요."][lv]}` },
         elBad ? "공이 멀어서 팔을 뻗게 됐고, 그래서 준비 때부터 팔이 펴졌을 수 있어요. 팔 대신 발로 공 옆까지 가요." : ""));
-    } else out.push({ id: "space_ok", type: "g", title: "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
+    } else out.push({ id: "space_ok", type: "g", title: "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}${cmTxt(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
   } else out.push({ id: "noball", type: "n", title: "공 위치를 못 찾았어요", why: "프레임 보기·고치기를 열고 공 맞힌 장면에서 공을 눌러 주세요." });
   if (m.fin != null && isGround(s)) {  // 슬라이스·발리·드롭샷은 어깨 위로 마무리하지 않음
     if (m.fin >= FIN_OK) out.push({ id: "finish_ok", type: "g", title: "어깨 위까지 끝까지 휘둘렀어요", why: `공을 친 뒤 손이 ${m.fin < 0.01 ? "어깨 높이까지" : "어깨보다 키의 " + pc(m.fin) + "만큼 위까지"} 올라갔어요. 라켓이 아래에서 위로 지나가 공에 회전이 걸려요.` });
@@ -1043,7 +1045,7 @@ function renderShot(s) {
     g += gauge("맞힐 때 팔꿈치", m.sv.ext, f0(m.sv.ext), 90, 180, SV.ext, 180, "굽힘", "쭉 폄", m.sv.ext != null && m.sv.ext < SV.ext);
   }
   if (isGround(s) || SLICE_LIKE.includes(s.kind)) {
-    g += gauge("공과 몸 사이 거리", m.spHold ? null : m.sp, m.sp == null ? "–" : "키의 " + pc(m.sp), 0, 1, num("thLo"), num("thHi"), "몸에 붙음", "멂", m.sp != null && (m.sp < num("thLo") || m.sp > num("thHi")));
+    g += gauge("공과 몸 사이 거리", m.spHold ? null : m.sp, m.sp == null ? "–" : "키의 " + pc(m.sp) + cmTxt(m.sp), 0, 1, num("thLo"), num("thHi"), "몸에 붙음", "멂", m.sp != null && (m.sp < num("thLo") || m.sp > num("thHi")));
     g += gauge("타점 높이", m.ht, f2(m.ht), 0, 1.1, 0.4, 0.8, "발", "머리 위", m.ht != null && (m.ht > 0.85 || m.ht < 0.35));
   }
   el.querySelector(".gauges").innerHTML = g + scoreLine(sc || scRef, m);

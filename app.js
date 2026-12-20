@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=a36bde08";
-import { findRallies, clock } from "./rally.js?v=a36bde08";
-import { openCoach } from "./coach.js?v=a36bde08";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=a36bde08";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=7aa8b147";
+import { findRallies, clock } from "./rally.js?v=7aa8b147";
+import { openCoach } from "./coach.js?v=7aa8b147";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS } from "./results.js?v=7aa8b147";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -20,6 +20,16 @@ function bindSettings() {
       r.onchange = () => { settings[k] = r.value; localStorage.setItem(SET_KEY, JSON.stringify(settings)); $("setSaved").textContent = "저장했어요."; };
     });
   }
+  // 구력·키 (2026-12-20): 구력 → 실력 단계별 코칭 순서, 키 → 거리 cm 표시(채점은 그대로)
+  const lvTxt = () => { const L = levelInfo(settings); $("setLevel").textContent = L ? `구력 ${L.months}개월 · ${L.level.name} 단계 (${L.level.desc})` : "넣으면 실력 단계에 맞춰 고칠 것을 하나씩 차례대로 정해 드려요."; };
+  $("setStart").value = settings.start || ""; $("setStart").max = new Date().toISOString().slice(0, 7); lvTxt();
+  $("setStart").onchange = () => {
+    settings.start = $("setStart").value || null; localStorage.setItem(SET_KEY, JSON.stringify(settings)); lvTxt();
+    const nx = settings.start ? applyRoadmap() : null;
+    $("setSaved").textContent = nx ? `저장했어요. 지금 과제: ${TASKS[nx].label}` : "저장했어요.";
+  };
+  $("setHeight").value = settings.heightCm || "";
+  $("setHeight").oninput = () => { const v = +$("setHeight").value; settings.heightCm = v >= 120 && v <= 220 ? v : null; localStorage.setItem(SET_KEY, JSON.stringify(settings)); $("setSaved").textContent = settings.heightCm ? "저장했어요." : "120~220 사이로 넣어 주세요."; };
   $("setName").value = settings.name || "";
   $("setName").oninput = () => { settings.name = $("setName").value.trim().slice(0, 12); localStorage.setItem(SET_KEY, JSON.stringify(settings)); $("setSaved").textContent = "저장했어요."; };
   const fixKeys = () => Object.keys(localStorage).filter(k => k.startsWith("tennis-fix-"));
@@ -254,12 +264,14 @@ async function runClips(files, force = false) {
   await startWork("분석 준비 중");
   analyzed = 0;
   items = []; match = null; title = files.length > 1 ? `${new Date().toISOString().slice(0, 10)} 영상 ${files.length}개` : "";
-  sessDate = videoDate(files[0].name, files[0].lastModified);
+  sessDate = videoDate(files[0].name, files[0].lastModified);  // 영상을 열면 찍은 날로 다시 (아래)
   sessKey = "clips:" + files.map(f => f.name).sort().join("|");
+  const dates = [];
   for (let i = 0; i < files.length && !stop; i++) {
     const f = files[i], name = f.name.replace(/\.[^.]+$/, "");
     try {
       const V = await openVideo(f);
+      dates.push(videoDate(f.name, f.lastModified, V.created));
       const old = force ? null : await libGet("clips", clipKey(f)).catch(() => null);
       if (old) { keep({ ...old.D }, V, urlOf(f), name, old.sub, f); setBar((i + 1) / files.length); status(`이미 분석한 영상 ${i + 1}/${files.length}`); continue; }
       const D = await analyzeInto(V, name, i, files.length);
@@ -272,6 +284,7 @@ async function runClips(files, force = false) {
       console.error(e); items.push({ label: name, err: e.message });
     }
   }
+  if (dates.length) sessDate = dates.sort()[0];
   finish();
   if (Q.get("cmp") && items[0] && items[0].full) devCompare(items[0].full);
   openSession();
@@ -355,7 +368,7 @@ $("goRally").onclick = async () => {
   await startWork("분석 준비 중");
   analyzed = 0;
   items = []; title = match.stem;
-  sessDate = videoDate(match.stem, match.file.lastModified);
+  sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
   sessKey = "match:" + match.stem + ":" + sel.map(s => s.no).join(",");
   for (let i = 0; i < sel.length && !stop; i++) {
     const s = sel[i], no = String(s.no).padStart(2, "0");
@@ -410,7 +423,7 @@ const okItems = () => items.filter(x => x.D && x.D.shots.length);
 const noImgs = (D) => ({ ...D, shots: D.shots.map(s => ({ ...s, imgs: {} })) });
 async function summaryHTML() {
   const ok = okItems();
-  return ok.length === 1 ? reportHTML({ ...noImgs(ok[0].D), tasks: curTasks() }) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title, { tasks: curTasks() });
+  return ok.length === 1 ? reportHTML({ ...noImgs(ok[0].D), tasks: curTasks(), hcm: settings.heightCm || null }) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title, { tasks: curTasks(), hcm: settings.heightCm || null });
 }
 async function openSession(refresh = false) {
   const ok = okItems();
@@ -475,9 +488,9 @@ async function fullOf(x) {
 }
 const savedSrc = (x) => match ? match.file.name : (x.V && x.V.name) || x.label;  // 저장본은 같은 폴더의 영상 파일 이름으로
 async function render(v, forSave = false) {
-  if (v.kind === "all") return combinedHTML(okItems().map(x => slim({ ...x.D, src: forSave ? savedSrc(x) : x.url })), title, { tasks: curTasks() });
+  if (v.kind === "all") return combinedHTML(okItems().map(x => slim({ ...x.D, src: forSave ? savedSrc(x) : x.url })), title, { tasks: curTasks(), hcm: settings.heightCm || null });
   const x = items[v.i], D = await fullOf(x);
-  return reportHTML({ ...D, src: forSave ? savedSrc(x) : x.url, tasks: curTasks() });
+  return reportHTML({ ...D, src: forSave ? savedSrc(x) : x.url, tasks: curTasks(), hcm: settings.heightCm || null });
 }
 // 리포트는 srcdoc(같은 출처)로 열고, 다 그려지면 리포트가 'report-ready'를 알려 줌. 오류·시간 초과는 화면에 표시 (2026-12-19: 폰에서 빈 화면)
 let frameListener = null, frameTimer = null;

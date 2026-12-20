@@ -28,10 +28,12 @@ export function reportSummary(html, timeout = 30000) {
 }
 
 // ---------- 날짜 ----------
-export function videoDate(name, lastModified) {
+// 영상 날짜 (기록·성장 그래프 순서): 파일 이름의 YYYYMMDD(갤럭시·아이폰 카메라 이름 = 찍은 날) > 영상 안 촬영 시각(mvhd, 2026-12-20 추가) > 파일 수정일.
+// 나중에 올려도 찍은 날 순서로 정리됨. 메신저로 받은 영상은 촬영 시각이 지워진 경우가 많아 받은 날이 될 수 있음.
+export function videoDate(name, lastModified, created = null) {
   const m = /(20\d{2})(\d{2})(\d{2})/.exec(name || "");
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  const d = lastModified ? new Date(lastModified) : new Date();
+  if (m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) return `${m[1]}-${m[2]}-${m[3]}`;
+  const d = created ? new Date(created) : lastModified ? new Date(lastModified) : new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 const md = (d) => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "";
@@ -74,16 +76,49 @@ export const TASKS = {
   space: { label: "공과 몸 사이 거리 (포·백)", unit: "그라운드 샷", okTxt: "알맞은 거리", desc: "포핸드·백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
 };
 const NO = ["①", "②"];
+
+// ---------- 실력 단계별 코칭 순서 (2026-12-20, 사용자 요청 '실력 수준에 따라 집중할 코칭을 나눠 차례대로 하나씩') ----------
+// 설정의 '테니스 시작한 달'로 구력 → 단계. 단계를 정하면 과제는 한 번에 1개, 아래 순서대로(졸업하면 다음 것).
+// 순서 근거(코칭 관례, 추정): 준비(테이크백)와 공까지 거리(발)가 모든 스윙의 바탕 → 스윙 마무리 → 하체(낮은 자세) → 움직이며 치기(백핸드 이동).
+// 다음 단계(머리 고정·몸 앞에서 맞히기·서브)는 기준 검증 전이라 아직 과제로 안 씀(보여 주기만).
+export const LEVELS = [
+  { name: "입문", from: 0, desc: "시작 ~ 6개월: 준비 자세와 공까지 거리", steps: ["elbow", "space", "finish"] },
+  { name: "초급", from: 6, desc: "6개월 ~ 2년: 하체와 움직이며 치기", steps: ["knee", "bhSpace"] },
+  { name: "중급", from: 24, desc: "2년 이상: 타점·시선·서브 (준비 중)", steps: [], soon: ["머리 고정", "몸 앞에서 맞히기", "서브"] },
+];
+const ROAD = LEVELS.flatMap(l => l.steps);
+export function profile() { try { return JSON.parse(localStorage.getItem("tennis-app-settings") || "{}"); } catch (e) { return {}; } }
+export function levelInfo(p = profile()) {
+  if (!p.start || !/^\d{4}-\d{2}$/.test(p.start)) return null;
+  const [y, m] = p.start.split("-").map(Number), now = new Date(), months = Math.max(0, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m);
+  let li = 0; LEVELS.forEach((l, i) => { if (months >= l.from) li = i; });
+  return { months, li, level: LEVELS[li], startAt: ROAD.indexOf(LEVELS.slice(li).flatMap(l => l.steps)[0] ?? ROAD[ROAD.length - 1]) };
+}
+// 로드맵 다음 과제: 내 단계 첫 항목부터, 졸업했거나 최근 3번 연속 70% 이상인 것은 건너뜀. 다 끝나면 앞 단계까지 다시 보고, 그래도 없으면 null
+function nextRoad(st, H = loadHistory(), skip = []) {
+  const L = levelInfo(); if (!L) return null;
+  const ok = (id) => !skip.includes(id) && !st.done.some(d => d.id === id) && !isGrad(id, H);
+  return ROAD.slice(L.startAt).find(ok) || ROAD.slice(0, L.startAt).find(ok) || null;
+}
+// 설정에서 시작한 달을 정하면 바로 로드맵 과제 1개로 바꿈
+export function applyRoadmap() {
+  const st = taskState(), nx = nextRoad(st);
+  if (!nx) return null;
+  setTaskState({ cur: [nx], done: st.done, road: true }); renderHomeTasks();
+  return nx;
+}
+const roadOn = () => !!levelInfo() && taskState().road;
 // 앱을 열 때 한 번만 봄: 분석하면 기록이 먼저 저장되므로 나중에 보면 처음 쓰는 사람도 기록이 있는 것처럼 보임
 const OLD_USER = (() => { try { return !localStorage.getItem("tennis-tasks") && JSON.parse(localStorage.getItem("tennis-history") || "[]").length > 0; } catch (e) { return false; } })();
 export function taskState() {
-  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur) && s.cur.length) return { cur: s.cur.filter(id => TASKS[id]), done: s.done || [] }; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur) && s.cur.length) return { cur: s.cur.filter(id => TASKS[id]), done: s.done || [], road: !!s.road }; } catch (e) {}
   if (OLD_USER) { const s = { cur: ["elbow", "bhSpace"], done: [] }; setTaskState(s); return s; }  // 이전 버전 사용자
   return { cur: [], done: [] };  // 처음 쓰는 사람: 첫 분석 뒤 정함
 }
 export const curTasks = () => taskState().cur;
 // 첫 과제: 이번 영상에서 3구 이상 판정한 항목 중 목표 미만을 달성률 낮은 순으로 2개 (모두 목표 이상이면 가장 낮은 1개)
 function firstTasks(ck) {
+  if (levelInfo()) { const nx = nextRoad({ cur: [], done: [] }); if (nx) return [nx]; }  // 단계를 정했으면 로드맵 첫 과제 1개
   const meas = Object.keys(TASKS).filter(id => id !== "space" && ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
   const low = meas.filter(id => ck[id].pct < GOAL).slice(0, 2);
   return low.length ? low : meas.slice(0, 1);
@@ -91,9 +126,19 @@ function firstTasks(ck) {
 // 홈 화면 '지금 연습 과제'
 export function renderHomeTasks() {
   const box = $("homeGoals"); if (!box) return;
-  const cur = taskState().cur;
-  box.innerHTML = cur.length ? cur.map((id, k) => `<div class="goal"><div class="no">${k + 1}</div><div><b>${esc(TASKS[id].label)}</b><small>${esc(TASKS[id].desc)}</small></div></div>`).join("")
-    : `<p class="hint" style="margin:0">아직 과제가 없어요. 첫 영상을 분석하면 가장 먼저 고칠 1~2가지를 연습 과제로 정해 드려요.</p>`;
+  const st = taskState(), cur = st.cur;
+  box.innerHTML = (cur.length ? cur.map((id, k) => `<div class="goal"><div class="no">${k + 1}</div><div><b>${esc(TASKS[id].label)}</b><small>${esc(TASKS[id].desc)}</small></div></div>`).join("")
+    : `<p class="hint" style="margin:0">아직 과제가 없어요. 첫 영상을 분석하면 가장 먼저 고칠 ${levelInfo() ? "1가지" : "1~2가지"}를 연습 과제로 정해 드려요.</p>`) + roadHTML(st);
+}
+// 단계별 코칭 순서(로드맵): ✓ 졸업 · ▶ 지금 · ○ 다음 · 🔒 준비 중
+export function roadHTML(st = taskState()) {
+  const L = levelInfo();
+  if (!L) return `<p class="hint" style="margin:10px 0 0">설정에서 테니스 시작한 달을 넣으면 실력 단계에 맞춰 고칠 것을 하나씩 차례대로 정해 드려요.</p>`;
+  const H = loadHistory(), mark = (id) => st.cur.includes(id) ? "now" : st.done.some(d => d.id === id) || isGrad(id, H) ? "done" : "next";
+  const ic = { now: "▶", done: "✓", next: "○" };
+  const k = ROAD.findIndex(id => st.cur.includes(id));
+  return `<details class="road"><summary class="eyebrow" style="margin-top:12px;cursor:pointer">코칭 순서 보기 · ${L.level.name} 단계 (구력 ${L.months}개월)${k >= 0 ? ` · ${k + 1}/${ROAD.length}번째` : ""}</summary>${LEVELS.map((l, i) => `
+    <div class="lv${i === L.li ? " me" : ""}"><b>${l.name}</b><small>${esc(l.desc)}</small><div class="steps">${l.steps.map(id => `<span class="st ${mark(id)}">${ic[mark(id)]} ${esc(TASKS[id].label)}</span>`).join("")}${(l.soon || []).map(x => `<span class="st soon">🔒 ${esc(x)}</span>`).join("")}</div></div>`).join("")}<p class="hint" style="margin:6px 0 0">한 번에 하나씩. 최근 3번 연속 70% 이상이면 졸업하고 다음 것으로 넘어가요.</p></details>`;
 }
 const setTaskState = (s) => { try { localStorage.setItem(T_KEY, JSON.stringify(s)); } catch (e) {} };
 const ckOne = (c) => c ? { pct: c.pct ?? null, n: c.n || 0, ok: c.ok || 0 } : { pct: null, n: 0, ok: 0 };
@@ -195,7 +240,7 @@ export function renderSession(sess, hooks) {
       ${st.cur.map((id, k) => taskCard(NO[k], TASKS[id].label, ck[id].pct, id === "elbow" ? t1sub : `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}`, P && ckOf(P)[id] ? ckOf(P)[id].pct : null,
         id === "elbow" ? "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)" : id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요")).join("")}
     </div>
-    ${grads.map(id => { const nx = nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>최근 ${GRAD_N}번 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
+    ${grads.map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>최근 ${GRAD_N}번 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
       ${nx ? `<button class="btn pri sm" data-grad="${id}:${nx}">다음 과제로: ${esc(TASKS[nx].label)}${ck[nx].pct != null ? ` (이번 ${ck[nx].pct}%)` : ""}</button>` : `<span>남은 과제가 없어요. 지금 실력을 유지해요!</span>`}</div>`; }).join("")}
     <details class="tpick"${st.cur.length ? "" : " open"}><summary>${st.cur.length ? "과제 바꾸기" : "과제 직접 고르기"}</summary><p class="hint" style="margin:6px 0">집중할 과제를 1~2개 골라요. 이번 영상 달성률을 보고 낮은 것부터 고르면 좋아요. 샷의 '과제 미달' 표시는 다음 분석부터 바뀐 과제로 매겨요.</p>
       ${Object.keys(TASKS).map(id => `<label><input type="checkbox" name="tsel" value="${id}"${st.cur.includes(id) ? " checked" : ""}><span>${esc(TASKS[id].label)}</span><em>${ck[id].pct == null ? "판정 못 함" : `이번 ${ck[id].pct}%`}${st.done.some(d => d.id === id) ? " · 졸업" : ""}</em></label>`).join("")}

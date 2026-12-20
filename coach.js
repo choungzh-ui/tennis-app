@@ -1,4 +1,4 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=a36bde08";
+import { taskState, checksOf, TASKS } from "./results.js?v=7aa8b147";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -189,6 +189,8 @@ function voicePanel(P, onClose) {
 
 // ---------- 화면 ----------
 // sess: results.js와 같은 것 (summary.shots·th·cues, prev), clip(ci) → { D, url, label }
+// 키(cm)를 설정에 넣었으면 거리를 cm로 (2026-12-20)
+const distTxt = (v) => { let h = 0; try { h = +JSON.parse(localStorage.getItem("tennis-app-settings") || "{}").heightCm || 0; } catch (e) {} return h ? `약 ${Math.round(v * h)}cm` : `키의 ${Math.round(100 * v)}%`; };
 export function openCoach(sess, clip, start = null) {
   const S = sess.summary, th = S.th || { el: 130, spLo: 0.35, spHi: 0.55 }, cues = S.cues || {};
   const P = pref();
@@ -295,8 +297,8 @@ export function openCoach(sess, clip, start = null) {
     if (!isGround(x.kind) && !isSliceLike(x.kind)) return null;
     if (x.m.spHold) return { c: "n", t: "이 각도에선 공과의 거리를 못 재요" };
     if (x.m.sp == null) return { c: "n", t: "공 위치를 못 찾았어요" };
-    const p = Math.round(100 * x.m.sp), ok = x.m.sp >= th.spLo && x.m.sp <= th.spHi;
-    return { c: ok ? "g" : "r", t: ok ? `공과의 거리 키의 ${p}% ✓ 알맞아요` : `공과의 거리 키의 ${p}% ! ${x.m.sp < th.spLo ? "너무 가까워요" : "너무 멀어요"}` };
+    const p = Math.round(100 * x.m.sp), ok = x.m.sp >= th.spLo && x.m.sp <= th.spHi, d = distTxt(x.m.sp);
+    return { c: ok ? "g" : "r", t: ok ? `공과의 거리 ${d} ✓ 알맞아요` : `공과의 거리 ${d} ! ${x.m.sp < th.spLo ? "너무 가까워요" : "너무 멀어요"}` };
   }
   const COL = { g: "#22c55e", r: "#ef4444", n: "#cbd5d1" };
 
@@ -372,7 +374,7 @@ export function openCoach(sess, clip, start = null) {
         ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff";
         ctx.beginPath(); ctx.moveTo(Cx, B[1] - half); ctx.lineTo(Cx, B[1] + half); ctx.stroke(); ctx.setLineDash([]);
         ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(Cx, B[1]); ctx.lineTo(B[0] + (B[0] > Cx ? -r : r), B[1]); ctx.stroke();
-        label([(Cx + B[0]) / 2, B[1] - 14], `키의 ${Math.round(100 * x.m.sp)}%`, col);
+        label([(Cx + B[0]) / 2, B[1] - 14], distTxt(x.m.sp), col);
       }
     }
     if (hold && hold.key === ci + ":" + x.i && isServe(x.kind)) {  // 서브: 그 항목과 관련된 팔·다리
