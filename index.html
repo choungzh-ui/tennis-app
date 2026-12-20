@@ -281,7 +281,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <div class="spread"><span id="workTitle">분석 중</span><button class="btn sm" id="cancel">멈추기</button></div>
     <div class="bar"><i id="barFill"></i></div>
     <div id="status"></div>
-    <p class="hint" style="margin:10px 0 0">끝날 때까지 화면을 켜 두세요. 다른 앱으로 가면 멈출 수 있어요.</p>
+    <p class="hint" style="margin:10px 0 0">화면을 끄거나 다른 앱을 써도 계속 분석해요. 끝나면 '딩동' 소리가 나요. 브라우저 창만 닫지 마세요.</p>
   </div>
 
   <div class="card" id="results" hidden>
@@ -293,7 +293,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="card" id="lastCard" hidden>
     <div class="spread"><h2 style="margin:0">지난 분석</h2><span class="hint" id="lastSum"></span></div>
     <button class="btn pri" id="lastOpen">결과 다시 보기</button>
-    <p class="hint" style="margin:8px 0 0">점수·피드백·리포트를 다시 볼 수 있어요. 영상 재생과 코칭은 영상을 다시 골라야 해요.</p>
+    <p class="hint" style="margin:8px 0 0" id="lastNote"></p>
   </div>
 
   <div class="card" id="first">
@@ -383,7 +383,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 b0db30e4</span></footer>
+<footer><span id="ver">버전 5c996d73</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -410,6 +410,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=b0db30e4"></script>
+<script type="module" src="app.js?v=5c996d73"></script>
 </body>
 </html>

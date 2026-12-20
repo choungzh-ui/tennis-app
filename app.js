@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=b0db30e4";
-import { findRallies, clock } from "./rally.js?v=b0db30e4";
-import { openCoach } from "./coach.js?v=b0db30e4";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=b0db30e4";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=5c996d73";
+import { findRallies, clock } from "./rally.js?v=5c996d73";
+import { openCoach } from "./coach.js?v=5c996d73";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=5c996d73";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -116,6 +116,45 @@ document.querySelectorAll("[data-install]").forEach(b => b.onclick = doInstall);
 $("installX").onclick = () => { localStorage.setItem(INSTALL_HIDE, "1"); installUI(); };
 installUI();
 
+// ---------- 화면을 꺼도 계속 분석 (2026-12-20, 사용자 요청 '분석 누른 뒤 화면을 끄고 다른 작업을 해도 분석이 되게') ----------
+// 폰 브라우저는 뒤로 간 페이지를 몇 분 뒤 멈추거나(얼림) 계산을 크게 늦춤. 소리를 내는 페이지는 예외라
+// 분석하는 동안 들리지 않는 아주 작은 20Hz 소리(-50dB, 폰 스피커로는 안 나옴)를 반복 재생 → 알림창에 '테니스 분석 중 N%'가 뜸.
+// 한계(추정): 브라우저 탭을 닫거나 폰이 메모리가 모자라 브라우저를 끄면 멈춤 → 끝낸 영상은 저장해 두고 같은 영상을 다시 고르면 이어서 함(아래 '지난 분석').
+// 다른 앱에서 음악을 틀고 있으면 이 소리 때문에 음악이 멈출 수 있음.
+function wavURL(sec, fn, rate = 8000) {
+  const n = Math.round(sec * rate), b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, fn(i / rate))) * 32767, true);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+let bgAudio = null, bgPct = -1, bgOn = false;
+function bgStart(title) {
+  try {
+    if (!bgAudio) { bgAudio = new Audio(wavURL(2, (s) => 0.003 * Math.sin(2 * Math.PI * 20 * s))); bgAudio.loop = true; }
+    bgOn = true; bgPct = -1; bgAudio.currentTime = 0; bgAudio.play().catch(e => console.warn("백그라운드 소리 재생 안 됨", e));
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title, artist: "테니스 코치", artwork: [{ src: "icon-192.png", sizes: "192x192", type: "image/png" }] });
+      for (const a of ["pause", "stop"]) try { navigator.mediaSession.setActionHandler(a, () => {}); } catch (e) {}  // 알림창에서 눌러도 분석은 계속
+    }
+  } catch (e) { console.warn(e); }
+}
+function bgProgress(p) {
+  const pct = Math.floor(p * 100);
+  if (!bgOn || pct === bgPct || !("mediaSession" in navigator) || !navigator.mediaSession.metadata) return;
+  bgPct = pct; navigator.mediaSession.metadata.title = `테니스 분석 중 ${pct}%`;
+}
+function bgEnd(done) {
+  if (!bgOn) return; bgOn = false;
+  try { bgAudio.pause(); if ("mediaSession" in navigator) navigator.mediaSession.metadata = null; } catch (e) {}
+  if (done && document.visibilityState === "hidden") {  // 화면을 끈 채 끝나면 짧은 '딩동' + 진동
+    try { new Audio(wavURL(0.7, (s) => (s < 0.3 ? Math.sin(2 * Math.PI * 880 * s) : Math.sin(2 * Math.PI * 660 * s)) * 0.4 * Math.exp(-4 * (s % 0.35)), 16000)).play().catch(() => {}); } catch (e) {}
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+  }
+}
+// 화면을 켜면 원래 화면 그대로 이어서 보임. 소리가 멈춰 있으면(다른 앱이 소리를 가져감) 다시 재생
+document.addEventListener("visibilitychange", () => { if (bgOn && bgAudio && bgAudio.paused) bgAudio.play().catch(() => {}); });
+
 // ---------- 진행 표시 ----------
 let busy = false, stop = false, wake = null, workT0 = 0;
 // 화면에는 쉬운 말만 (분석 방법은 보여 주지 않음, 2026-12-19 사용자 요청). 원래 문구는 개발용 콘솔에.
@@ -125,16 +164,18 @@ function status(t) {
   $("status").textContent = (m ? `영상 ${m[1]} · ` : "") + (f ? f[1] : body);
   if (Q.get("src") || Q.get("match")) console.log(t);
 }
-const setBar = (p) => { $("barFill").style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%"; };
+const setBar = (p) => { $("barFill").style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%"; bgProgress(Math.max(0, Math.min(1, p))); };
 async function startWork(t, steps = true) {
   $("lastCard").hidden = true; restoredShort = null;
+  bgStart(t);
   busy = true; stop = false; workT0 = performance.now();
   $("work").hidden = false; $("workTitle").textContent = t; setBar(0); status("");
   $("go").disabled = true; $("goRally").disabled = true; $("cancel").disabled = false;
   $("work").scrollIntoView({ behavior: "smooth", block: "start" });
   try { wake = await navigator.wakeLock.request("screen"); } catch (e) { wake = null; }
 }
-function endWork() {
+function endWork(done = true) {
+  bgEnd(done && !stop);
   busy = false; $("work").hidden = true; $("go").disabled = !picked.length; $("goRally").disabled = false;
   if (wake) { wake.release().catch(() => {}); wake = null; }
 }
@@ -150,10 +191,20 @@ const fileURLs = new Map();
 const urlOf = (f) => { if (!fileURLs.has(f)) fileURLs.set(f, f.url || URL.createObjectURL(f.file || f)); return fileURLs.get(f); };
 const kindsTxt = (D) => { const k = {}; D.shots.forEach(s => k[s.kind] = (k[s.kind] || 0) + 1); return Object.entries(k).map(([a, b]) => `${a} ${b}`).join(" · "); };
 
+let gpuLost = false;  // 화면을 끈 동안 브라우저가 GPU를 회수하면 GPU 계산이 실패할 수 있음 → 그 영상부터 CPU로 다시 (느리지만 계속됨)
 async function analyzeInto(V, name, i, N, extra = {}) {
+  const dg = Q.get("cpu") || gpuLost ? "CPU" : settings.delegate;
+  try { return await analyzeOnce(V, name, i, N, extra, dg); }
+  catch (e) {
+    if (e.message === STOPPED || dg === "CPU") throw e;
+    console.warn("GPU 분석 실패 → CPU로 다시", e); gpuLost = true;
+    return await analyzeOnce(V, name, i, N, extra, "CPU");
+  }
+}
+async function analyzeOnce(V, name, i, N, extra, delegate) {
   const base = i / N, span = 1 / N;
   const D = await analyze(V, {
-    name, hand: settings.hand, delegate: Q.get("cpu") ? "CPU" : settings.delegate, debug: !!Q.get("cmp"),
+    name, hand: settings.hand, delegate, debug: !!Q.get("cmp"),
     onStatus: (t) => status((N > 1 ? `${i + 1}/${N} · ` : "") + t),
     onProgress: (p) => {
       if (stop) throw new Error(STOPPED);
@@ -174,13 +225,19 @@ function keep(D, V, url, label, sub) {
 async function runClips(files) {
   await startWork("분석 준비 중");
   items = []; match = null; title = files.length > 1 ? `${new Date().toISOString().slice(0, 10)} 영상 ${files.length}개` : "";
+  sessDate = videoDate(files[0].name, files[0].lastModified);
+  sessKey = "clips:" + files.map(f => f.name).sort().join("|");
+  const prev = resumable(sessKey);
   for (let i = 0; i < files.length && !stop; i++) {
     const f = files[i], name = f.name.replace(/\.[^.]+$/, "");
     try {
       const V = await openVideo(f);
+      const old = prev.get(name);
+      if (old) { keep({ ...old.D }, V, urlOf(f), name, old.sub); setBar((i + 1) / files.length); continue; }
       const D = await analyzeInto(V, name, i, files.length);
       keep(D, V, urlOf(f), name, `${(D.n / D.fps).toFixed(0)}초`);
       if (files.length === 1) items[0].full = D;
+      if (files.length > 1) savePartial(files.length);
     } catch (e) {
       if (e.message === STOPPED) break;
       console.error(e); items.push({ label: name, err: e.message });
@@ -188,8 +245,6 @@ async function runClips(files) {
   }
   finish();
   if (Q.get("cmp") && items[0] && items[0].full) devCompare(items[0].full);
-  sessDate = videoDate(files[0].name, files[0].lastModified);
-  sessKey = "clips:" + files.map(f => f.name).sort().join("|");
   openSession();
 }
 function finish() { stopped = stop; lastSec = (performance.now() - workT0) / 1000; endWork(); showResults(); saveSpeed(); }
@@ -219,12 +274,12 @@ async function findMatch(f) {
     status("랠리 찾는 중…");
     const r = await findRallies(V, { onStatus: status, onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
     match = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), ...r };
-    endWork(); showRallies();
+    endWork(false); showRallies();
     // 랠리 6개를 고르게 골라 각도 확인 (20분 전체를 다 읽지 않음)
     const sg = match.segs, pick = [...new Set([0, 1, 2, 3, 4, 5].map(k => Math.floor(k * sg.length / 6)))].map(k => [sg[k].a, sg[k].b]);
     if (sg.length) checkAngle(match.V, $("angleM"), pick);
   } catch (e) {
-    endWork();
+    endWork(false);
     if (e.message !== STOPPED) { console.error(e); alert("랠리를 찾지 못했어요: " + e.message); }
   }
 }
@@ -264,20 +319,24 @@ $("goRally").onclick = async () => {
   $("prev").pause();
   await startWork("분석 준비 중");
   items = []; title = match.stem;
+  sessDate = videoDate(match.stem, match.file.lastModified);
+  sessKey = "match:" + match.stem + ":" + sel.map(s => s.no).join(",");
+  const prev = resumable(sessKey);
   for (let i = 0; i < sel.length && !stop; i++) {
     const s = sel[i], no = String(s.no).padStart(2, "0");
     try {
       const V = segment(match.V, s.a, s.b);
+      const old = prev.get(`랠리 ${no}`);
+      if (old) { keep({ ...old.D }, V, urlOf(match.file), old.label, old.sub); setBar((i + 1) / sel.length); continue; }
       const D = await analyzeInto(V, `${match.stem}_랠리${no}`, i, sel.length, { rally: s.no, start: clock(s.a) });
       keep(D, V, urlOf(match.file), `랠리 ${no}`, `${clock(s.a)} · ${(s.b - s.a).toFixed(0)}초`);
+      savePartial(sel.length);
     } catch (e) {
       if (e.message === STOPPED) break;
       console.error(e); items.push({ label: `랠리 ${no}`, err: e.message });
     }
   }
   finish();
-  sessDate = videoDate(match.stem, match.file.lastModified);
-  sessKey = "match:" + match.stem + ":" + sel.map(s => s.no).join(",");
   openSession();
 };
 
@@ -331,8 +390,10 @@ async function openSession(refresh = false) {
     sess.prev = prevEntry(e);
     saveEntry(e);
     renderSession(sess, hooks);
-    lastPut({ savedAt: Date.now(), title, sessDate, sessKey, short: sess.titleShort, items: ok.map(x => ({ label: x.label, sub: x.sub, D: { ...x.D, src: null } })) })
-      .catch(e => console.warn("지난 결과 저장 실패", e));
+    if (!stopped || !lastRec || lastRec.sessKey !== sessKey) {  // 멈춘 분석은 이어서 할 수 있게 '중간' 기록을 남겨 둠
+      lastRec = { savedAt: Date.now(), title, sessDate, sessKey, short: sess.titleShort, items: ok.map(recItem) };
+      lastPut(lastRec).catch(e => console.warn("지난 결과 저장 실패", e));
+    }
   } catch (err) {
     console.error(err);
     $("sessBody").innerHTML = `<div class="card"><h2>결과를 정리하지 못했어요</h2><p class="muted">${esc(err.message)}</p><button class="btn" id="sRetry">다시 시도</button> <button class="btn" id="sRaw">자세한 리포트 열기</button></div>`;
@@ -456,19 +517,33 @@ new MutationObserver(() => setTimeout(guardCheck, 0)).observe(document.body, { s
 // 페이지를 떠나거나 새로 열어도 결과 화면·자세한 리포트(사진 2장)는 다시 볼 수 있음. 영상 파일은 저장할 수 없어 재생·코칭은 영상을 다시 골라야 함.
 const NO_VIDEO = "지난 결과라 영상이 없어요. 영상 재생·코칭은 영상을 다시 골라 분석하면 돼요.";
 let restoredShort = null, lastRec = null;
+const recItem = (x) => ({ label: x.label, sub: x.sub, D: { ...x.D, src: null } });
+// 여러 영상을 분석하는 중에는 영상 하나가 끝날 때마다 저장 → 브라우저가 꺼져도 끝낸 것은 남고, 같은 영상을 다시 고르면 거기부터 이어서
+function savePartial(total) {
+  lastRec = { savedAt: Date.now(), title, sessDate, sessKey, short: match ? "경기 리포트" : null, partial: true, total, items: okItems().map(recItem) };
+  lastPut(lastRec).catch(e => console.warn("중간 저장 실패", e));
+}
+function resumable(key) {
+  const m = new Map();
+  if (lastRec && lastRec.partial && lastRec.sessKey === key) lastRec.items.forEach(x => m.set(x.label, x));
+  if (m.size) status(`지난번에 끝낸 영상 ${m.size}개는 건너뛰고 이어서 분석해요`);
+  return m;
+}
 function lastDB() { return new Promise((ok, no) => { const r = indexedDB.open("tennis-app", 1); r.onupgradeneeded = () => r.result.createObjectStore("last"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
 async function lastPut(v) { const db = await lastDB(); return new Promise((ok, no) => { const tx = db.transaction("last", "readwrite"); tx.objectStore("last").put(v, "sess"); tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); }); }
 async function lastGet() { const db = await lastDB(); return new Promise((ok, no) => { const r = db.transaction("last").objectStore("last").get("sess"); r.onsuccess = () => ok(r.result || null); r.onerror = () => no(r.error); }); }
 function showLast() {
   if (!lastRec || items.length || busy) return;
   const n = lastRec.items.length, sh = lastRec.items.reduce((a, x) => a + x.D.shots.length, 0), d = new Date(lastRec.savedAt);
-  $("lastSum").textContent = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} · 영상 ${n}개 · 샷 ${sh}개`;
+  $("lastSum").textContent = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} · 영상 ${lastRec.partial ? `${n}/${lastRec.total}` : n}개 · 샷 ${sh}개`;
+  $("lastNote").textContent = lastRec.partial ? "분석이 중간에 멈췄어요. 끝낸 영상까지는 볼 수 있고, 같은 영상을 다시 고르면 멈춘 곳부터 이어서 분석해요."
+    : "점수·피드백·리포트를 다시 볼 수 있어요. 영상 재생과 코칭은 영상을 다시 골라야 해요.";
   $("lastCard").hidden = false;
 }
 $("lastOpen").onclick = () => {
   if (!lastRec) return;
   items = lastRec.items.map(x => ({ ...x, url: null, V: null })); title = lastRec.title || ""; sessDate = lastRec.sessDate || ""; sessKey = lastRec.sessKey || "";
-  restoredShort = lastRec.short || null; match = null; stopped = false;
+  restoredShort = lastRec.short || null; match = null; stopped = !!lastRec.partial;  // 중간 기록은 덮어쓰지 않음(이어서 분석용)
   $("lastCard").hidden = true; showResults(); openSession();
 };
 lastGet().then(r => { lastRec = r; showLast(); }).catch(e => console.warn("지난 결과 읽기 실패", e));
