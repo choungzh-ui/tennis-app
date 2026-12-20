@@ -181,11 +181,43 @@ export function findShots(P, fps, Hpx, hand) {
 }
 
 // 샷 종류 대분류 (classify) — 리포트 JS가 더 세분함
-export function classify(P, f, Hpx, hand) {
-  const o = hand === "r" ? "l" : "r";
-  const wr = xy(P, f, hand + "_wr"), ow = xy(P, f, o + "_wr"), nose = xy(P, f, "nose");
+export function classify(P, f, Hpx, hand, fps) {
+  const wr = xy(P, f, hand + "_wr"), nose = xy(P, f, "nose");
   const ok = (p) => fin(p[0]) && fin(p[1]);
   if (ok(wr) && ok(nose) && wr[1] < nose[1] - 0.05 * Hpx) return "서브/스매시";
+  // 포/백: 접촉 0.25초 전 ~ 접촉 다수결, 같으면 접촉 프레임 (analyze.py classify와 같음, 2026-12-20)
+  const now = sideAt(P, f, Hpx, hand);
+  if (fps) {
+    let nf = 0, nb = 0;
+    for (let k = Math.max(0, f - Math.floor(0.25 * fps + 0.5)); k <= f; k++) { const s = sideAt(P, k, Hpx, hand); if (s === "포핸드") nf++; else if (s === "백핸드") nb++; }
+    if (nf !== nb) return nf > nb ? "포핸드" : "백핸드";
+  }
+  return now || "포핸드";
+}
+// 서브 접촉 후보가 팔로스루에 잡힌 경우 손목 최고점으로 (analyze.py serve_top과 같음, 2026-12-20)
+export function serveTop(P, c0, fps, Hpx, hand) {
+  let best = -Infinity, bf = null;
+  for (let f = Math.max(0, c0 - Math.floor(0.4 * fps + 0.5)); f <= c0; f++) {
+    const d = (P[f][NI.nose][1] - P[f][NI[hand + "_wr"]][1]) / Hpx;
+    if (fin(d) && d > best) { best = d; bf = f; }
+  }
+  return bf != null && best >= 0.12 && best < 0.5 && c0 - bf >= 0.08 * fps ? bf : c0;
+}
+// ±0.15초 안에 손목이 코보다 0.12H 위로 갔고 접촉 손목이 최고점보다 0.05H 넘게 낮으면 서브: 접촉 = 손목 최고점, 공 버림 (analyze.py serve_fix)
+export function serveFix(P, c, ball, fps, Hpx, hand) {
+  const h = (f) => (P[f][NI.nose][1] - P[f][NI[hand + "_wr"]][1]) / Hpx;
+  const d0 = h(c);
+  let best = -Infinity, bf = null;
+  for (let f = Math.max(0, c - Math.floor(0.15 * fps + 0.5)); f <= Math.min(P.length - 1, c + Math.floor(0.15 * fps + 0.5)); f++) {
+    const d = h(f); if (fin(d) && d > best) { best = d; bf = f; }
+  }
+  return bf != null && best >= 0.12 && best < 0.5 && !(fin(d0) && d0 >= best - 0.05) ? [bf, null] : [c, ball];
+}
+// 한 프레임에서 라켓 손이 몸 어느 쪽인가 (analyze.py side_at)
+function sideAt(P, f, Hpx, hand) {
+  const o = hand === "r" ? "l" : "r";
+  const wr = xy(P, f, hand + "_wr"), ow = xy(P, f, o + "_wr");
+  const ok = (p) => fin(p[0]) && fin(p[1]);
   if (ok(ow) && dist(wr, ow) < 0.12 * Hpx) return "백핸드";
   const shh = xy(P, f, hand + "_sh"), sho = xy(P, f, o + "_sh");
   const pts = ["l_sh", "r_sh", "l_hip", "r_hip"].map(k => xy(P, f, k));
@@ -195,7 +227,7 @@ export function classify(P, f, Hpx, hand) {
     const d = ((wr[0] - ctr[0]) * ax[0] + (wr[1] - ctr[1]) * ax[1]) / na;
     if (d < -0.15 * Hpx) return "백핸드";  // ctr에 NaN이 있으면 비교가 false (numpy와 같음)
   }
-  return "포핸드";
+  return ok(wr) ? "포핸드" : null;
 }
 
 // 테이크백 세팅 자세 (set_position)
