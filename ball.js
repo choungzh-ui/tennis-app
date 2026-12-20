@@ -78,6 +78,21 @@ export function ballContact(blobs, hip, c0, Hpx, wr) {
       if (best) best[1].push([f, x, y]); else tracks.push([[f, x, y]]);
     }
   }
+  // 꺾이는 점에서 궤적 나누기 (analyze.py split_turns와 같음, 2026-12-20): 앞·뒤 이동 둘 다 0.03H 이상이고 방향이 70° 넘게(cos < 0.342) 바뀌면 나눔(그 점은 양쪽에)
+  const splitTurns = (t) => {
+    const pieces = []; let cur = [t[0]];
+    for (let j = 1; j < t.length; j++) {
+      cur.push(t[j]);
+      if (j + 1 < t.length) {
+        const ax = t[j][1] - t[j - 1][1], ay = t[j][2] - t[j - 1][2], bx = t[j + 1][1] - t[j][1], by = t[j + 1][2] - t[j][2];
+        const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+        if (la >= 0.03 * Hpx && lb >= 0.03 * Hpx && (ax * bx + ay * by) / (la * lb) < 0.342) { pieces.push(cur); cur = [t[j]]; }
+      }
+    }
+    pieces.push(cur);
+    return pieces;
+  };
+  const split = tracks.flatMap(splitTurns); tracks.length = 0; tracks.push(...split);
   const fit = (fs, vs) => {  // np.polyfit(…, 1)
     const n = fs.length, mf = fs.reduce((a, b) => a + b, 0) / n, mv = vs.reduce((a, b) => a + b, 0) / n;
     let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (fs[i] - mf) ** 2; sxy += (fs[i] - mf) * (vs[i] - mv); }
@@ -102,9 +117,12 @@ export function ballContact(blobs, hip, c0, Hpx, wr) {
   // 라켓 머리 걸러내기 (analyze.py와 같음, 2026-12-20): 모든 점이 그 순간 라켓 손목(wr[f] = [x, y], 없으면 NaN)에서 0.45H 안이면 후보에서 뺌.
   const racketLike = (t) => { const ds = t.filter(p => wr && Number.isFinite(wr[p[0]][0]) && Number.isFinite(wr[p[0]][1])).map(p => Math.hypot(p[1] - wr[p[0]][0], p[2] - wr[p[0]][1])); return ds.length >= 3 && Math.max(...ds) < 0.45 * Hpx; };
   const cands = [];
-  for (const t of tracks) {
+  for (const t0 of tracks) {
+    if (t0 === out) continue;
+    const t = t0.filter(p => p[0] < fs);  // 나가는 공 시작 전 점만 (analyze.py와 같음, 2026-12-20)
+    if (t.length < 4) continue;
     const lf = t[t.length - 1][0];
-    if (t === out || t.length < 4 || !(fs - 10 <= lf && lf < fs) || racketLike(t)) continue;
+    if (!(fs - 10 <= lf && lf < fs) || racketLike(t)) continue;
     let tb = null;
     for (let k = lf; k <= fs; k++) {
       const pi = lin(t, k, false), po = lin(out, k, true), d = Math.hypot(pi[0] - po[0], pi[1] - po[1]);
