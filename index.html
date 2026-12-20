@@ -172,6 +172,11 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .angle.ok{background:#ecf7ef}.angle.ok b{color:var(--good)}.angle.warn{background:#fff4e5}.angle.warn b{color:var(--warn)}
 .field{display:block;margin-bottom:14px}.field span{display:block;font-weight:700;margin-bottom:6px}.field input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .install[hidden]{display:none}
+.welcome{position:fixed;inset:0;z-index:30;background:var(--bg);overflow-y:auto;padding:20px 16px calc(24px + env(safe-area-inset-bottom))}.welcome[hidden]{display:none}
+.welcome .in{max-width:520px;margin:0 auto}.welcome h1{font-size:22px;margin:6px 0 4px}.welcome .lead{color:var(--muted);margin:0 0 14px;font-size:14px}
+.welcome .step{display:flex;gap:8px;align-items:center;font-weight:800;margin:0 0 10px}.welcome .step i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--brand2);color:#fff;font-size:13px;display:grid;place-items:center;flex:none}
+.welcome .two{display:flex;gap:8px}.welcome .two .opt{flex:1;justify-content:center;margin:0}.welcome .lvp{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 8px}
+.welcome .court{width:100%;height:auto;display:block;margin:4px 0 8px;border-radius:10px;background:#2f7a4f}
 /* ───── 코칭 보며 재생 ───── */
 .coach{z-index:11;background:#0d1612;color:#eef3ef}
 .coach .sbar{background:rgba(13,22,18,.94);border-bottom-color:#22302a;color:#eef3ef}
@@ -402,13 +407,49 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 fa1b55dd</span></footer>
+<footer><span id="ver">버전 415bfeac</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
   <div class="wrap" id="sessBody"></div>
 </div>
 <div class="sheet coach" id="coach" hidden></div>
+<!-- 첫 실행 안내 (2026-12-20): 설정·기록이 없는 처음 사용자에게 한 번. 손·구력·키·찍는 법을 한 화면에서. 건너뛰어도 설정에서 바꿀 수 있음. -->
+<div class="welcome" id="welcome" hidden role="dialog" aria-labelledby="wTitle"><div class="in">
+  <h1 id="wTitle">반가워요! 🎾</h1>
+  <p class="lead">스윙 영상을 고르면 점수와 고칠 점, 이번 주 훈련까지 알려 드려요. 시작하기 전에 세 가지만 알려 주세요. 영상은 폰 밖으로 나가지 않아요.</p>
+  <div class="card">
+    <div class="step"><i>1</i>주로 쓰는 손</div>
+    <div class="two">
+      <label class="opt"><input type="radio" name="wHand" value="r" checked><span>오른손잡이</span></label>
+      <label class="opt"><input type="radio" name="wHand" value="l"><span>왼손잡이</span></label>
+    </div>
+  </div>
+  <div class="card">
+    <div class="step"><i>2</i>테니스 경력</div>
+    <label class="field"><span style="font-weight:400">테니스 시작한 달</span><input type="month" id="wStart"></label>
+    <p class="hint lvp" id="wLevel">넣으면 실력에 맞춰 고칠 것을 하나씩 차례대로 정해 드려요. 몰라도 괜찮아요.</p>
+    <label class="field" style="margin-bottom:0"><span style="font-weight:400">키 (cm, 안 넣어도 돼요)</span><input type="number" id="wHeight" inputmode="numeric" min="120" max="220" placeholder="예: 170"></label>
+  </div>
+  <div class="card">
+    <div class="step"><i>3</i>이렇게 찍어 주세요</div>
+    <svg class="court" viewBox="0 0 320 184" role="img" aria-label="코트 그림: 네트 기둥 옆에서 선수 앞쪽 대각선으로 폰을 둠">
+      <rect x="20" y="15" width="280" height="140" fill="none" stroke="#fff" stroke-width="2"/>
+      <line x1="160" y1="8" x2="160" y2="162" stroke="#fff" stroke-width="3" stroke-dasharray="4 3"/>
+      <line x1="20" y1="40" x2="300" y2="40" stroke="#fff" stroke-width="1.2"/><line x1="20" y1="130" x2="300" y2="130" stroke="#fff" stroke-width="1.2"/>
+      <line x1="90" y1="40" x2="90" y2="130" stroke="#fff" stroke-width="1.2"/><line x1="90" y1="85" x2="160" y2="85" stroke="#fff" stroke-width="1.2"/>
+      <circle cx="55" cy="100" r="9" fill="#d4f03c"/><text x="55" y="122" fill="#fff" font-size="11" text-anchor="middle">나</text>
+      <rect x="166" y="163" width="22" height="13" rx="3" fill="#16211b" stroke="#fff"/><circle cx="177" cy="169.5" r="3" fill="#fff"/>
+      <path d="M170 163 L64 104" stroke="#d4f03c" stroke-width="2" stroke-dasharray="5 4" fill="none"/>
+      <text x="194" y="174" fill="#fff" font-size="11">폰 (네트 기둥 옆)</text>
+    </svg>
+    <div class="do">네트 기둥 옆에서 내 앞쪽 대각선으로</div>
+    <div class="do">폰은 가로로, 머리부터 발끝까지 다 나오게</div>
+    <div class="dont">옆이나 뒤에서 찍으면 일부 항목은 채점하지 못해요</div>
+  </div>
+  <button class="btn pri" id="wGo">시작하기</button>
+  <button class="btn" id="wSkip" style="width:100%;margin-top:8px;background:none;border:0;color:var(--muted)">건너뛰기 (설정에서 언제든 바꿀 수 있어요)</button>
+</div></div>
 <div class="dim" id="dim" hidden></div>
 <div class="bottom" id="shotSheet" hidden></div>
 <div class="bottom" id="shareSheet" hidden>
@@ -429,6 +470,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=fa1b55dd"></script>
+<script type="module" src="app.js?v=415bfeac"></script>
 </body>
 </html>

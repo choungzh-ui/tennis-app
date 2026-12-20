@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=fa1b55dd";
-import { findRallies, clock } from "./rally.js?v=fa1b55dd";
-import { openCoach } from "./coach.js?v=fa1b55dd";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=fa1b55dd";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=415bfeac";
+import { findRallies, clock } from "./rally.js?v=415bfeac";
+import { openCoach } from "./coach.js?v=415bfeac";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=415bfeac";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -58,6 +58,32 @@ function tab(name) {
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => tab(b.dataset.tab));
 $("toGuide").onclick = () => tab("guide");
+
+// ---------- 첫 실행 안내 (2026-12-20, 친구에게 공유할 때) ----------
+// 저장된 설정도 기록도 없는 처음 사용자에게 한 번: 손·시작한 달·키·찍는 법. 건너뛰어도 기본값(오른손)으로 시작, 설정에서 바꿈.
+// 홈 카드 줄이기: '이렇게 찍으면' 카드는 첫 분석 전까지만(그 뒤에는 사용법 탭에 그대로 있음).
+const ONB_KEY = "tennis-onboarded";
+const hasHistory = () => { try { return JSON.parse(localStorage.getItem("tennis-history") || "[]").length > 0; } catch (e) { return false; } };
+function homeCards() { $("first").hidden = hasHistory(); }
+function welcome() {
+  if (localStorage.getItem(ONB_KEY) || localStorage.getItem(SET_KEY) || hasHistory() || Q.get("src") || Q.get("match")) return;
+  const w = $("welcome"); w.hidden = false; document.body.style.overflow = "hidden";
+  $("wStart").max = new Date().toISOString().slice(0, 7);
+  $("wStart").onchange = () => { const L = levelInfo({ start: $("wStart").value || null }); $("wLevel").textContent = L ? `구력 ${L.months}개월 · ${L.level.name} 단계부터 시작해요.` : "넣으면 실력에 맞춰 고칠 것을 하나씩 차례대로 정해 드려요. 몰라도 괜찮아요."; };
+  const close = (save) => {
+    if (save) {
+      const h = +$("wHeight").value;
+      settings.hand = (document.querySelector("input[name=wHand]:checked") || {}).value || "r";
+      settings.start = $("wStart").value || null; settings.heightCm = h >= 120 && h <= 220 ? h : null;
+      localStorage.setItem(SET_KEY, JSON.stringify(settings));
+      if (settings.start) applyRoadmap();
+      renderHomeTasks();
+    }
+    localStorage.setItem(ONB_KEY, "1"); w.hidden = true; document.body.style.overflow = ""; installUI();
+  };
+  $("wGo").onclick = () => close(true); $("wSkip").onclick = () => close(false);
+}
+homeCards(); welcome();
 
 // ---------- 영상 고르기 ----------
 const mode = () => document.querySelector("input[name=mode]:checked").value;
@@ -135,7 +161,7 @@ const standalone = () => matchMedia("(display-mode: standalone)").matches || nav
 const INSTALL_HIDE = "tennis-install-hide";
 function installUI() {
   const on = !standalone();
-  $("installBar").hidden = !on || localStorage.getItem(INSTALL_HIDE) === "1";
+  $("installBar").hidden = !on || localStorage.getItem(INSTALL_HIDE) === "1" || !$("welcome").hidden;
   $("installBtn").hidden = !on;
   $("installTxt").textContent = on ? "한 번 추가하면 앱처럼 아이콘으로 바로 열려요." : "지금 홈 화면 앱으로 쓰고 있어요.";
 }
@@ -446,7 +472,7 @@ async function openSession(refresh = false) {
     sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : restoredShort || "오늘의 스윙", date: sessDate, items: ok, summary };
     const e = makeEntry(sess);
     sess.prev = prevEntry(e);
-    saveEntry(e);
+    saveEntry(e); homeCards();
     renderSession(sess, hooks);
     if (!restoring) sessionSave(ok).catch(e => console.warn("결과 묶음 저장 실패", e));
     restoring = false;
