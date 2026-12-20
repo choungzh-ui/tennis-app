@@ -228,6 +228,7 @@ const img = (src, alt) => src ? `<img src="${src}" alt="${esc(alt)}" loading="la
 // sess = { key, title, date, items(점수 낸 영상, 리포트 순서), summary, prev }
 // hooks = { openDetail(ci), openAll(), shotImg(ci, i), play(videoEl, ci, i), coach(ci?, i?) }
 export function renderSession(sess, hooks) {
+  sessNow = sess;
   const S = sess.summary, P = sess.prev, top = S.top[0];
   const ck = checksOf(S);
   let st = taskState();
@@ -317,11 +318,71 @@ function openShot(x, hooks) {
     ${src ? `<img class="big" src="${src}" alt="공 맞힌 순간">` : ""}
     <video id="shotVid" playsinline muted controls hidden></video>
     <div class="row" style="margin:10px 0"><button class="btn" id="shotCoach" style="flex:1">▶ 코칭 보며 재생</button><button class="btn" id="shotPlay" style="flex:1">0.5배속만</button><button class="btn" id="shotFix" style="flex:1">자세히 · 고치기</button></div>
-    <ul class="pts">${x.fb.map(f => `<li><span class="ic ${f.type}">${ic[f.type] || "·"}</span><div><b>${esc(f.title)}</b><span>${esc(f.why)}</span></div></li>`).join("")}</ul>`;
+    <ul class="pts">${x.fb.map(f => `<li><span class="ic ${f.type}">${ic[f.type] || "·"}</span><div><b>${esc(f.title)}</b><span>${esc(f.why)}</span></div></li>`).join("")}</ul>
+    ${labelHTML(x, sessNow)}`;
   sheet(el, true);
+  bindLabels(el, x, hooks);
   $("shotPlay").onclick = () => { const v = $("shotVid"); v.hidden = false; hooks.play(v, x.ci, x.i); };
   $("shotFix").onclick = () => { sheet(el, false); hooks.openDetail(x.ci); };
   $("shotCoach").onclick = () => { sheet(el, false); hooks.coach(x.ci, x.i); };
+}
+// ---------- 판정이 맞나요? (2026-12-20, 정답 모으기) ----------
+// 샷 종류 = 리포트와 같은 저장(tennis-fix-<영상> kindLabel, 틀리면 kind도 바꿔서 점수에 반영) → 리포트 '샷 종류 확인'과 같은 수치.
+// 팔꿈치(굽힘/폄)·거리(가까움/알맞음/멂) = tennis-labels { "영상|샷번호": { el: {auto, v, truth}, sp: {auto, v, truth}, contact } }. 판정 기준 확인용(점수에는 안 씀).
+const L_KEY = "tennis-labels";
+const loadL = () => { const v = load(L_KEY); return v && !Array.isArray(v) ? v : {}; };  // load()의 기본값은 배열이라 객체로
+const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "서브", "스매시", "발리", "드롭샷"];
+let sessNow = null;
+const elAuto = (x, th) => x.kind !== "포핸드" || x.m.el == null || x.m.setMiss || x.m.elAngle ? null : x.m.el <= th.el ? "bent" : "straight";
+const spAuto = (x, th) => x.m.sp == null || x.m.spHold ? null : x.m.sp < th.spLo ? "close" : x.m.sp > th.spHi ? "far" : "ok";
+const EL_TXT = { bent: "굽힘", straight: "폄" }, SP_TXT = { close: "가까움", ok: "알맞음", far: "멂" };
+function labelHTML(x, sess) {
+  if (!sess || !x.video) return "";
+  const th = sess.summary.th, L = loadL()[`${x.video}|${x.i}`] || {}, ea = elAuto(x, th), sa = spAuto(x, th);
+  const kOk = x.kindLabel != null, row = (t, inner) => `<div class="lab-row"><span class="lab-t">${t}</span><div class="lab-b">${inner}</div></div>`;
+  const pick = (grp, val, cur, txt, auto) => `<button class="btn sm${cur === val ? " pri" : ""}" data-lab="${grp}:${val}">${txt}${auto === val ? " (자동)" : ""}</button>`;
+  return `<div class="labels"><div class="eyebrow">판정이 맞나요? · 눌러 주면 정확도를 재는 데 써요</div>
+    ${row(`샷 종류 <em>자동: ${esc(x.kindAuto || x.kind)}</em>`, `<button class="btn sm${kOk && x.kindLabel === x.kindAuto ? " pri" : ""}" data-lab="kind:ok">맞아요</button>
+      <select class="lab-sel" data-labsel="kind"><option value="">틀려요 → 정답 고르기</option>${KINDS.filter(k => k !== x.kindAuto).map(k => `<option${x.kindLabel === k ? " selected" : ""}>${k}</option>`).join("")}</select>`)}
+    ${ea ? row(`팔꿈치 <em>자동: ${EL_TXT[ea]} ${Math.round(x.m.el)}°</em>`, ["bent", "straight"].map(v => pick("el", v, L.el && L.el.truth, EL_TXT[v], ea)).join("")) : ""}
+    ${sa ? row(`공과 몸 사이 거리 <em>자동: ${SP_TXT[sa]}</em>`, ["close", "ok", "far"].map(v => pick("sp", v, L.sp && L.sp.truth, SP_TXT[v], sa)).join("")) : ""}
+    <p class="hint lab-ok" style="margin:4px 0 0"></p></div>`;
+}
+function bindLabels(el, x, hooks) {
+  if (!sessNow || !x.video) return;
+  const th = sessNow.summary.th, key = `${x.video}|${x.i}`, said = (t) => { const p = el.querySelector(".lab-ok"); if (p) p.textContent = t; };
+  const setKind = (label) => {  // 리포트와 같은 저장 형식
+    const K = "tennis-fix-" + x.video; let fix = {}; try { fix = JSON.parse(localStorage.getItem(K) || "{}"); } catch (e) {}
+    const d = fix[x.i] || {}; d.kindLabel = label; if (label === x.kindAuto) delete d.kind; else d.kind = label; fix[x.i] = d;
+    try { localStorage.setItem(K, JSON.stringify(fix)); } catch (e) {}
+  };
+  el.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => {
+    const [g, v] = b.dataset.lab.split(":");
+    if (g === "kind") { setKind(x.kindAuto); x.kindLabel = x.kindAuto; said("저장했어요. 고마워요!"); }
+    else {
+      const all = loadL(), L = all[key] || { contact: x.contact };
+      L[g] = g === "el" ? { auto: elAuto(x, th), v: Math.round(x.m.el * 10) / 10, truth: v } : { auto: spAuto(x, th), v: Math.round(x.m.sp * 1000) / 1000, truth: v };
+      all[key] = L; store(L_KEY, all); said("저장했어요. 고마워요!");
+    }
+    el.querySelectorAll(`[data-lab^="${g}:"]`).forEach(o => o.classList.toggle("pri", o === b));
+  });
+  const sel = el.querySelector("[data-labsel=kind]");
+  if (sel) sel.onchange = () => { if (!sel.value) return; setKind(sel.value); said(`'${sel.value}'로 바꿨어요. 점수도 다시 계산해요.`); sheet(el, false); hooks.refresh && hooks.refresh(); };
+}
+// 설정 화면: 내가 확인한 판정 정확도 + 정답 CSV (기준 다시 잡을 때 씀)
+export function labelStats() {
+  let kOk = 0, kN = 0;
+  for (const k of Object.keys(localStorage).filter(k => k.startsWith("tennis-fix-"))) {
+    let f = {}; try { f = JSON.parse(localStorage.getItem(k) || "{}"); } catch (e) {}
+    Object.values(f).forEach(d => { if (d.kindLabel != null) { kN++; if (!d.kind) kOk++; } });  // 정답이 자동과 같으면 kind를 안 바꿔 둠
+  }
+  const L = Object.values(loadL()), acc = (g) => { const a = L.filter(x => x[g] && x[g].auto); return { n: a.length, ok: a.filter(x => x[g].auto === x[g].truth).length }; };
+  return { kind: { n: kN, ok: kOk }, el: acc("el"), sp: acc("sp") };
+}
+export function labelCSV() {
+  const rows = [["video", "shot", "contact", "elbow_deg", "elbow_auto", "elbow_truth", "spacing_H", "spacing_auto", "spacing_truth"]];
+  for (const [k, x] of Object.entries(loadL())) { const [v, i] = k.split("|"); rows.push([`"${v}"`, i, x.contact ?? "", x.el ? x.el.v : "", x.el ? x.el.auto : "", x.el ? x.el.truth : "", x.sp ? x.sp.v : "", x.sp ? x.sp.auto : "", x.sp ? x.sp.truth : ""]); }
+  download(new File(["\ufeff" + rows.map(r => r.join(",")).join("\n")], "테니스_판정정답.csv", { type: "text/csv" }));
 }
 function sheet(el, on) {
   el.hidden = !on; $("dim").hidden = !on;

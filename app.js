@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=5fb64871";
-import { findRallies, clock } from "./rally.js?v=5fb64871";
-import { openCoach } from "./coach.js?v=5fb64871";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS } from "./results.js?v=5fb64871";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=fa1b55dd";
+import { findRallies, clock } from "./rally.js?v=fa1b55dd";
+import { openCoach } from "./coach.js?v=fa1b55dd";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=fa1b55dd";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -43,6 +43,9 @@ function bindSettings() {
   $("clearFix").onclick = () => { if (confirm("고친 내용을 모두 지울까요? 되돌릴 수 없어요.")) { fixKeys().forEach(k => localStorage.removeItem(k)); show(); } };
   show();
   $("speedInfo").textContent = speedText();
+  const ls = labelStats(), pctTxt = (a) => a.n ? `${a.ok}/${a.n}구 맞음 (${Math.round(100 * a.ok / a.n)}%)` : "아직 없음";
+  $("labInfo").textContent = `샷 종류 ${pctTxt(ls.kind)} · 팔꿈치 ${pctTxt(ls.el)} · 공과 몸 사이 거리 ${pctTxt(ls.sp)}`;
+  $("labCsv").disabled = !(ls.el.n + ls.sp.n); $("labCsv").onclick = labelCSV;
 }
 
 // ---------- 탭 ----------
@@ -460,6 +463,7 @@ async function openSession(refresh = false) {
   }
 }
 const hooks = {
+  refresh: () => openSession(true),  // 샷 종류를 고치면 점수·요약 다시
   coach: (ci = null, i = null) => { if (!sess) return; if (okItems().some(x => !x.url)) { toast(NO_VIDEO); return; } document.querySelectorAll(".bottom").forEach(b => { b.hidden = true; b.querySelectorAll("video").forEach(v => v.pause()); }); $("dim").hidden = true;
     openCoach(sess, (k) => { const x = okItems()[k]; return { D: x.D, url: x.url, label: x.label }; }, ci == null ? null : { ci, i }); },
   openDetail: (ci) => { const x = okItems()[ci]; if (!x) return; viewStack = [{ kind: "one", i: items.indexOf(x) }]; show(viewStack[0]); },

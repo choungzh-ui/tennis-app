@@ -227,7 +227,8 @@ const KEY = "tennis-fix-" + D.video;
 const I = Object.fromEntries(D.kp.map((k, i) => [k, i]));
 const h = D.hand;
 let fix = {};
-try { fix = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+// RAW.noFix = 회귀 검사(dev_regress.html): 이 브라우저에 저장된 고친 내용을 읽지도 쓰지도 않음
+if (!RAW.noFix) try { fix = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
 function save() {
   const out = {};
   S.forEach((s, i) => {
@@ -239,7 +240,7 @@ function save() {
     if (Object.keys(d).length) out[i] = d;
   });
   fix = out;
-  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) {}
+  if (!RAW.noFix) try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) {}
 }
 // ---------- 측정 ----------
 const pt = (f, k) => { const p = D.pose[f] && D.pose[f][I[k]]; return p && p[0] != null ? p : null; };
@@ -967,7 +968,7 @@ function renderSummary() {
       goods: goods.map(g => ({ id: g.id, t: GOOD_TXT[g.id], n: g.n, d: g.d })),
       bads: bads.map(b => ({ id: b.id, t: BAD_TXT[b.id], n: b.n, d: b.d })),
       items: st.map(x => ({ k: x.k, label: ITEMS[x.k].label, short: ITEMS[x.k].short, avg: x.avg, loss: x.loss, n: x.n })),
-      shots: all.map(x => ({ ci: x.s.ci, i: x.s.i, kind: x.s.kind, contact: x.s.contact, t: x.C.t(x.s.contact), score: x.sc ? x.sc.score : null,
+      shots: all.map(x => ({ ci: x.s.ci, i: x.s.i, kind: x.s.kind, kindAuto: x.s.kind_auto, kindLabel: kindLabel(x.s), video: x.C.D.video, contact: x.s.contact, t: x.C.t(x.s.contact), score: x.sc ? x.sc.score : null,
         grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "" })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
