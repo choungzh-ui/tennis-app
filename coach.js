@@ -1,4 +1,4 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=c813198b";
+import { taskState, checksOf, TASKS } from "./results.js?v=3988ab8a";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -147,23 +147,36 @@ function spoken(text) {
   return String(text).replace(/[“”"]/g, "").replace(/\s*!\s*/g, "! ").replace(/(\d+)°/g, "$1도").replace(/(\d+)%/g, "$1퍼센트")
     .replace(/·/g, ", ").replace(/\s+/g, " ").trim();
 }
-function say(parts, { force = false, onend = null } = {}) {
-  if (!("speechSynthesis" in window)) return;
-  const list = (Array.isArray(parts) ? parts : [parts]).map(spoken).filter(Boolean);
-  if (!list.length) return;
-  if (!force && (speechSynthesis.speaking || speechSynthesis.pending)) return;  // 말하는 중이면 큐는 건너뜀(코멘트가 더 중요)
-  speechSynthesis.cancel();
+// 말 끊김 방지 (2026-12-20, 사용자 '하던 말을 끊고 다음 말을 함'): 예전엔 코멘트·멈춤 코칭이 말하는 중인 문장을 cancel()로 끊었음.
+//  지금: 말하는 중이면 끝날 때까지 기다렸다가 이어서 말함. 기다리는 말은 하나만 두고, 더 새 말이 오면 그것으로 바꿈(지나간 샷 이야기를 늦게 하지 않게).
+//  큐(cue)는 말하는 중이거나 기다리는 말이 있으면 건너뜀. 끊는 건 사람이 화면을 눌러 넘길 때·닫을 때(hush)만.
+let spBusy = 0, spWait = null;
+function pump() {
+  if (spBusy || !spWait) return;
+  const g = spWait; spWait = null; const id = spBusy = Math.random() + 1;
+  let t = 0;
+  const done = () => { if (spBusy !== id) return; spBusy = 0; clearTimeout(t); if (g.onend) g.onend(); pump(); };
+  t = setTimeout(done, (1500 + 170 * g.list.join("").length) * 1.6);  // 끝났다는 신호가 안 오는 기기 대비
+  if (g.onstart) g.onstart();
   const v = pickVoice();
-  list.forEach((s, i) => {
+  g.list.forEach((s, i) => {
     const u = new SpeechSynthesisUtterance(s);
     u.lang = v ? v.lang : "ko-KR"; if (v) u.voice = v;
     u.rate = 1.0; u.pitch = 1.04;                       // 너무 빠르면 기계 같음
     if (i && /^\d/.test(s)) u.pitch = 1.0;
-    if (onend && i === list.length - 1) { u.onend = onend; u.onerror = onend; }
+    if (i === g.list.length - 1) { u.onend = done; u.onerror = done; }
     speechSynthesis.speak(u);
   });
 }
-const hush = () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); };
+function say(parts, { cue = false, onend = null, onstart = null } = {}) {
+  if (!("speechSynthesis" in window)) return;
+  const list = (Array.isArray(parts) ? parts : [parts]).map(spoken).filter(Boolean);
+  if (!list.length) return;
+  if (cue && (spBusy || spWait)) return;
+  if (spWait && spWait.onend) spWait.onend();  // 바뀌어 못 한 말도 기다리던 쪽은 넘어가게
+  spWait = { list, onend, onstart }; pump();
+}
+const hush = () => { spWait = null; spBusy = 0; if ("speechSynthesis" in window) speechSynthesis.cancel(); };
 const STOP_LEAD = ["여기 보세요.", "잠깐 볼게요.", "이 장면이요.", "여기서 잠깐."];
 const LEAD = ["자,", "이번엔", "기억하세요.", "다시 한번,", ""];
 
@@ -179,7 +192,7 @@ function voicePanel(P, onClose) {
     <p class="hint">목소리는 폰에 깔린 음성 엔진을 써서 기기마다 달라요. 더 자연스러운 목소리를 받으려면:<br>
     · 갤럭시: 설정 → 일반 → 글자 읽어주기(텍스트 음성 변환) → 기본 엔진 'Google' → ⚙ → 음성 데이터 설치 → 한국어에서 마음에 드는 목소리 받기<br>
     · 아이폰: 설정 → 손쉬운 사용 → 읽기 및 말하기 → 음성 → 한국어 → 'Yuna (고품질)' 같은 고품질 음성 받기<br>받은 뒤 이 창을 다시 열면 목록에 나와요.</p>`;
-  const tryV = (i) => { const v = list[i]; if (!v) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance("좋아요! 팔꿈치를 굽힌 채로 준비했어요. 이 느낌 그대로 가 볼까요?"); u.voice = v; u.lang = v.lang; u.rate = 1.0; u.pitch = 1.04; speechSynthesis.speak(u); };
+  const tryV = (i) => { const v = list[i]; if (!v) return; hush(); const u = new SpeechSynthesisUtterance("좋아요! 팔꿈치를 굽힌 채로 준비했어요. 이 느낌 그대로 가 볼까요?"); u.voice = v; u.lang = v.lang; u.rate = 1.0; u.pitch = 1.04; speechSynthesis.speak(u); };
   box.querySelectorAll("[data-try]").forEach(b => b.onclick = () => tryV(+b.dataset.try));
   box.querySelectorAll("input[name=cvv]").forEach(r => r.onchange = () => { P.voiceName = list[+r.value].name; setPref(P); tryV(+r.value); });
   box.querySelector("#cvOn").onchange = (e) => { P.voice = e.target.checked; setPref(P); if (!P.voice) hush(); };
@@ -248,7 +261,8 @@ export function openCoach(sess, clip, start = null) {
     $("cBig").hidden = true; $("cPlay").textContent = "❚❚";
     const est = 1500 + 170 * s.fixRaw.length;  // 음성이 끝났다는 신호가 안 와도 넘어가게
     const next = () => { if (hold && hold.key === key && !hold.done) { hold.done = true; hold.timer = setTimeout(() => endHold(true), 600); } };
-    if (P.voice) { say([pickL("stop", STOP_LEAD), s.fixRaw], { force: true, onend: next }); hold.timer = setTimeout(next, est * 1.6); }
+    // 앞 말이 끝날 때까지 기다릴 수 있어서, 넘어가는 시간은 멈춤 코칭을 말하기 시작할 때부터 셈
+    if (P.voice) say([pickL("stop", STOP_LEAD), s.fixRaw], { onend: next, onstart: () => { if (hold && hold.key === key) { clearTimeout(hold.timer); hold.timer = setTimeout(next, est * 1.6); } } });
     else hold.timer = setTimeout(next, Math.max(2500, est));
   }
   function endHold(play) {
@@ -416,7 +430,7 @@ export function openCoach(sess, clip, start = null) {
       const k = all.findIndex(a => a.ci === x.ci && a.i === x.i), prevSame = all.slice(0, k).reverse().find(a => isScoredK(a.kind) && grpOf(a.kind) === grpOf(x.kind));
       const pf = prevSame ? said.get(prevSame).fid : "";
       const need = !prevSame || (x.kind === "포핸드" ? pf === "elbow" : isBH(x.kind) ? ["close", "far"].includes(pf) : !!pf);
-      if (P.voice && isScoredK(x.kind) && cu && !v.paused && need) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`]); }
+      if (P.voice && isScoredK(x.kind) && cu && !v.paused && need) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`], { cue: true }); }
     } else if (phase === "set") {
       cue("");
       if (ve) card("준비 자세", esc(ve.t), ve.warn ? "팔이 화면에서 짧게 찍혀서 각도는 참고만 하세요" : "", "c-" + ve.c);
@@ -431,7 +445,7 @@ export function openCoach(sess, clip, start = null) {
       card(`${kindTxt} · 코치 한마디${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", lines(s), "c-" + (s.fix ? "r" : s.good ? "g" : "n"));
       logShot(x, s);
       const already = stopped.has(ci + ":" + x.i);  // 멈춰서 고칠 점을 이미 말했으면 칭찬·비교만
-      if (P.voice && !v.paused && (s.good || s.fix)) say(already ? [s.good || "그것만 기억해요.", s.cmp] : [s.good, s.fix, s.cmp], { force: true });  // 점수는 말하지 않음
+      if (P.voice && !v.paused && (s.good || s.fix)) say(already ? [s.good || "그것만 기억해요.", s.cmp] : [s.good, s.fix, s.cmp]);  // 점수는 말하지 않음
     }
   }
   function label(p, text, col) {
@@ -454,7 +468,7 @@ export function openCoach(sess, clip, start = null) {
     card("영상 끝 · 오늘의 정리", S.avg == null ? "점수를 낸 샷이 없어요" : `평균 ${S.avg}점 ${esc(S.grade || "")}`,
       lines.map(esc).join("<br>") + (top ? `<br><b class="cext">다음에 기억할 것: ${esc(unq(top.cue))}</b>` : ""));
     const best = S.goods && S.goods[0];
-    if (P.voice) say(["수고했어요!", best ? `오늘은 ${best.t[0].replace(/요$/, "요.")}` : "", top ? `다음에 칠 때는 이것만 기억해요. ${unq(top.cue)}` : ""], { force: true });
+    if (P.voice) say(["수고했어요!", best ? `오늘은 ${best.t[0].replace(/요$/, "요.")}` : "", top ? `다음에 칠 때는 이것만 기억해요. ${unq(top.cue)}` : ""]);
   }
   load(ci, start ? start.i : null);
 }

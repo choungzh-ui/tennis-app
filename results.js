@@ -355,6 +355,7 @@ function bindLabels(el, x, hooks) {
     const K = "tennis-fix-" + x.video; let fix = {}; try { fix = JSON.parse(localStorage.getItem(K) || "{}"); } catch (e) {}
     const d = fix[x.i] || {}; d.kindLabel = label; if (label === x.kindAuto) delete d.kind; else d.kind = label; fix[x.i] = d;
     try { localStorage.setItem(K, JSON.stringify(fix)); } catch (e) {}
+    const all = loadL(), L = all[key] || { contact: x.contact }; L.kind = { auto: x.kindAuto || x.kind, truth: label }; all[key] = L; store(L_KEY, all);  // 정답 파일용
   };
   el.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => {
     const [g, v] = b.dataset.lab.split(":");
@@ -379,10 +380,22 @@ export function labelStats() {
   const L = Object.values(loadL()), acc = (g) => { const a = L.filter(x => x[g] && x[g].auto); return { n: a.length, ok: a.filter(x => x[g].auto === x[g].truth).length }; };
   return { kind: { n: kN, ok: kOk }, el: acc("el"), sp: acc("sp") };
 }
-export function labelCSV() {
-  const rows = [["video", "shot", "contact", "elbow_deg", "elbow_auto", "elbow_truth", "spacing_H", "spacing_auto", "spacing_truth"]];
-  for (const [k, x] of Object.entries(loadL())) { const [v, i] = k.split("|"); rows.push([`"${v}"`, i, x.contact ?? "", x.el ? x.el.v : "", x.el ? x.el.auto : "", x.el ? x.el.truth : "", x.sp ? x.sp.v : "", x.sp ? x.sp.auto : "", x.sp ? x.sp.truth : ""]); }
-  download(new File(["\ufeff" + rows.map(r => r.join(",")).join("\n")], "테니스_판정정답.csv", { type: "text/csv" }));
+// 정답 파일 보내기 (2026-12-20, 사용자 '폰에서 답하면 너한테 가나?'): 답은 이 폰 브라우저에만 있음 → 파일로 만들어 공유 창(카톡 나에게·구글 드라이브·메일)으로 보냄.
+//  공유 창이 안 되는 브라우저는 내려받기. 샷 종류는 이 기능 전 답(tennis-fix에만 있음)도 넣음(자동값은 모르면 빈칸).
+export async function labelCSV() {
+  const rows = [["video", "shot", "contact", "kind_auto", "kind_truth", "elbow_deg", "elbow_auto", "elbow_truth", "spacing_H", "spacing_auto", "spacing_truth"]];
+  const L = loadL();
+  for (const k of Object.keys(localStorage).filter(k => k.startsWith("tennis-fix-"))) {
+    let f = {}; try { f = JSON.parse(localStorage.getItem(k) || "{}"); } catch (e) {}
+    for (const [i, d] of Object.entries(f)) { const key = `${k.slice(11)}|${i}`; if (d.kindLabel != null && !(L[key] && L[key].kind)) { L[key] = L[key] || {}; L[key].kind = { auto: d.kind ? "" : d.kindLabel, truth: d.kindLabel }; } }
+  }
+  for (const [k, x] of Object.entries(L)) { const [v, i] = k.split("|"); rows.push([`"${v}"`, i, x.contact ?? "", x.kind ? x.kind.auto : "", x.kind ? x.kind.truth : "", x.el ? x.el.v : "", x.el ? x.el.auto : "", x.el ? x.el.truth : "", x.sp ? x.sp.v : "", x.sp ? x.sp.auto : "", x.sp ? x.sp.truth : ""]); }
+  const d = new Date(), ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const file = new File(["\ufeff" + rows.map(r => r.join(",")).join("\n")], `테니스_판정정답_${ymd}.csv`, { type: "text/csv" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "테니스 판정 정답" }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  download(file);
 }
 function sheet(el, on) {
   el.hidden = !on; $("dim").hidden = !on;

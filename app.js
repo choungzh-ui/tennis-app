@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=c813198b";
-import { findRallies, clock } from "./rally.js?v=c813198b";
-import { openCoach } from "./coach.js?v=c813198b";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=c813198b";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=3988ab8a";
+import { findRallies, clock } from "./rally.js?v=3988ab8a";
+import { openCoach } from "./coach.js?v=3988ab8a";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=3988ab8a";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -45,7 +45,7 @@ function bindSettings() {
   $("speedInfo").textContent = speedText();
   const ls = labelStats(), pctTxt = (a) => a.n ? `${a.ok}/${a.n}구 맞음 (${Math.round(100 * a.ok / a.n)}%)` : "아직 없음";
   $("labInfo").textContent = `샷 종류 ${pctTxt(ls.kind)} · 팔꿈치 ${pctTxt(ls.el)} · 공과 몸 사이 거리 ${pctTxt(ls.sp)}`;
-  $("labCsv").disabled = !(ls.el.n + ls.sp.n); $("labCsv").onclick = labelCSV;
+  $("labCsv").disabled = !(ls.kind.n + ls.el.n + ls.sp.n); $("labCsv").onclick = labelCSV;
 }
 
 // ---------- 탭 ----------
