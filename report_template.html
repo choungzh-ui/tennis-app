@@ -182,9 +182,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
   <summary>측정 방법과 한계</summary>
   <ul class="notes">
     <li>관절 위치는 MediaPipe 자세 추정, 공 위치는 노란 공의 색과 움직임으로 자동으로 찾아요. 공을 잘못 찾을 때가 있으니(12/18 영상 11구 중 3구) 노란 원이 공 위에 있는지 꼭 확인하세요.</li>
-    <li>팔꿈치 굽힘 기준 130°는 잠정값이에요. 정면 대각 앵글에서는 팔 각도가 실제보다 작게 찍혀요. 12/18 경기 포핸드 9구(눈으로 보면 전부 팔을 편 상태)가 134~167°로 나왔어요. 같은 자리에서 일부러 굽힌 섀도 스윙 5개, 편 섀도 스윙 5개를 찍으면 기준을 다시 맞출 수 있어요.</li>
+    <li>팔꿈치는 라켓을 뒤로 빼기 시작해서 공 치기 0.25초 전까지, 팔이 화면에 제 길이로 보이는 순간(위팔·아래팔 모두 원래 길이의 60% 이상)만 골라 재요. 팔이 카메라 쪽을 향한 순간은 화면 속 각도가 실제와 크게 달라서 빼요. 그런 순간이 거의 없으면 '앵글 때문에 못 잼'이에요. 굽힘 기준 130°는 잠정값이에요. 같은 자리에서 일부러 굽힌 섀도 스윙 5개, 편 섀도 스윙 5개를 찍으면 기준을 다시 맞출 수 있어요.</li>
     <li>공과 몸 사이 거리 35~55%는 추정 기준이에요. 화면 가로 거리라서 촬영 각도에 따라 달라져요. 매번 같은 자리에서 찍어야 비교할 수 있어요.</li>
-    <li>촬영 방향은 자세 추정의 골반 방향으로 자동 추정해요. 골반 방향이 30°를 넘는 영상(비스듬하거나 옆에서 찍음)은 거리가 실제보다 짧게 찍혀서 판정하지 않아요. 화면 속 팔꿈치 각도가 60° 미만이면 앵글 때문에 못 잰 것으로 보고 판정하지 않아요. 팔이 카메라 쪽을 향해 화면 속 팔 길이가 평소의 절반 미만이면 팔꿈치 각도를 "참고만"으로 표시해요. 이 기준들은 추정값이고, 뒤에서 찍은 영상은 앞에서 찍은 영상과 구분하지 못해요.</li>
+    <li>촬영 방향은 자세 추정의 골반 방향으로 자동 추정해요. 골반 방향이 30°를 넘는 영상(비스듬하거나 옆에서 찍음)은 거리가 실제보다 짧게 찍혀서 판정하지 않아요. 팔꿈치는 팔이 화면에 제 길이로 보이는 순간이 3프레임 미만이면 판정하지 않아요. 이 기준들은 추정값이고, 뒤에서 찍은 영상은 앞에서 찍은 영상과 구분하지 못해요.</li>
     <li>샷 점수의 배점(팔꿈치 35 등)과 '기준을 벗어난 만큼 깎는 폭'(팔꿈치 기준+30°, 거리 0.15, 높이 0.2에서 0점)은 추정값이에요. 서로 다른 날의 점수는 같은 자리에서 찍었을 때만 비교하세요.</li>
     <li>피니시 높이(친 뒤 0.7초 안에 손이 어깨 높이 이상)와 낮은 자세(칠 때 골반 높이가 곧게 섰을 때의 92% 이하)는 화면 세로 방향만 써서 촬영 각도 영향이 적지만, 기준은 추정값이에요(12/18 랠리 영상 201구 분포와 프레임 눈 확인).</li>
     <li>서브·스매시는 타점 높이(손이 코보다 키의 24% 위 = 팔을 거의 수직으로 뻗음), 맞힐 때 팔 펴짐(160° 이상), 토스 팔(반대 손이 코보다 20% 위), 무릎 굽힘(골반이 15% 이상 내려감), 트로피 자세(팔꿈치가 어깨 높이), 무릎 굽힘, 끝까지 마무리(손이 허리 아래)로 채점해요. 슬라이스·발리·드롭샷은 거리·높이·무릎만 봐요. 기준은 12/18 서브 14구로 정한 추정값이에요.</li>
@@ -345,13 +345,44 @@ function serveM(c) {
   return { reach: reach.v, ext: ext.v, toss: toss.v, trophy: trophy.v, sknee: low.v != null && ref ? low.v / ref : null, follow: follow.v,
     f: { reach: reach.f, toss: toss.f, trophy: trophy.f, sknee: low.f, follow: follow.f } };
 }
+// ---------- 팔꿈치: 팔이 화면에 제 길이로 보이는 프레임만 (2026-12-20, 사용자 요청 '팔 각도를 더 정교하게') ----------
+// 이전: 준비 자세 구간 전체의 2D 각도 중앙값. 그 구간은 유닛 턴(두 손으로 라켓을 몸 앞에 든 순간, 아래팔이 카메라 쪽 → 화면에서 손목·팔꿈치가 겹침)부터
+// 팔을 뒤로 뺀 순간까지 이어져서, 겹친 프레임의 7°·32°·174° 같은 값이 섞여 들쭉날쭉했음(경기 12구 관절을 그려 확인).
+// 지금: 준비 자세 시작 ~ 접촉 0.25초 전에서 위팔·아래팔이 둘 다 원래 길이의 60% 이상 보이는 프레임만 모아 중앙값. 3프레임 미만이면 '앵글 때문에 못 잼'.
+//  원래 길이 = 그 영상에서 (화면 속 팔 길이 ÷ 그 순간 몸통 길이)의 95백분위, 그 순간 몸통 길이 = ±1초 몸통 길이 90백분위(앞뒤로 움직여도 크기 보정).
+//  60%: 50%면 겹친 값이 다시 섞이고(연습 10백분위 31°), 70%면 잴 수 있는 샷이 경기 46구 중 18구로 줄어듦.
+const EL_VIS = 0.6;
+function pctl(a, q) { a = a.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); if (!a.length) return null; const i = (a.length - 1) * q, lo = Math.floor(i); return lo + 1 < a.length ? a[lo] + (a[lo + 1] - a[lo]) * (i - lo) : a[lo]; }
+const ARM = (() => {
+  const vp = (f, k) => { const p = pt(f, k); return p && p[2] >= 0.5 ? p : null; };
+  const dist = (a, b) => a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : null;
+  const tor = [], ua = [], fa = [];
+  for (let f = 0; f < D.n; f++) {
+    const s1 = vp(f, "l_sh"), s2 = vp(f, "r_sh"), h1 = vp(f, "l_hip"), h2 = vp(f, "r_hip");
+    tor.push(s1 && s2 && h1 && h2 ? Math.hypot((s1[0] + s2[0] - h1[0] - h2[0]) / 2, (s1[1] + s2[1] - h1[1] - h2[1]) / 2) : null);
+    ua.push(dist(vp(f, h + "_sh"), vp(f, h + "_el"))); fa.push(dist(vp(f, h + "_el"), vp(f, h + "_wr")));
+  }
+  const w = Math.round(D.fps), tref = [];
+  for (let f = 0; f < D.n; f++) { const seg = tor.slice(Math.max(0, f - w), f + w + 1).filter(v => v != null); tref.push(seg.length > 5 ? pctl(seg, 0.9) : null); }
+  const Lu = pctl(ua.map((v, f) => v != null && tref[f] ? v / tref[f] : null), 0.95), Lf = pctl(fa.map((v, f) => v != null && tref[f] ? v / tref[f] : null), 0.95);
+  const vis = (f) => ua[f] != null && fa[f] != null && tref[f] && Lu && Lf ? Math.min(ua[f] / tref[f] / Lu, fa[f] / tref[f] / Lf) : null;
+  return { vis };
+})();
+function elbowVis(s) {
+  const hf = holdFrames(s); if (!hf.length) return { el: null, f: null, n: 0, vis: null };
+  const a0 = hf[0], end = Math.max(a0, fIdx(D.ts[s.contact] - 0.25)), good = [];
+  for (let f = a0; f <= end && f < D.n; f++) { const v = ARM.vis(f), e = v != null && v >= EL_VIS ? elbow2d(f) : null; if (e != null) good.push([f, e, v]); }
+  if (good.length < 3) return { el: null, f: null, n: good.length, vis: null };
+  const el = median(good.map(g => g[1])), rep = good.reduce((b, g) => Math.abs(g[1] - el) < Math.abs(b[1] - el) ? g : b);
+  return { el, f: rep[0], n: good.length, vis: median(good.map(g => g[2])) };
+}
 function metrics(s) {
   const hf = holdFrames(s);
-  const el = median(hf.map(elbow2d)), el3 = median(hf.map(elbow3d));
+  const elOld = median(hf.map(elbow2d)), el3 = median(hf.map(elbow3d)), EV = elbowVis(s);
+  const el = EV.el;
   const miss = setMissed(s);
-  // 2D 팔꿈치가 60° 미만 = 사람 팔로는 테이크백에서 나올 수 없는 값. 등이 카메라 쪽이거나 팔이 카메라 쪽으로 접혀
-  // 화면에서 손목이 어깨에 겹친 경우(12/18 연습 17구 확인) → 앵글 때문에 못 잰 것으로 보고 판정 제외 (2026-12-19).
-  const elAngle = !miss && el != null && el < EL_MIN;
+  // 팔이 잘 보이는 프레임이 없거나(앵글), 그래도 60° 미만(사람 팔로는 나올 수 없는 값)이면 앵글 때문에 못 잰 것으로 보고 판정 제외.
+  const elAngle = !miss && (el == null || el < EL_MIN);
   const holdS = !miss && s.hold && s.hold.length && s.backswing === s.backswing_auto ? s.hold.length / D.fps : null;
   let sp = null, ht = null;
   if (s.ball) {
@@ -360,7 +391,7 @@ function metrics(s) {
     if (gy != null) ht = (gy - s.ball[1]) / D.Hpx + 0.04;
   }
   const finRaw = finishH(s.contact), knee = kneeLow(s.contact);
-  return { el: miss || elAngle ? null : el, elRaw: el, el3, sp, ht, holdS, av: armVis(hf), spHold: spState() === "hold", setMiss: miss, elAngle,
+  return { el: miss || elAngle ? null : el, elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHold: spState() === "hold", setMiss: miss, elAngle,
     fin: finRaw != null && finRaw >= FIN_MIN ? finRaw : null, finRaw, knee, sv: SERVE_KINDS.includes(s.kind) ? serveM(s.contact) : null };
 }
 const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "초";
@@ -431,37 +462,70 @@ if (RAW.app) document.addEventListener("click", (e) => { const a = e.target.clos
 const clipName = (C) => C.D.meta && C.D.meta.rally != null ? `랠리 ${String(C.D.meta.rally).padStart(2, "0")}` : C.D.video;
 
 // ---------- 샷별 피드백 규칙 ----------
+// 기준에서 얼마나 벗어났는지 1(조금)·2(꽤)·3(많이) (2026-12-20, 사용자 요청 '측정값에 따라 다양한 코칭'). 경계값은 점수 0점 지점의 1/2·1 근처로 잡은 추정값.
+const lvOf = (gap, a, b) => gap <= a ? 1 : gap <= b ? 2 : 3;
+// 두 문제가 함께 나오면 원인을 이어서 설명 (cause). 문장은 why 뒤에도 붙임
+const fbItem = (o, cause) => cause ? { ...o, cause, why: o.why + " " + cause } : o;
 function feedback(s, m, C) {
   const out = [];
   if (SERVE_KINDS.includes(s.kind)) { serveFb(out, s, m); return out; }
   if (!isScored(s)) { out.push({ id: "na", type: "n", title: `${s.kind}: 점수와 피드백을 하지 않아요.`, why: "종류를 알 수 없는 샷이에요. 종류가 틀렸으면 아래 '샷 종류'에서 고쳐 주세요." }); return out; }
   if (s.kind === "포핸드") {
     if (m.setMiss) out.push({ id: "set_miss", type: "n", title: "준비 자세를 못 찾아서 팔꿈치는 판정하지 않았어요", why: `공 치기 1초 전에 이미 손이 높이 있었어요. 테이크백이 아니라 앞 샷의 마무리나 준비 자세를 잴 수 있어서 집계에서 뺐어요. '프레임 보기·고치기'에서 백스윙 순간을 직접 고르면 판정해요.` });
-    if (m.elAngle) out.push({ id: "el_angle", type: "n", title: "이 앵글에서는 팔꿈치를 잴 수 없어서 판정하지 않았어요", why: `화면 속 팔꿈치 각도가 ${f0(m.elRaw)}로, 실제 팔로는 나올 수 없는 값이에요. 등이 카메라 쪽을 향하거나 팔이 카메라 쪽으로 접혀 손목이 어깨에 겹쳐 보일 때 생겨요(추정). 집계에서 뺐어요.` });
+    if (m.elAngle) out.push({ id: "el_angle", type: "n", title: "이 앵글에서는 팔꿈치가 잘 안 보여서 판정하지 않았어요", why: "라켓을 뒤로 뺀 동안 팔이 카메라 쪽(깊이 방향)을 향해서 화면에 짧게 찍혔어요. 이럴 때 화면 속 각도는 실제와 크게 달라서 집계에서 뺐어요. 공 치는 쪽 앞 대각선에서 찍으면 잴 수 있어요." });
     if (m.el != null) {
-      if (m.el <= num("thEl")) out.push({ id: "elbow_ok", type: "g", title: "준비 자세가 컴팩트해요", why: `팔꿈치 ${f0(m.el)}. 팔꿈치를 굽힌 채 라켓을 뒤로 뺐어요.` });
-      else out.push({ id: "elbow", type: "r", title: "라켓을 뒤로 뺄 때 팔이 쭉 펴져요", why: `팔꿈치 ${f0(m.el)} (180°가 완전히 편 팔). 라켓이 크게 돌아 타점이 늦어지고 공이 길게 나가기 쉬워요.` });
-      if (m.av != null && m.av < ARM_WARN) out.push({ id: "el_warn", type: "n", title: "팔꿈치 각도는 참고만 하세요", why: `팔이 카메라 쪽(깊이 방향)을 향해서 화면 속 팔 길이가 평소의 ${pc(m.av)}로 짧게 찍혔어요. 이럴 때는 실제보다 굽어 보이거나 펴져 보일 수 있어요(추정). 공 치는 쪽 옆에서 찍으면 더 정확해요.` });
+      const th = num("thEl"), gap = m.el - th;
+      if (gap <= -20) out.push({ id: "elbow_ok", type: "g", lv: 2, title: "준비 자세가 아주 컴팩트해요", why: `팔꿈치 ${f0(m.el)}. 팔꿈치를 확실히 굽힌 채 라켓을 허리 옆으로 뺐어요.` });
+      else if (gap <= 0) out.push({ id: "elbow_ok", type: "g", lv: 1, title: "준비 자세가 컴팩트해요", why: `팔꿈치 ${f0(m.el)}. 팔꿈치를 굽힌 채 라켓을 뒤로 뺐어요.` });
+      else {
+        const lv = lvOf(gap, 15, 30);
+        const tt = ["", "라켓을 뒤로 뺄 때 팔꿈치가 조금 펴져요", "라켓을 뒤로 뺄 때 팔이 많이 펴져요", "라켓을 뒤로 뺄 때 팔이 쭉 펴져요"][lv];
+        const ww = ["", `팔꿈치 ${f0(m.el)}, 기준(${th}°)보다 조금 펴졌어요. 조금만 더 접으면 돼요.`,
+          `팔꿈치 ${f0(m.el)} (180°가 완전히 편 팔). 라켓이 크게 돌아 타점이 늦어지기 쉬워요.`,
+          `팔꿈치 ${f0(m.el)}, 거의 다 편 팔이에요. 라켓이 크게 돌아 타점이 늦어지고 공이 길게 나가기 쉬워요.`][lv];
+        const late = m.holdS != null && m.holdS < 0.12;
+        out.push(fbItem({ id: "elbow", type: "r", lv, title: tt, why: ww }, late ? "준비가 늦어서 급하게 크게 돌렸어요. 상대가 치는 순간 바로 몸을 돌려 라켓을 빼요." : ""));
+      }
     }
     if (m.holdS != null && m.holdS >= 0.2) out.push({ id: "early", type: "g", title: "일찍 준비했어요", why: `라켓을 뒤로 빼고 ${m.holdS.toFixed(2)}초 기다렸어요. 서두르지 않고 칠 여유가 있었다는 뜻이에요.` });
   }
-  if (m.spHold) out.push({ id: "sp_hold", type: "n", title: "이 앵글에서는 공과 몸 사이 거리를 판정하지 않아요", why: `${Math.abs(C.VIEW.yaw) > 60 ? "옆에서" : "비스듬하게"} 찍힌 영상(골반 방향 ${C.VIEW.yaw > 0 ? "+" : ""}${Math.round(C.VIEW.yaw)}°)이라 좌우 거리가 실제보다 짧게 찍혀요. 거리는 골반 방향 ±${SP_YAW}° 안(몸 정면에 가까운 앵글)에서만 판정해요.` });
+  const elBad = s.kind === "포핸드" && m.el != null && m.el > num("thEl");
+  const kneeBad = m.knee != null && m.knee > KNEE_OK, lowBall = m.ht != null && m.ht < 0.35;
+  if (m.spHold) out.push({ id: "sp_hold", type: "n", title: "이 앵글에서는 공과 몸 사이 거리를 판정하지 않아요", why: `${Math.abs(C.VIEW.yaw) > 60 ? "옆에서" : "비스듬하게"} 찍힌 영상(골반 방향 ${C.VIEW.yaw > 0 ? "+" : ""}${Math.round(C.VIEW.yaw)}°)이라 좌우 거리가 실제보다 짧게 찍혀요. 공 치는 쪽 정면 대각에서 찍으면 판정해요.` });
   else if (m.sp != null) {
-    if (m.sp < num("thLo")) out.push({ id: "close", type: "r", title: "공이 몸에 너무 가까워요", why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요. 팔이 몸에 끼여 힘을 싣기 어려워요.` });
-    else if (m.sp > num("thHi")) out.push({ id: "far", type: "r", title: "공이 몸에서 너무 멀어요", why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요. 발 대신 팔을 뻗어서 거리를 맞췄어요.` });
-    else out.push({ id: "space_ok", type: "g", title: "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
+    const lo = num("thLo"), hi = num("thHi");
+    if (m.sp < lo) {
+      const lv = lvOf(lo - m.sp, 0.05, 0.10);
+      out.push({ id: "close", type: "r", lv, title: ["", "공이 몸에 조금 가까워요", "공이 몸에 너무 가까워요", "공에 몸이 붙어서 쳤어요"][lv],
+        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}). ${["", "반 걸음만 공에서 떨어지면 돼요.", "팔이 몸에 끼여 힘을 싣기 어려워요.", "팔을 펼 공간이 없어서 몸통 회전도 막혀요."][lv]}` });
+    } else if (m.sp > hi) {
+      const lv = lvOf(m.sp - hi, 0.05, 0.10);
+      out.push(fbItem({ id: "far", type: "r", lv, title: ["", "공이 몸에서 조금 멀어요", "공이 몸에서 너무 멀어요", "팔을 다 뻗어서 겨우 맞혔어요"][lv],
+        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}). ${["", "반 걸음만 더 다가가면 돼요.", "발 대신 팔을 뻗어서 거리를 맞췄어요.", "균형이 무너지고 공에 힘이 실리지 않아요."][lv]}` },
+        elBad ? "공이 멀어서 팔을 뻗게 됐고, 그래서 준비 때부터 팔이 펴졌을 수 있어요. 팔 대신 발로 공 옆까지 가요." : ""));
+    } else out.push({ id: "space_ok", type: "g", title: "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
   } else out.push({ id: "noball", type: "n", title: "공 위치를 못 찾았어요", why: "프레임 보기·고치기를 열고 공 맞힌 장면에서 공을 눌러 주세요." });
   if (m.fin != null && isGround(s)) {  // 슬라이스·발리·드롭샷은 어깨 위로 마무리하지 않음
     if (m.fin >= FIN_OK) out.push({ id: "finish_ok", type: "g", title: "어깨 위까지 끝까지 휘둘렀어요", why: `공을 친 뒤 손이 어깨보다 키의 ${pc(m.fin)}만큼 위까지 올라갔어요. 라켓이 아래에서 위로 지나가 공에 회전이 걸려요.` });
-    else out.push({ id: "finish", type: "r", title: "스윙이 중간에 멈춰요", why: `공을 친 뒤 손이 어깨 높이까지 못 올라갔어요(어깨보다 키의 ${pc(-m.fin)} 아래). 스윙을 끊으면 공이 짧아지고 네트에 걸리기 쉬워요.` });
+    else {
+      const lv = lvOf(-m.fin, 0.05, 0.12);
+      out.push(fbItem({ id: "finish", type: "r", lv, title: ["", "피니시가 어깨 높이에 조금 모자라요", "스윙이 중간에 멈춰요", "스윙이 가슴 높이에서 멈춰요"][lv],
+        why: `공을 친 뒤 손이 어깨보다 키의 ${pc(-m.fin)} 아래에서 멈췄어요. ${["", "조금만 더 위로 휘두르면 돼요.", "스윙을 끊으면 공이 짧아지고 네트에 걸리기 쉬워요.", "팔로 밀어 치게 되어 공에 회전이 거의 안 걸려요."][lv]}` },
+        lowBall ? "낮은 공을 퍼 올리다 스윙이 멈췄을 수 있어요. 무릎을 굽혀 공 높이로 내려간 뒤 아래에서 위로 끝까지 휘둘러요." : ""));
+    }
   }
   if (m.knee != null) {
     if (m.knee <= KNEE_OK) out.push({ id: "knee_ok", type: "g", title: "무릎을 굽혀 낮은 자세로 쳤어요", why: `칠 때 골반 높이가 곧게 섰을 때의 ${pc(m.knee)}였어요. 다리로 힘을 받쳐 줘서 공이 안정돼요.` });
-    else out.push({ id: "knee", type: "r", title: "곧게 선 채로 쳤어요", why: `칠 때 골반 높이가 곧게 섰을 때의 ${pc(m.knee)}였어요. 다리를 안 쓰면 팔로만 치게 되고 공 높이 변화에 대처하기 어려워요.` });
+    else {
+      const lv = lvOf(m.knee - KNEE_OK, 0.04, 0.08);
+      out.push({ id: "knee", type: "r", lv, title: ["", "조금 더 낮게 앉아서 쳐요", "곧게 선 채로 쳤어요", "다리가 쭉 펴진 채로 쳤어요"][lv],
+        why: `칠 때 골반 높이가 곧게 섰을 때의 ${pc(m.knee)}였어요(기준 ${pc(KNEE_OK)} 이하). ${["", "무릎을 조금만 더 굽히면 돼요.", "다리를 안 쓰면 팔로만 치게 되고 공 높이 변화에 대처하기 어려워요.", "몸이 위아래로 흔들리고 팔에 힘이 몰려요."][lv]}` });
+    }
   }
   if (m.ht != null) {
-    if (m.ht > 0.85) out.push({ id: "high", type: "r", title: "머리 높이에서 쳤어요", why: `타점 높이 ${f2(m.ht)}. 높은 공은 힘을 싣기 어렵고 공이 뜨기 쉬워요.` });
-    else if (m.ht < 0.35) out.push({ id: "low", type: "r", title: "무릎 아래에서 쳤어요", why: `타점 높이 ${f2(m.ht)}. 낮은 공을 퍼 올리면 공이 높이 뜨기 쉬워요.` });
+    if (m.ht > 0.85) { const lv = lvOf(m.ht - 0.85, 0.08, 0.18); out.push({ id: "high", type: "r", lv, title: ["", "가슴보다 조금 높은 공을 쳤어요", "머리 높이에서 쳤어요", "머리 위 높이에서 쳤어요"][lv], why: `타점 높이 ${f2(m.ht)}. 높은 공은 힘을 싣기 어렵고 공이 뜨기 쉬워요. ${lv >= 2 ? "한 걸음 물러나 공이 내려올 때 쳐요." : ""}` }); }
+    else if (m.ht < 0.35) { const lv = lvOf(0.35 - m.ht, 0.05, 0.12); out.push(fbItem({ id: "low", type: "r", lv, title: ["", "허리보다 조금 낮은 공을 쳤어요", "무릎 아래에서 쳤어요", "발목 가까이에서 쳤어요"][lv], why: `타점 높이 ${f2(m.ht)}. 낮은 공을 퍼 올리면 공이 높이 뜨기 쉬워요.` },
+      kneeBad ? "무릎을 안 굽혀서 공까지 몸이 내려가지 못했어요. 낮은 공일수록 무릎을 굽혀 눈높이를 낮춰요." : "")); }
     else if (m.ht >= 0.4 && m.ht <= 0.8) out.push({ id: "height_ok", type: "g", title: "허리~가슴 높이에서 쳤어요", why: `타점 높이 ${f2(m.ht)}. 힘을 싣기 가장 좋은 높이예요.` });
   }
   return out;
@@ -843,7 +907,7 @@ function renderSummary() {
       bads: bads.map(b => ({ id: b.id, t: BAD_TXT[b.id], n: b.n, d: b.d })),
       items: st.map(x => ({ k: x.k, label: ITEMS[x.k].label, short: ITEMS[x.k].short, avg: x.avg, loss: x.loss, n: x.n })),
       shots: all.map(x => ({ ci: x.s.ci, i: x.s.i, kind: x.s.kind, contact: x.s.contact, t: x.C.t(x.s.contact), score: x.sc ? x.sc.score : null,
-        grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why })),
+        grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "" })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
         m: { el: x.m.el, elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, sv: x.m.sv } })),
@@ -883,7 +947,7 @@ function renderOverall(all, st, top, avg) {
   const nPart = all.filter(x => x.scRef).length;
   if (nMiss) R.push(`포핸드 ${nMiss}구는 준비 자세를 못 찾아 팔꿈치를 점수에서 뺐어요.`);
   if (nArm) R.push(`${nArm}구는 팔이 화면에서 짧게 찍혀 팔꿈치 점수를 참고만 하세요.`);
-  if (nElAng) R.push(`포핸드 ${nElAng}구는 앵글 때문에 팔꿈치 각도가 말이 안 되는 값(60° 미만)으로 나와 점수에서 뺐어요.`);
+  if (nElAng) R.push(`포핸드 ${nElAng}구는 라켓을 뺄 때 팔이 카메라 쪽을 향해 팔꿈치가 잘 안 보여서 팔꿈치 점수에서 뺐어요.`);
   if (nHold) R.push(`${nHold}구는 비스듬하거나 옆에서 찍혀(골반 방향 ±${SP_YAW}° 밖) 거리를 점수에서 뺐어요.`);
   if (nPart) R.push(`${nPart}구는 잰 항목이 배점의 절반 미만이라(대부분 앵글 때문에 빠짐) 점수를 내지 않고 평균·훈련 순서에서 뺐어요.`);
   R.push("배점과 기준은 아직 검증 전 추정값이라, 같은 자리에서 찍은 영상끼리 비교할 때 의미가 있어요.");
@@ -1062,7 +1126,7 @@ function build() {
       const st = C.spState();
       const spTxt = st === "ok" ? "판정" : `판정 안 함 (골반 방향 ±${SP_YAW}° 밖, 실제보다 짧게 찍힘)`;
       $("view").hidden = false;
-      $("view").innerHTML = `<b>촬영 방향</b> ${esc(VIEW.label)}${VIEW.side ? " (" + esc(VIEW.side) + ")" : ""} · 골반 방향 ${VIEW.yaw > 0 ? "+" : ""}${Math.round(VIEW.yaw)}° (자동 추정)<br><span class="hint">공과 몸 사이 거리: ${spTxt} · 팔꿈치: 60° 미만(앵글 때문에 못 잼)은 판정 안 함, 팔이 짧게 찍힌 샷은 "참고만"</span>`;
+      $("view").innerHTML = `<b>촬영 방향</b> ${esc(VIEW.label)}${VIEW.side ? " (" + esc(VIEW.side) + ")" : ""} · 골반 방향 ${VIEW.yaw > 0 ? "+" : ""}${Math.round(VIEW.yaw)}° (자동 추정)<br><span class="hint">공과 몸 사이 거리: ${spTxt} · 팔꿈치: 팔이 화면에 제 길이로 보이는 순간만 재요(그런 순간이 없으면 판정 안 함)</span>`;
     }
   }
   layoutShots();

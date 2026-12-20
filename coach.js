@@ -1,4 +1,4 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=95ae8dd8";
+import { taskState, checksOf, TASKS } from "./results.js?v=97c761a8";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -55,6 +55,22 @@ const FIX = {  // 고칠 점 → 무엇이 문제인지 + 어떻게
   ext: ["맞힐 때 팔이 굽어 있었어요. 팔을 다 펴서 쳐요.", "팔꿈치가 덜 펴졌어요. 하늘 끝까지 뻗어서 맞혀요."],
   follow: ["스윙이 위에서 멈췄어요. 친 뒤 라켓을 반대쪽 허리 아래까지 내려요.", "마무리가 짧아요. 끝까지 휘둘러 내려와요."],
 };
+// 얼마나 벗어났는지(리포트의 lv: 1 조금·2 꽤·3 많이)에 따라 다른 말 (2026-12-20). 없는 단계는 위 FIX를 씀
+const FIX_LV = {
+  elbow: { 1: ["팔꿈치가 살짝 펴졌어요. 조금만 더 접으면 돼요.", "거의 다 됐어요. 라켓을 뺄 때 팔꿈치를 조금만 더 굽혀요."],
+    3: ["팔이 쭉 펴진 채로 라켓을 크게 돌렸어요. 팔꿈치를 접고, 라켓은 허리 옆. 이것만 기억해요.", "라켓이 너무 크게 돌아요. 팔꿈치를 굽혀서 짧게 빼요. 라켓 끝이 뒤 벽이 아니라 옆 벽을 가리키게요."] },
+  close: { 1: ["공이 살짝 가까웠어요. 반 걸음만 떨어져요.", "조금 붙었어요. 마지막 한 발만 옆으로 빼요."],
+    3: ["공이 몸에 붙었어요. 공이 오는 쪽에서 한 걸음 비켜선 다음 쳐요.", "팔을 펼 공간이 없었어요. 먼저 옆으로 빠지고 나서 쳐요."] },
+  far: { 1: ["공이 살짝 멀었어요. 반 걸음만 더 다가가요.", "조금 멀었어요. 마지막에 잔걸음 하나만 더."],
+    3: ["팔을 다 뻗어서 겨우 맞혔어요. 잔걸음으로 공 옆까지 가서 쳐요.", "공까지 너무 멀었어요. 공을 보자마자 먼저 움직여요."] },
+  finish: { 1: ["피니시가 조금 낮았어요. 어깨 위까지만 더 올려요.", "거의 끝까지 갔어요. 조금만 더 높이 마무리해요."],
+    3: ["스윙이 가슴에서 멈췄어요. 라켓을 반대쪽 어깨 위까지 휘둘러요.", "밀어 치고 끝났어요. 치고 나서 라켓 끝이 등 뒤를 가리키게 마무리해요."] },
+  knee: { 1: ["조금만 더 낮게 앉아서 쳐요.", "무릎을 아주 조금만 더 굽혀 봐요."],
+    3: ["다리가 쭉 펴져 있었어요. 공이 오면 앉는다는 느낌으로 무릎을 굽혀요.", "서서 쳤어요. 무릎을 굽혀 몸을 낮추고 다리로 밀면서 쳐요."] },
+  high: { 1: ["공이 조금 높았어요. 반 걸음 물러나면 편해요."], 3: ["머리 위 공이었어요. 크게 물러나서 공이 내려올 때 치거나, 위에서 눌러 쳐요."] },
+  low: { 1: ["공이 조금 낮았어요. 무릎을 살짝 더 굽혀요."], 3: ["아주 낮은 공이었어요. 무릎을 깊게 굽혀서 공 높이까지 내려가요."] },
+};
+const GOOD_LV = { elbow_ok: { 2: ["준비 자세가 아주 컴팩트해요. 팔꿈치가 딱 접혀 있어요.", "라켓이 허리 옆에 딱 있어요. 교과서 같아요."] } };
 const GOOD_ORDER = ["elbow_ok", "space_ok", "finish_ok", "knee_ok", "early", "height_ok", "reach_ok", "toss_ok", "trophy_ok", "sknee_ok", "ext_ok", "follow_ok"],
   FIX_ORDER = ["elbow", "close", "far", "finish", "knee", "high", "low", "toss", "trophy", "sknee", "reach", "ext", "follow"];
 const BUT = ["다만", "그런데", "하나만 더,", ""];  // 칭찬 뒤 교정 앞에 붙이는 말
@@ -76,8 +92,13 @@ function buildComments(shots) {
     if (!isScoredK(x.kind)) { out.set(x, { good: "", fix: "", cmp: "", note: `${x.kind}는 코칭하지 않아요` }); continue; }
     const ids = new Set(x.fb.map(f => f.id)), key = grpOf(x.kind);
     const gId = GOOD_ORDER.find(id => ids.has(id)), fId = FIX_ORDER.find(id => ids.has(id));
-    const good = gId ? pick(gId, GOOD[gId]) : "";
-    let fix = fId ? pick(fId, FIX[fId]) : "";
+    const fbOf = (id) => x.fb.find(f => f.id === id) || {};
+    const gLv = gId ? fbOf(gId).lv : 0, fLv = fId ? fbOf(fId).lv : 0;
+    const gBank = gId && GOOD_LV[gId] && GOOD_LV[gId][gLv], fBank = fId && FIX_LV[fId] && FIX_LV[fId][fLv];
+    const good = gId ? (gBank ? pick(gId + gLv, gBank) : pick(gId, GOOD[gId])) : "";
+    let fix = fId ? (fBank ? pick(fId + fLv, fBank) : pick(fId, FIX[fId])) : "";
+    const cause = fId ? fbOf(fId).cause || "" : "";
+    if (fix && cause) fix += " " + cause;  // 두 문제가 이어진 경우 원인까지
     if (fix && good) { const b = pick("but", BUT); if (b) fix = `${b} ${fix}`; }
     const H = hist[key], prev = H[H.length - 1];
     let cmp = "";
@@ -191,8 +212,8 @@ export function openCoach(sess, clip, start = null) {
     ci = newCi; ended = false;
     const c = clip(ci), D = c.D, t0 = D.t0 || 0, dur = D.ts[D.n - 1] + 1 / D.fps;
     const shots = all.filter(x => x.ci === ci).map(x => ({ ...x, tc: D.ts[x.contact],
-      ha: x.hold ? D.ts[x.hold[0]] : null, hb: x.hold ? D.ts[x.hold[1]] : null }));
-    for (const x of shots) { const f = (said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}).fid; const sf = x.m.sv && x.m.sv.f; x.stopAt = !f ? null : sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.ha != null ? (x.ha + x.hb) / 2 : null) : f === "finish" ? Math.min(x.tc + 0.4, dur - 0.1) : x.tc; }
+      ha: x.hold ? D.ts[x.hold[0]] : null, hb: x.hold ? Math.max(D.ts[x.hold[1]], x.elF != null ? D.ts[x.elF] : 0) : null }));  // 팔꿈치를 잰 프레임까지 준비 자세로 보여 줌
+    for (const x of shots) { const f = (said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}).fid; const sf = x.m.sv && x.m.sv.f; x.stopAt = !f ? null : sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.elF != null ? D.ts[x.elF] : x.ha != null ? (x.ha + x.hb) / 2 : null) : f === "finish" ? Math.min(x.tc + 0.4, dur - 0.1) : x.tc; }
     C = { D, t0, dur, shots, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
     el.querySelectorAll("[data-ci]").forEach(b => b.classList.toggle("on", +b.dataset.ci === ci));
     $("cTime").innerHTML = `<i id="cHead"></i>` + shots.map((x, k) => `<button class="mk ${x.cls || "n"}" data-k="${k}" style="left:${(100 * x.tc / dur).toFixed(2)}%" aria-label="${esc(x.kind)} ${esc(x.t)}"></button>`).join("");
@@ -255,8 +276,8 @@ export function openCoach(sess, clip, start = null) {
     if (x.kind !== "포핸드") return null;
     if (x.m.setMiss || x.m.elAngle) return { c: "n", t: "이 장면에선 팔꿈치를 못 재요" };
     if (x.m.el == null) return { c: "n", t: "팔꿈치가 잘 안 보였어요" };
-    const ok = x.m.el <= th.el;
-    return { c: ok ? "g" : "r", t: ok ? `팔꿈치 ${Math.round(x.m.el)}° ✓ 굽혀서 준비` : `팔꿈치 ${Math.round(x.m.el)}° ! 팔이 펴졌어요 (기준 ${th.el}° 이하)`, warn: x.m.av != null && x.m.av < (th.armWarn || 0.5) };
+    const ok = x.m.el <= th.el, lv = (x.fb.find(f => f.id === "elbow") || {}).lv || 0;
+    return { c: ok ? "g" : "r", t: ok ? `팔꿈치 ${Math.round(x.m.el)}° ✓ ${x.m.el <= th.el - 20 ? "확실히 굽혀서 준비" : "굽혀서 준비"}` : `팔꿈치 ${Math.round(x.m.el)}° ! ${["팔이 펴졌어요", "조금 펴졌어요", "많이 펴졌어요", "쭉 펴졌어요"][lv]} (기준 ${th.el}° 이하)` };
   }
   function verdictSv(x) {
     const v = x.m.sv; if (!v || v.reach == null) return null;
