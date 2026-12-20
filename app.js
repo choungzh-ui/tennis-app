@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=4d9ecedf";
-import { findRallies, clock } from "./rally.js?v=4d9ecedf";
-import { openCoach } from "./coach.js?v=4d9ecedf";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=4d9ecedf";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=a104cbe2";
+import { findRallies, clock } from "./rally.js?v=a104cbe2";
+import { openCoach } from "./coach.js?v=a104cbe2";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks } from "./results.js?v=a104cbe2";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
