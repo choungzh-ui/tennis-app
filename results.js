@@ -365,7 +365,7 @@ function bindChart(id, pts, fmt) {
     r.addEventListener("click", show); r.addEventListener("pointerenter", show);
   });
 }
-export function renderHistory(onChange = () => {}) {
+export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(key), open(key), del(key)}: 저장된 분석 결과 (app.js)
   const H = loadHistory(), P = practice(), box = $("histBody");
   if (!H.length) {
     box.innerHTML = `<div class="card"><h2>아직 기록이 없어요</h2><p class="muted" style="margin:0">영상을 분석하면 날짜별로 과제 달성률이 여기에 쌓여요. 매번 같은 자리에서 찍으면 변화를 믿을 수 있어요.</p></div>`
@@ -387,17 +387,18 @@ export function renderHistory(onChange = () => {}) {
     <div class="card"><div class="spread"><h2 style="margin:0">분석 기록</h2><button class="btn sm" id="hCsv">CSV 저장</button></div>
       <ul class="list hist">${[...H].reverse().map(e => `<li><div class="grow"><div class="t">${md(e.date)} · ${esc(e.title)}</div>
         <div class="s">평균 ${e.avg ?? "–"}점 · ${st.cur.map((id, k) => `${NO[k]} ${ckOf(e)[id].pct ?? "–"}% (${ckOf(e)[id].n}구) · `).join("")}샷 ${e.shots}개</div></div>
-        <button class="btn sm" data-del="${esc(e.key)}" aria-label="이 기록 지우기">지우기</button>
+        ${lib && lib.has(e.key) ? `<button class="btn sm pri" data-open="${esc(e.key)}">결과 보기</button>` : ""}<button class="btn sm" data-del="${esc(e.key)}" aria-label="이 기록 지우기">지우기</button>
         <details><summary>그날 피드백</summary>${e.top.length ? `<p style="margin:6px 0">이번 주 훈련: <b>${esc(e.top[0].title)}</b> (샷당 −${e.top[0].avg}점)</p>` : ""}${e.goods.length ? `<p style="margin:4px 0">✓ ${e.goods.map(esc).join(" · ")}</p>` : ""}${e.bads.length ? `<p style="margin:4px 0">! ${e.bads.map(esc).join(" · ")}</p>` : ""}</details></li>`).join("")}</ul>
-      <p class="hint">기록은 이 폰 브라우저에만 저장돼요. 같은 영상을 다시 분석하면 그 기록을 바꿔요.</p></div>
+      <p class="hint">기록과 분석 결과는 이 폰 브라우저에만 저장돼요. '결과 보기'로 그때 결과를 다시 볼 수 있어요(영상 재생은 같은 영상을 다시 고르면 돼요).</p></div>
     ${P.length ? `<div class="card"><h2>훈련 기록</h2><ul class="list">${[...P].reverse().slice(0, 14).map(p => `<li><div class="grow"><div class="t">${md(p.date)}</div><div class="s">${esc(p.title)}</div></div></li>`).join("")}</ul></div>` : ""}`;
   const fmt = (unit, what) => (p) => p.v == null ? `${md(p.date)} · 판정 못 함` : `${md(p.date)} · ${p.v}${unit} (${what(p.e)}) · ${p.e.title}`;
   st.cur.forEach((id, k) => bindChart("chTask" + k, series[k], (p) => p.v == null ? `${md(p.date)} · 판정 못 함` : `${md(p.date)} · ${p.v}% (${TASKS[id].unit} ${p.n}구 중 ${p.ok}구) · ${p.e.title}`));
   bindChart("chSc", sc, fmt("점", e => `점수 낸 샷 ${e.scored}구`));
   box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     if (!confirm("이 기록을 지울까요? 되돌릴 수 없어요.")) return;
-    store(H_KEY, load(H_KEY).filter(x => x.key !== b.dataset.del)); renderHistory(onChange); onChange();
+    store(H_KEY, load(H_KEY).filter(x => x.key !== b.dataset.del)); if (lib) lib.del(b.dataset.del); renderHistory(onChange, lib); onChange();
   });
+  box.querySelectorAll("[data-open]").forEach(b => b.onclick = () => lib.open(b.dataset.open));
   $("hCsv").onclick = () => {
     const rows = [["date", "title", "clips", "shots", "scored", "avg_score", "task1_bent_pct", "task1_n", "task2_bh_ok_pct", "task2_n", "spacing_all_pct", "spacing_n", "finish_pct", "finish_n", "knee_pct", "knee_n", "top_drill", "yaw_median"]]
       .concat(H.map(e => { const c = ckOf(e); return [e.date, `"${e.title}"`, e.clips, e.shots, e.scored, e.avg ?? "", e.t1.pct ?? "", e.t1.n, e.bh.pct ?? "", e.bh.n, e.sp.pct ?? "", e.sp.n, c.finish.pct ?? "", c.finish.n, c.knee.pct ?? "", c.knee.n, `"${e.top[0] ? e.top[0].title : ""}"`, e.yaw ?? ""]; }));
