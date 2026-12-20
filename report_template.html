@@ -372,7 +372,13 @@ function elbowVis(s) {
   const hf = holdFrames(s); if (!hf.length) return { el: null, f: null, n: 0, vis: null };
   const a0 = hf[0], end = Math.max(a0, fIdx(D.ts[s.contact] - 0.25)), good = [];
   for (let f = a0; f <= end && f < D.n; f++) { const v = ARM.vis(f), e = v != null && v >= EL_VIS ? elbow2d(f) : null; if (e != null) good.push([f, e, v]); }
-  if (good.length < 3) return { el: null, f: null, n: good.length, vis: null };
+  // 팔이 보이는 프레임이 0.17초 넘게 끊겨 여러 덩어리면 공 치기 직전 덩어리(3프레임 이상)만 씀 (2026-12-20).
+  // 이유: 앞 덩어리는 공 오기 전 두 손으로 라켓을 든 준비 자세일 수 있음(경기 랠리13 #2: 준비 자세 99~111° + 테이크백 166~169° → 중앙값 109°).
+  const gapF = Math.max(1, Math.round(D.fps / 6)), runs = [];
+  for (const g of good) { const r = runs[runs.length - 1]; if (r && g[0] - r[r.length - 1][0] <= gapF) r.push(g); else runs.push([g]); }
+  const last = runs.filter(r => r.length >= 3).pop();
+  if (!last) return { el: null, f: null, n: good.length, vis: null };
+  good.length = 0; good.push(...last);
   const el = median(good.map(g => g[1])), rep = good.reduce((b, g) => Math.abs(g[1] - el) < Math.abs(b[1] - el) ? g : b);
   return { el, f: rep[0], n: good.length, vis: median(good.map(g => g[2])) };
 }
@@ -506,7 +512,7 @@ function feedback(s, m, C) {
     } else out.push({ id: "space_ok", type: "g", title: "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
   } else out.push({ id: "noball", type: "n", title: "공 위치를 못 찾았어요", why: "프레임 보기·고치기를 열고 공 맞힌 장면에서 공을 눌러 주세요." });
   if (m.fin != null && isGround(s)) {  // 슬라이스·발리·드롭샷은 어깨 위로 마무리하지 않음
-    if (m.fin >= FIN_OK) out.push({ id: "finish_ok", type: "g", title: "어깨 위까지 끝까지 휘둘렀어요", why: `공을 친 뒤 손이 어깨보다 키의 ${pc(m.fin)}만큼 위까지 올라갔어요. 라켓이 아래에서 위로 지나가 공에 회전이 걸려요.` });
+    if (m.fin >= FIN_OK) out.push({ id: "finish_ok", type: "g", title: "어깨 위까지 끝까지 휘둘렀어요", why: `공을 친 뒤 손이 ${m.fin < 0.01 ? "어깨 높이까지" : "어깨보다 키의 " + pc(m.fin) + "만큼 위까지"} 올라갔어요. 라켓이 아래에서 위로 지나가 공에 회전이 걸려요.` });
     else {
       const lv = lvOf(-m.fin, 0.05, 0.12);
       out.push(fbItem({ id: "finish", type: "r", lv, title: ["", "피니시가 어깨 높이에 조금 모자라요", "스윙이 중간에 멈춰요", "스윙이 가슴 높이에서 멈춰요"][lv],

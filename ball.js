@@ -61,7 +61,7 @@ export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx) {
 }
 
 // 접촉 프레임·공 위치 (ball_contact). blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
-export function ballContact(blobs, hip, c0, Hpx) {
+export function ballContact(blobs, hip, c0, Hpx, wr) {
   const vmax = 0.35 * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
     for (const [x, y] of blobs[f]) {
@@ -99,10 +99,12 @@ export function ballContact(blobs, hip, c0, Hpx) {
   // 2) 들어오는 공: 나가는 공 직전에 끝나는 궤적 중 시간까지 맞춰 외삽했을 때 0.15H 안에서 만나는 것(후보).
   //    몸 쪽으로 0.3H 이상 다가온 후보가 있으면 가장 많이 다가온 것, 없으면 가장 가깝게 만나는 것 (analyze.py와 같음, 라켓 머리를 공으로 잡던 문제)
   const toward = (t) => { const a = t[0], b = t[t.length - 1]; return Math.hypot(a[1] - hip[a[0]][0], a[2] - hip[a[0]][1]) - Math.hypot(b[1] - hip[b[0]][0], b[2] - hip[b[0]][1]); };
+  // 라켓 머리 걸러내기 (analyze.py와 같음, 2026-12-20): 모든 점이 그 순간 라켓 손목(wr[f] = [x, y], 없으면 NaN)에서 0.45H 안이면 후보에서 뺌.
+  const racketLike = (t) => { const ds = t.filter(p => wr && Number.isFinite(wr[p[0]][0]) && Number.isFinite(wr[p[0]][1])).map(p => Math.hypot(p[1] - wr[p[0]][0], p[2] - wr[p[0]][1])); return ds.length >= 3 && Math.max(...ds) < 0.45 * Hpx; };
   const cands = [];
   for (const t of tracks) {
     const lf = t[t.length - 1][0];
-    if (t === out || t.length < 4 || !(fs - 10 <= lf && lf < fs)) continue;
+    if (t === out || t.length < 4 || !(fs - 10 <= lf && lf < fs) || racketLike(t)) continue;
     let tb = null;
     for (let k = lf; k <= fs; k++) {
       const pi = lin(t, k, false), po = lin(out, k, true), d = Math.hypot(pi[0] - po[0], pi[1] - po[1]);

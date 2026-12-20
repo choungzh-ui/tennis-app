@@ -1,9 +1,9 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=97c761a8";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=97c761a8";
-import * as A from "./analysis.js?v=97c761a8";
-import * as B from "./ball.js?v=97c761a8";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=4d9ecedf";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=4d9ecedf";
+import * as A from "./analysis.js?v=4d9ecedf";
+import * as B from "./ball.js?v=4d9ecedf";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -27,7 +27,7 @@ async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=97c761a8", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=4d9ecedf", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -108,8 +108,9 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   }
   const dbgBlobs = !debug ? null : (BW.map(x => ({ c0: x.c0, roi: x.w && x.w.roi, blobs: Object.fromEntries(Object.entries(x.blobs).map(([f, bs]) => [f, bs.map(b => [Math.round(b[0] * 10) / 10, Math.round(b[1] * 10) / 10, b[2]])])) })));
   const pre = Math.trunc(1.05 * fps), post = Math.trunc(0.2 * fps);
+  const wrXY = P.map(fr => [fr[A.NI[hand + "_wr"]][0], fr[A.NI[hand + "_wr"]][1]]);
   const shots = BW.map(({ c0, w, blobs }) => {
-    const bc = w ? B.ballContact(blobs, hip, c0, Hpx) : null;
+    const bc = w ? B.ballContact(blobs, hip, c0, Hpx, wrXY) : null;
     let c = c0, ball = null;
     if (bc && Math.abs(bc[0] - c0) <= Math.trunc(0.3 * fps)) { c = bc[0]; ball = bc[1]; }
     const { top, hold } = A.setPosition(P, c, fps, Hpx, hand);
