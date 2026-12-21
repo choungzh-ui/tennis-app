@@ -138,7 +138,7 @@ const roadOn = () => !!levelInfo() && taskState().road;
 // 앱을 열 때 한 번만 봄: 분석하면 기록이 먼저 저장되므로 나중에 보면 처음 쓰는 사람도 기록이 있는 것처럼 보임
 const OLD_USER = (() => { try { return !localStorage.getItem("tennis-tasks") && JSON.parse(localStorage.getItem("tennis-history") || "[]").length > 0; } catch (e) { return false; } })();
 export function taskState() {
-  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur) && s.cur.length) return { cur: s.cur.filter(id => TASKS[id]), done: s.done || [], road: !!s.road }; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur) && s.cur.length) return { cur: s.cur.filter(id => TASKS[id]), done: s.done || [], road: !!s.road, keep: s.keep || [] }; } catch (e) {}
   if (OLD_USER) { const s = { cur: ["elbow", "bhSpace"], done: [] }; setTaskState(s); return s; }  // 이전 버전 사용자
   return { cur: [], done: [] };  // 처음 쓰는 사람: 첫 분석 뒤 정함
 }
@@ -154,7 +154,9 @@ function firstTasks(ck) {
 export function renderHomeTasks() {
   const box = $("homeGoals"); if (!box) return;
   const st = taskState(), cur = st.cur;
-  box.innerHTML = (cur.length ? cur.map((id, k) => `<div class="goal"><div class="no">${k + 1}</div><div><b>${esc(TASKS[id].label)}</b><small>${esc(TASKS[id].desc)}</small></div></div>`).join("")
+  const H = loadHistory(), last = st.done.length ? st.done[st.done.length - 1] : null;
+  box.innerHTML = (last && last.auto && H.length && last.date >= H[H.length - 1].date ? `<p class="hint" style="margin:0 0 6px">🎓 ${esc((TASKS[last.id] || {}).label || last.id)} 졸업! 다음 과제로 바꿨어요.</p>` : "")
+    + (cur.length ? cur.map((id, k) => `<div class="goal"><div class="no">${k + 1}</div><div><b>${esc(TASKS[id].label)}</b><small>${esc(TASKS[id].desc)}</small><small class="gp">${esc(progTxt(gradProgress(id, H)))}</small></div></div>`).join("")
     : `<p class="hint" style="margin:0">아직 과제가 없어요. 첫 영상을 분석하면 가장 먼저 고칠 ${levelInfo() ? "1가지" : "1~2가지"}를 연습 과제로 정해 드려요.</p>`) + roadHTML(st);
 }
 // 단계별 코칭 순서(로드맵): ✓ 졸업 · ▶ 지금 · ○ 다음 · 🔒 준비 중
@@ -167,7 +169,7 @@ export function roadHTML(st = taskState()) {
   return `<details class="road"><summary class="eyebrow" style="margin-top:12px;cursor:pointer">코칭 순서 보기 · ${L.level.name} 단계${L.months != null ? ` (구력 ${L.months}개월)` : ""}${k >= 0 ? ` · ${k + 1}/${ROAD.length}번째` : ""}</summary>${LEVELS.map((l, i) => `
     <div class="lv${i === L.li ? " me" : ""}"><b>${l.name}</b><small>${esc(l.desc)}</small><div class="steps">${l.steps.map(id => `<span class="st ${mark(id)}">${ic[mark(id)]} ${esc(TASKS[id].label)}</span>`).join("")}</div>
       ${(l.soon || []).map(g => `<details class="guide"><summary><span class="st soon">🔒 ${esc(g.name)}</span><em>눌러서 코칭 보기</em></summary>
-        <div class="cue">${esc(g.cue)}</div><p>${esc(g.why)}</p><ol>${g.drill.map(d => `<li>${esc(d)}</li>`).join("")}</ol><p><b>스스로 확인</b> ${esc(g.self)}</p><p class="hint">자동 채점 준비 중 · ${esc(g.app)}</p></details>`).join("")}</div>`).join("")}<p class="hint" style="margin:6px 0 0">한 번에 하나씩. 최근 3번 연속 70% 이상이면 졸업하고 다음 것으로 넘어가요.</p></details>`;
+        <div class="cue">${esc(g.cue)}</div><p>${esc(g.why)}</p><ol>${g.drill.map(d => `<li>${esc(d)}</li>`).join("")}</ol><p><b>스스로 확인</b> ${esc(g.self)}</p><p class="hint">자동 채점 준비 중 · ${esc(g.app)}</p></details>`).join("")}</div>`).join("")}<p class="hint" style="margin:6px 0 0">한 번에 하나씩. 연습한 날 3번 연속 70% 이상이면(하루 5구 이상 판정) 졸업하고 다음 것으로 넘어가요.</p></details>`;
 }
 const setTaskState = (s) => { try { localStorage.setItem(T_KEY, JSON.stringify(s)); } catch (e) {} };
 const ckOne = (c) => c ? { pct: c.pct ?? null, n: c.n || 0, ok: c.ok || 0 } : { pct: null, n: 0, ok: 0 };
@@ -178,11 +180,29 @@ export function checksOf(S) {
 }
 // 예전 기록(ck 없음)은 있는 값만
 const ckOf = (e) => ({ ...Object.fromEntries(Object.keys(TASKS).map(id => [id, ckOne(null)])), ...(e.ck || { elbow: ckOne({ pct: e.t1.pct, n: e.t1.n, ok: e.t1.bent }), bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }) }) });
-// 그 과제를 판정한 최근 기록 GRAD_N개 (이번 기록까지)
-function recentFor(id, H) { return H.filter(e => (ckOf(e)[id] || {}).n >= GRAD_MIN).slice(-GRAD_N).map(e => ckOf(e)[id].pct); }
+// 졸업 판정은 '연습한 날' 단위 (2026-12-21, 사용자 '과제를 달성했는데 연습 과제가 안 바뀜'):
+//  예전엔 기록 하나(분석 한 번)마다 5구 이상이어야 셌음 → 랠리 하나씩 분석하면 포핸드가 1~4구라 영원히 안 셈.
+//  지금 = 같은 날 기록을 합쳐(맞은 수·판정 수 합) 그날 5구 이상이면 1번으로 셈. 최근 3번(날) 연속 70% 이상이면 졸업.
+const okOf = (c) => c.ok != null && (c.ok || !c.pct) ? c.ok : Math.round((c.pct || 0) * c.n / 100);
+function daysFor(id, H) {
+  const by = new Map();
+  for (const e of H) { const c = ckOf(e)[id]; if (!c || !c.n) continue; const d = by.get(e.date) || { date: e.date, n: 0, ok: 0 }; d.n += c.n; d.ok += okOf(c); by.set(e.date, d); }
+  return [...by.values()].sort((a, b) => a.date.localeCompare(b.date)).filter(d => d.n >= GRAD_MIN).map(d => ({ ...d, pct: Math.round(100 * d.ok / d.n) }));
+}
+function recentFor(id, H) { return daysFor(id, H).slice(-GRAD_N).map(d => d.pct); }
 const isGrad = (id, H) => { const r = recentFor(id, H); return r.length === GRAD_N && r.every(v => v != null && v >= GOAL); };
-function nextTask(st, ck) {
-  const cand = Object.keys(TASKS).filter(id => !st.cur.includes(id) && !st.done.some(d => d.id === id));
+// 졸업까지 진행: 최근 날부터 거꾸로 70% 이상이 몇 번 이어졌나 (최대 3), 오늘(마지막 날)이 아직 5구 미만이면 그 판정 수도
+export function gradProgress(id, H = loadHistory()) {
+  const D = daysFor(id, H); let k = 0;
+  for (let i = D.length - 1; i >= 0 && D[i].pct >= GOAL && k < GRAD_N; i--) k++;
+  const last = H.length ? H[H.length - 1].date : null, all = new Map();
+  for (const e of H) { const c = ckOf(e)[id]; if (c && c.n && e.date === last) all.set("n", (all.get("n") || 0) + c.n); }
+  const todayN = all.get("n") || 0;
+  return { streak: k, need: GRAD_N, todayShort: last && todayN > 0 && todayN < GRAD_MIN ? todayN : 0 };
+}
+const progTxt = (g) => g.streak >= g.need ? `졸업 조건 달성(${g.need}번 연속) · 계속 연습 중` : `졸업까지 ${g.streak}/${g.need}번${g.todayShort ? ` · 오늘 ${g.todayShort}구 판정(하루 ${GRAD_MIN}구부터 셈)` : ""}`;
+function nextTask(st, ck, H = loadHistory()) {
+  const cand = Object.keys(TASKS).filter(id => !st.cur.includes(id) && !st.done.some(d => d.id === id) && !isGrad(id, H));
   if (!cand.length) return null;
   const meas = cand.filter(id => ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
   return meas[0] || cand[0];
@@ -216,13 +236,13 @@ function delta(now, before, unit = "%p") {
   if (!d) return `<span class="delta">지난번과 같음</span>`;
   return `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d)}${unit}</span>`;
 }
-function taskCard(no, label, pct, sub, prev, naTxt) {
+function taskCard(no, label, pct, sub, prev, naTxt, prog) {
   const st = pct == null ? "na" : pct >= GOAL ? "ok" : "no";
   const badge = st === "ok" ? `<span class="badge ok">✓ 달성</span>` : st === "no" ? `<span class="badge no">! 아직</span>` : `<span class="badge na">– 판정 못 함</span>`;
   return `<div class="task"><div class="head"><span class="lab">${no} ${esc(label)}</span>${badge}</div>
     <div class="head"><span class="v">${pct == null ? "–" : pct + "%"}${delta(pct, prev)}</span><span class="sub">목표 ${GOAL}%</span></div>
     <div class="tbar" role="img" aria-label="${esc(label)} ${pct == null ? "판정 못 함" : pct + "%"}, 목표 ${GOAL}%"><i style="width:${pct || 0}%"></i><span class="goal" style="left:${GOAL}%"></span></div>
-    <div class="sub">${pct == null ? esc(naTxt) : esc(sub)}</div></div>`;
+    <div class="sub">${pct == null ? esc(naTxt) : esc(sub)}</div>${prog ? `<div class="sub gp">🎓 ${esc(prog)}</div>` : ""}</div>`;
 }
 const img = (src, alt) => src ? `<img src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="noimg"></div>`;
 
@@ -237,7 +257,20 @@ export function renderSession(sess, hooks) {
   if (!st.cur.length) { const f = firstTasks(ck); if (f.length) { st = { cur: f, done: st.done }; setTaskState(st); sess.firstPick = true; } }
   renderHomeTasks();
   const H = (() => { const all = loadHistory(), i = all.findIndex(e => e.key === sess.key); return i >= 0 ? all.slice(0, i + 1) : all.concat([makeEntry(sess)]); })();
-  const grads = st.cur.filter(id => isGrad(id, H));
+  const grads = st.cur.filter(id => isGrad(id, H) && !(st.keep || []).includes(id));  // keep = '졸업 되돌리기'로 계속하기로 한 과제
+  // 졸업하면 바로 다음 과제로 바꿈(예전엔 버튼을 눌러야 바뀌어서 그대로 남아 있었음). 가장 최근 기록을 볼 때만, 되돌리기 가능.
+  const latest = (() => { const all = loadHistory(); return !all.length || all[all.length - 1].key === sess.key || all.every(e => e.date <= sess.date); })();
+  if (latest && grads.length && !sess.gradKept) {
+    const before = JSON.parse(JSON.stringify(st)); sess.gradAuto = sess.gradAuto || [];
+    for (const id of grads) {
+      const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck, H);
+      st.done = st.done.filter(d => d.id !== id).concat([{ id, date: sess.date, auto: true }]);
+      if (nx) st.cur = st.cur.map(x => x === id ? nx : x); else st.cur = st.cur.filter(x => x !== id);
+      sess.gradAuto.push({ from: id, to: nx || null });
+    }
+    if (!st.cur.length) st.cur = before.cur;  // 남은 과제가 없으면 지금 과제를 유지
+    sess.gradUndo = sess.gradUndo || before; setTaskState(st); renderHomeTasks();
+  }
   const t1sub = `포핸드 ${S.task1.n}구 중 ${S.task1.bent}구가 팔꿈치를 굽혀 준비${S.task1.excl ? ` · ${S.task1.excl}구는 찍힌 각도 때문에 못 봤어요` : ""}`;
   const bh = S.bhSpacing;
   const t2na = bh.total ? `이번 영상에서는 백핸드 거리를 못 봤어요 (옆에서 찍혔거나 공이 안 보였어요)` : "이번 영상에는 백핸드가 없었어요";
@@ -268,9 +301,12 @@ export function renderSession(sess, hooks) {
     ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 이번 영상에는 판정할 수 있는 포핸드·백핸드가 부족했어요. 다음 영상을 분석하면 정해 드리거나, 아래에서 직접 골라요.</p>`}
     <div class="tasks">
       ${st.cur.map((id, k) => taskCard(NO[k], TASKS[id].label, ck[id].pct, id === "elbow" ? t1sub : `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}`, P && ckOf(P)[id] ? ckOf(P)[id].pct : null,
-        id === "elbow" ? "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)" : id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요")).join("")}
+        id === "elbow" ? "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)" : id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", progTxt(gradProgress(id, H)))).join("")}
     </div>
-    ${grads.map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>최근 ${GRAD_N}번 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
+    ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>최근 ${GRAD_N}번(연습한 날) 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
+      <span>${g.to ? `다음 과제를 <b>${esc(TASKS[g.to].label)}</b>(으)로 바꿨어요${ck[g.to].pct != null ? ` · 이번 ${ck[g.to].pct}%` : ""}. 홈 '지금 연습 과제'도 바뀌었어요.` : "남은 과제가 없어요. 지금 실력을 유지해요!"}</span></div>`).join("")}
+    ${sess.gradUndo ? `<button class="btn sm" id="gradUndo" style="margin:4px 0 8px">졸업 되돌리기 (예전 과제 계속)</button>` : ""}
+    ${(latest ? [] : grads).map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>최근 ${GRAD_N}번 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
       ${nx ? `<button class="btn pri sm" data-grad="${id}:${nx}">다음 과제로: ${esc(TASKS[nx].label)}${ck[nx].pct != null ? ` (이번 ${ck[nx].pct}%)` : ""}</button>` : `<span>남은 과제가 없어요. 지금 실력을 유지해요!</span>`}</div>`; }).join("")}
     <details class="tpick"${st.cur.length ? "" : " open"}><summary>${st.cur.length ? "과제 바꾸기" : "과제 직접 고르기"}</summary><p class="hint" style="margin:6px 0">집중할 과제를 1~2개 골라요. 이번 영상 달성률을 보고 낮은 것부터 고르면 좋아요. 샷의 '과제 미달' 표시는 다음 분석부터 바뀐 과제로 매겨요.</p>
       ${Object.keys(TASKS).map(id => `<label><input type="checkbox" name="tsel" value="${id}"${st.cur.includes(id) ? " checked" : ""}><span>${esc(TASKS[id].label)}</span><em>${ck[id].pct == null ? "판정 못 함" : `이번 ${ck[id].pct}%`}${st.done.some(d => d.id === id) ? " · 졸업" : ""}</em></label>`).join("")}
@@ -296,10 +332,11 @@ export function renderSession(sess, hooks) {
     s.done = s.done.filter(d => d.id !== from).concat([{ id: from, date: sess.date }]); s.cur = s.cur.map(id => id === from ? to : id);
     setTaskState(s); renderSession(sess, hooks);
   });
+  if ($("gradUndo")) $("gradUndo").onclick = () => { const u = sess.gradUndo; u.keep = [...new Set([...(u.keep || []), ...sess.gradAuto.map(g => g.from)])]; setTaskState(u); renderHomeTasks(); sess.gradUndo = null; sess.gradAuto = null; sess.gradKept = true; renderSession(sess, hooks); };
   $("tSave").onclick = () => {
     const sel = [...body.querySelectorAll("input[name=tsel]:checked")].map(i => i.value);
     if (!sel.length || sel.length > 2) { alert("과제는 1~2개 골라 주세요."); return; }
-    const s = taskState(); s.cur = sel; setTaskState(s); renderSession(sess, hooks);
+    const s = taskState(); s.cur = sel; s.keep = []; setTaskState(s); renderSession(sess, hooks);
   };
 }
 

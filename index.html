@@ -43,6 +43,7 @@ main{max-width:620px;margin:0 auto;padding:12px 14px 40px}
 .goal .no{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ball);color:var(--brand);font-weight:800;display:grid;place-items:center;font-size:14px}
 .goal b{display:block}
 .goal small{color:var(--muted);font-size:13px}
+.goal small.gp,.task .sub.gp{display:block;margin-top:3px;color:var(--ink,inherit);font-weight:600}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .mode{border:1.5px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;display:block;position:relative}
 .mode input{position:absolute;opacity:0}
@@ -410,7 +411,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 ec7821c2</span></footer>
+<footer><span id="ver">버전 60b0a6da</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -473,6 +474,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=ec7821c2"></script>
+<script type="module" src="app.js?v=60b0a6da"></script>
 </body>
 </html>
