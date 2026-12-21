@@ -209,10 +209,15 @@ const SP_YAW = 30;  // 공과 몸 사이 거리는 골반 방향 ±30° 안에�
 const FIN_OK = 0, FIN_MIN = -0.2, KNEE_OK = 0.92;
 const RET_WAIT_OK = 0.92, RET_GAP = [0.6, 2.0];  // 서브 리턴 (2026-12-21): 기다릴 때 낮은 자세 기준(추정, 접촉 때 무릎 기준과 같은 값), 상대 서브 소리 → 리턴 접촉 간격(경기 12구 1.1~1.5초)
 const HEAD_OK = 0.06, FRONT_OK = 0.10, FRONT_YAW = 65;  // 머리 고정·앞에서 맞히기 기준 (2026-12-20, 추정. 머리 고정은 2026-12-21부터 점수에 넣음 — 아래 WEIGHTS 위 설명)
-// 어깨 돌리기 (유닛 턴, 2026-12-21 사용자 요청 '점수 카테고리 늘리기'): 테이크백 정점 ±0.05초 두 어깨 화면 가로 폭 ÷ 그 영상 어깨 폭 90백분위(정면을 볼 때).
+// 어깨 돌리기 (유닛 턴, 2026-12-21 사용자 요청 '점수 카테고리 늘리기'): 두 어깨 화면 가로 폭 ÷ 그 영상 어깨 폭 90백분위(정면을 볼 때).
+// 재는 순간 바꿈 (2026-12-21 밤, 사용자 '측정 타이밍이 안 맞음'): 처음엔 테이크백 정점(손목 최고점) ±0.05초였는데, 어깨가 가장 많이 돈 순간은
+//  포핸드 접촉 약 0.40초 전(정점보다 중앙값 0.13초 뒤), 백핸드 약 0.32초 전(0.41초 뒤). 손목 최고점은 준비 자세에서 라켓을 든 순간이 잡히는 경우가 많았음(눈 확인).
+//  지금 = 접촉 1.0초 전(앞 샷 접촉 0.7초 뒤보다 앞이면 거기부터) ~ 접촉 0.1초 전에서 폭(3프레임 중앙값으로 튐 제거)이 가장 작은 순간 = 가장 많이 돈 순간.
+//  기준도 다시: 가장 많이 돈 순간이라 0.70은 너무 느슨함(0.6~0.7 = 가슴이 네트 쪽인 채 팔로만 뺀 샷, 눈 확인) → 0.50(≈60° 돎) 통과, 0.85에서 0점.
+//  정면 포핸드 149구 중 0.5 이하 26%, 백핸드는 거의 옆으로 돌아 대부분 통과(중앙값 0.02).
 //  1 = 가슴이 카메라(네트) 쪽 그대로, 0 = 완전히 옆으로 돎. 폭 ≈ cos(회전각)이라 0.70 ≈ 45° 이상 돎 = 통과, 0.95(≈18°)에서 0점. 정면 촬영(|yaw|≤30°)에서만(거리와 같은 조건).
 //  근거: 정면 포핸드 151구 중앙값 0.75(p10 0.46·p90 0.91). 가장 작은 6구 = 옆으로 돈 테이크백, 1.0 근처 6구 = 가슴이 정면인 채 팔로만 뺌(눈 확인, 2구는 선수 아닌 장면). 기준은 추정.
-const TURN_OK = 0.70, TURN_ZERO = 0.95;  // 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
+const TURN_OK = 0.50, TURN_ZERO = 0.85;  // 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
 // 서브·스매시·슬라이스 채점 (2026-12-19, 사용자 요청 '서브도 채점, 샷 종류별로 채점'). 기준은 12/18 경기 서브 14구·스매시·연습 서브 분포와 프레임 눈 확인으로 정한 추정값.
 const SERVE_KINDS = ["서브", "스매시"], SLICE_LIKE = ["슬라이스", "발리", "드롭샷"];
 // 처음엔 '최소 자세' 기준(타점 0.20·토스 0.15·무릎 0.90)이라 경기 서브 13구 평균 99.7점 → 구분이 안 됨. 교과서 자세 기준으로 다시 잡음 (추정):
@@ -339,11 +344,16 @@ function shRef() {
   return (SHW_REF = w.length >= 30 ? w[Math.floor(0.9 * (w.length - 1))] : null);
 }
 function turnR(s) {
-  if (!isGround(s) || s.backswing == null || spState() === "hold") return null;
+  if (!isGround(s) || spState() === "hold") return null;
   const ref = shRef(); if (!ref) return null;
-  const k = Math.max(1, Math.round(0.05 * D.fps)), v = [];
-  for (let f = s.backswing - k; f <= s.backswing + k; f++) { if (f < 0 || f >= D.n) continue; const a = pv(f, "l_sh"), b = pv(f, "r_sh"); if (a && b) v.push(Math.abs(a[0] - b[0]) / D.Hpx / ref); }
-  return v.length ? median(v) : null;
+  const tc = D.ts[s.contact], prev = D.shots.map(x => x.contact).filter(c => c < s.contact);
+  const t0 = Math.max(tc - 1.0, prev.length ? D.ts[Math.max(...prev)] + 0.7 : -1e9), f0 = fIdx(t0), f1 = fIdx(tc - 0.1);
+  const fr = [], v = [];
+  for (let f = f0; f <= f1 && f < D.n; f++) { const a = pv(f, "l_sh"), b = pv(f, "r_sh"); if (a && b) { fr.push(f); v.push(Math.abs(a[0] - b[0]) / D.Hpx / ref); } }
+  if (v.length < 5) return null;
+  let best = null;
+  for (let k = 0; k < v.length; k++) { const m = median(v.slice(Math.max(0, k - 1), k + 2)); if (!best || m < best.v) best = { v: m, f: fr[k] }; }
+  return best;
 }
 function headMove(c) {
   const rel = (f) => { const n = pv(f, "nose"), a = pv(f, "l_sh"), b = pv(f, "r_sh"); return n && a && b ? [(n[0] - (a[0] + b[0]) / 2) / D.Hpx, (n[1] - (a[1] + b[1]) / 2) / D.Hpx] : null; };
@@ -489,9 +499,9 @@ function metrics(s) {
     if (cx != null) sp = Math.abs(s.ball[0] - cx) / D.Hpx;
     if (gy != null) ht = (gy - s.ball[1]) / D.Hpx + 0.04;
   }
-  const finRaw = finishH(s.contact), knee = kneeLow(s.contact), hd = isGround(s) || SLICE_LIKE.includes(s.kind) ? headMove(s.contact) : null;
+  const finRaw = finishH(s.contact), knee = kneeLow(s.contact), hd = isGround(s) || SLICE_LIKE.includes(s.kind) ? headMove(s.contact) : null, tr = turnR(s);
   return { el: miss || elAngle ? null : el, wh: miss || elAngle ? null : wristTop(s), elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHold: spState() === "hold", setMiss: miss, elAngle,
-    fin: finRaw != null && finRaw >= FIN_MIN ? finRaw : null, finRaw, knee, head: hd ? hd.v : null, headF: hd ? hd.f : null, turn: turnR(s), front: frontC(s), sv: SERVE_KINDS.includes(s.kind) ? serveM(s.contact) : null, ret: retInfo(s) };
+    fin: finRaw != null && finRaw >= FIN_MIN ? finRaw : null, finRaw, knee, head: hd ? hd.v : null, headF: hd ? hd.f : null, turn: tr ? tr.v : null, turnF: tr ? tr.f : null, front: frontC(s), sv: SERVE_KINDS.includes(s.kind) ? serveM(s.contact) : null, ret: retInfo(s) };
 }
 const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "초";
 // ---------- 샷 종류 세분 (2026-12-19) ----------
@@ -640,7 +650,7 @@ function feedback(s, m, C) {
     else {
       const lv = lvOf(m.turn - TURN_OK, 0.08, 0.16);
       out.push({ id: "turn", type: "r", lv, title: ["", "어깨를 조금 더 돌려요", "어깨가 덜 돌았어요", "가슴이 정면인 채 팔로만 뺐어요"][lv],
-        why: `라켓을 뺄 때 어깨 폭이 정면을 볼 때의 ${pc(m.turn)}였어요(기준 ${pc(TURN_OK)} 이하 = 45° 이상 돎). ${["", "옆구리를 반 뼘만 더 돌리면 돼요.", "몸이 안 돌면 팔로만 휘두르게 되어 힘이 안 실리고 팔이 빨리 지쳐요.", "팔로만 라켓을 빼면 스윙이 커지고 타점이 매번 달라져요. 라켓보다 어깨가 먼저 돌아야 해요."][lv]}` });
+        why: `라켓을 뺄 때 어깨 폭이 정면을 볼 때의 ${pc(m.turn)}였어요(기준 ${pc(TURN_OK)} 이하 = 60° 이상 돎). ${["", "옆구리를 반 뼘만 더 돌리면 돼요.", "몸이 안 돌면 팔로만 휘두르게 되어 힘이 안 실리고 팔이 빨리 지쳐요.", "팔로만 라켓을 빼면 스윙이 커지고 타점이 매번 달라져요. 라켓보다 어깨가 먼저 돌아야 해요."][lv]}` });
     }
   }
   if (m.head != null) {
@@ -884,7 +894,7 @@ function itemScores(s, m) {
   if (m.ht != null) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
   if (m.fin != null) it.finish = m.fin >= FIN_OK ? 1 : clamp01(1 - (FIN_OK - m.fin) / 0.15);                   // 어깨보다 0.15H 아래에서 0
   if (m.knee != null) it.knee = m.knee <= KNEE_OK ? 1 : clamp01(1 - (m.knee - KNEE_OK) / 0.1);                 // 1.02(곧게 섬)에서 0
-  if (m.turn != null) it.turn = m.turn <= TURN_OK ? 1 : clamp01((TURN_ZERO - m.turn) / (TURN_ZERO - TURN_OK));   // 0.95(≈18°만 돎)에서 0
+  if (m.turn != null) it.turn = m.turn <= TURN_OK ? 1 : clamp01((TURN_ZERO - m.turn) / (TURN_ZERO - TURN_OK));   // 0.85(≈32°만 돎)에서 0
   if (m.head != null) it.head = m.head <= HEAD_OK ? 1 : clamp01(1 - (m.head - HEAD_OK) / 0.08);  // 0.14H에서 0
   const v = m.sv;  // 서브·스매시: 기준 안 1, 아래 '0점 지점'까지 선형 (추정)
   if (v) {
@@ -1097,7 +1107,7 @@ function renderSummary() {
         grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "" })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
-        m: { el: x.m.el, wh: x.m.wh, elBent: elBent(x.m), elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, head: x.m.head, headF: x.m.headF, turn: x.m.turn, bs: x.s.backswing, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
+        m: { el: x.m.el, wh: x.m.wh, elBent: elBent(x.m), elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, head: x.m.head, headF: x.m.headF, turn: x.m.turn, turnF: x.m.turnF, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
       th: { el: num("thEl"), spLo: num("thLo"), spHi: num("thHi"), armWarn: ARM_WARN },
       cues: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, d.cue])),
       yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),

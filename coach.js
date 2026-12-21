@@ -1,4 +1,4 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=28e01e84";
+import { taskState, checksOf, TASKS } from "./results.js?v=aee15148";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -283,7 +283,7 @@ export function openCoach(sess, clip, start = null) {
     const c = clip(ci), D = c.D, t0 = D.t0 || 0, dur = D.ts[D.n - 1] + 1 / D.fps;
     const shots = all.filter(x => x.ci === ci).map(x => ({ ...x, tc: D.ts[x.contact],
       ha: x.hold ? D.ts[x.hold[0]] : null, hb: x.hold ? Math.max(D.ts[x.hold[1]], x.elF != null ? D.ts[x.elF] : 0) : null }));  // 팔꿈치를 잰 프레임까지 준비 자세로 보여 줌
-    for (const x of shots) { const s0 = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}, f = F && !s0.stop ? "" : s0.fid; const sf = x.m.sv && x.m.sv.f; x.stopAt = !f ? null : sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.elF != null ? D.ts[x.elF] : x.ha != null ? (x.ha + x.hb) / 2 : null) : f === "finish" ? Math.min(x.tc + 0.4, dur - 0.1) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : Math.min(x.tc + 0.2, dur - 0.1)) : f === "retlow" && x.m.ret ? Math.max(0, x.tc - x.m.ret.gap - 0.35) : f === "turn" ? (x.m.bs != null ? D.ts[x.m.bs] : Math.max(0, x.tc - 0.5)) : x.tc; }
+    for (const x of shots) { const s0 = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}, f = F && !s0.stop ? "" : s0.fid; const sf = x.m.sv && x.m.sv.f; x.stopAt = !f ? null : sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.elF != null ? D.ts[x.elF] : x.ha != null ? (x.ha + x.hb) / 2 : null) : f === "finish" ? Math.min(x.tc + 0.4, dur - 0.1) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : Math.min(x.tc + 0.2, dur - 0.1)) : f === "retlow" && x.m.ret ? Math.max(0, x.tc - x.m.ret.gap - 0.35) : f === "turn" ? (x.m.turnF != null ? D.ts[x.m.turnF] : Math.max(0, x.tc - 0.4)) : x.tc; }
     C = { D, t0, dur, shots, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
     el.querySelectorAll("[data-ci]").forEach(b => b.classList.toggle("on", +b.dataset.ci === ci));
     $("cTime").innerHTML = `<i id="cHead"></i>` + shots.map((x, k) => `<button class="mk ${x.cls || "n"}" data-k="${k}" style="left:${(100 * x.tc / dur).toFixed(2)}%" aria-label="${esc(x.kind)} ${esc(x.t)}"></button>`).join("");
