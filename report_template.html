@@ -215,9 +215,14 @@ const HEAD_OK = 0.06, FRONT_OK = 0.10, FRONT_YAW = 65;  // 머리 고정·앞에
 //  지금 = 접촉 1.0초 전(앞 샷 접촉 0.7초 뒤보다 앞이면 거기부터) ~ 접촉 0.1초 전에서 폭(3프레임 중앙값으로 튐 제거)이 가장 작은 순간 = 가장 많이 돈 순간.
 //  기준도 다시: 가장 많이 돈 순간이라 0.70은 너무 느슨함(0.6~0.7 = 가슴이 네트 쪽인 채 팔로만 뺀 샷, 눈 확인) → 0.50(≈60° 돎) 통과, 0.85에서 0점.
 //  정면 포핸드 149구 중 0.5 이하 26%, 백핸드는 거의 옆으로 돌아 대부분 통과(중앙값 0.02).
+// 다시 다듬음 (2026-12-21 밤, 사용자 '서브한 후 어깨를 잼, 아직 제대로 재는 느낌이 아님'):
+//  (1) 창 = 접촉 0.8초 전 ~ 0.15초 전, 앞 샷 접촉 1.0초 안은 뺌(서브 팔로스루·회복 동작). 1.0초 전 끝에서 최소가 잡힌 샷은 걷기·준비 자세였음(눈 확인 11구 중 변화 큰 3구 모두 새 순간이 테이크백).
+//  (2) 어깨 폭 ÷ 그 순간 몸통 길이(어깨 가운데~골반 가운데, ±0.5초 중앙값). 영상 전체 키로 나누면 카메라에 다가온 샷이 덜 돈 것으로 나옴(몸 크기 1.3~1.9배인 샷에서 0.86→0.60 등).
+//  각도 표시 = acos(폭 비율)(추정, 어깨선이 수평으로 돈다고 볼 때).
 //  1 = 가슴이 카메라(네트) 쪽 그대로, 0 = 완전히 옆으로 돎. 폭 ≈ cos(회전각)이라 0.70 ≈ 45° 이상 돎 = 통과, 0.95(≈18°)에서 0점. 정면 촬영(|yaw|≤30°)에서만(거리와 같은 조건).
 //  근거: 정면 포핸드 151구 중앙값 0.75(p10 0.46·p90 0.91). 가장 작은 6구 = 옆으로 돈 테이크백, 1.0 근처 6구 = 가슴이 정면인 채 팔로만 뺌(눈 확인, 2구는 선수 아닌 장면). 기준은 추정.
-const TURN_OK = 0.50, TURN_ZERO = 0.85;  // 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
+const TURN_OK = 0.50, TURN_ZERO = 0.85;
+const turnDeg = (r) => Math.round(Math.acos(Math.max(0, Math.min(1, r))) * 180 / Math.PI);  // 어깨 폭 비율 → 돈 각도(추정)  // 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
 // 서브·스매시·슬라이스 채점 (2026-12-19, 사용자 요청 '서브도 채점, 샷 종류별로 채점'). 기준은 12/18 경기 서브 14구·스매시·연습 서브 분포와 프레임 눈 확인으로 정한 추정값.
 const SERVE_KINDS = ["서브", "스매시"], SLICE_LIKE = ["슬라이스", "발리", "드롭샷"];
 // 처음엔 '최소 자세' 기준(타점 0.20·토스 0.15·무릎 0.90)이라 경기 서브 13구 평균 99.7점 → 구분이 안 됨. 교과서 자세 기준으로 다시 잡음 (추정):
@@ -335,21 +340,33 @@ function finishH(c) {
   }
   return best;
 }
-let SHW_REF;  // 정면을 볼 때 어깨 폭(÷H), 영상마다 한 번
-function shRef() {
-  if (SHW_REF !== undefined) return SHW_REF;
-  const w = [];
-  for (let f = 0; f < D.n; f++) { const a = pv(f, "l_sh"), b = pv(f, "r_sh"); if (a && b) w.push(Math.abs(a[0] - b[0]) / D.Hpx); }
-  w.sort((x, y) => x - y);
-  return (SHW_REF = w.length >= 30 ? w[Math.floor(0.9 * (w.length - 1))] : null);
+let SHW;  // 프레임마다 어깨 폭 ÷ 그 순간 몸통 길이, 영상 정면 기준(90백분위)으로 나눈 값. 영상마다 한 번
+function shSeries() {
+  if (SHW !== undefined) return SHW;
+  const tor = new Array(D.n).fill(null), raw = new Array(D.n).fill(null);
+  for (let f = 0; f < D.n; f++) {
+    const a = pv(f, "l_sh"), b = pv(f, "r_sh"), c = pv(f, "l_hip"), d = pv(f, "r_hip");
+    if (a && b && c && d) tor[f] = Math.hypot((a[0] + b[0] - c[0] - d[0]) / 2, (a[1] + b[1] - c[1] - d[1]) / 2);
+  }
+  let j0 = 0, j1 = 0;
+  for (let f = 0; f < D.n; f++) {
+    while (D.ts[j0] < D.ts[f] - 0.5) j0++;
+    while (j1 < D.n && D.ts[j1] <= D.ts[f] + 0.5) j1++;
+    const w = tor.slice(j0, j1).filter(x => x != null && x > 0), a = pv(f, "l_sh"), b = pv(f, "r_sh");
+    if (w.length >= 3 && a && b) raw[f] = Math.abs(a[0] - b[0]) / median(w);
+  }
+  const ok = raw.filter(x => x != null).sort((x, y) => x - y);
+  if (ok.length < 30) return (SHW = null);
+  const ref = ok[Math.floor(0.9 * (ok.length - 1))];
+  return (SHW = raw.map(x => x == null ? null : x / ref));
 }
 function turnR(s) {
   if (!isGround(s) || spState() === "hold") return null;
-  const ref = shRef(); if (!ref) return null;
+  const R = shSeries(); if (!R) return null;
   const tc = D.ts[s.contact], prev = D.shots.map(x => x.contact).filter(c => c < s.contact);
-  const t0 = Math.max(tc - 1.0, prev.length ? D.ts[Math.max(...prev)] + 0.7 : -1e9), f0 = fIdx(t0), f1 = fIdx(tc - 0.1);
+  const t0 = Math.max(tc - 0.8, prev.length ? D.ts[Math.max(...prev)] + 1.0 : -1e9), f0 = fIdx(t0), f1 = fIdx(tc - 0.15);
   const fr = [], v = [];
-  for (let f = f0; f <= f1 && f < D.n; f++) { const a = pv(f, "l_sh"), b = pv(f, "r_sh"); if (a && b) { fr.push(f); v.push(Math.abs(a[0] - b[0]) / D.Hpx / ref); } }
+  for (let f = f0; f <= f1 && f < D.n; f++) if (R[f] != null) { fr.push(f); v.push(R[f]); }
   if (v.length < 5) return null;
   let best = null;
   for (let k = 0; k < v.length; k++) { const m = median(v.slice(Math.max(0, k - 1), k + 2)); if (!best || m < best.v) best = { v: m, f: fr[k] }; }
@@ -646,11 +663,11 @@ function feedback(s, m, C) {
     }
   }
   if (m.turn != null && isGround(s)) {
-    if (m.turn <= TURN_OK) out.push({ id: "turn_ok", type: "g", title: "어깨를 돌려서 준비했어요", why: `라켓을 뺄 때 어깨가 정면을 볼 때 폭의 ${pc(m.turn)}로 좁아졌어요(옆으로 돌았다는 뜻). 몸통이 꼬였다 풀리며 팔 힘을 덜 써도 공이 나가요.` });
+    if (m.turn <= TURN_OK) out.push({ id: "turn_ok", type: "g", title: "어깨를 돌려서 준비했어요", why: `라켓을 뺄 때 어깨가 정면을 볼 때 폭의 ${pc(m.turn)}로 좁아졌어요(약 ${turnDeg(m.turn)}° 돎). 몸통이 꼬였다 풀리며 팔 힘을 덜 써도 공이 나가요.` });
     else {
       const lv = lvOf(m.turn - TURN_OK, 0.08, 0.16);
       out.push({ id: "turn", type: "r", lv, title: ["", "어깨를 조금 더 돌려요", "어깨가 덜 돌았어요", "가슴이 정면인 채 팔로만 뺐어요"][lv],
-        why: `라켓을 뺄 때 어깨 폭이 정면을 볼 때의 ${pc(m.turn)}였어요(기준 ${pc(TURN_OK)} 이하 = 60° 이상 돎). ${["", "옆구리를 반 뼘만 더 돌리면 돼요.", "몸이 안 돌면 팔로만 휘두르게 되어 힘이 안 실리고 팔이 빨리 지쳐요.", "팔로만 라켓을 빼면 스윙이 커지고 타점이 매번 달라져요. 라켓보다 어깨가 먼저 돌아야 해요."][lv]}` });
+        why: `라켓을 뺄 때 어깨 폭이 정면을 볼 때의 ${pc(m.turn)}, 약 ${turnDeg(m.turn)}° 돌았어요(기준 60° 이상 = 폭 ${pc(TURN_OK)} 이하). ${["", "옆구리를 반 뼘만 더 돌리면 돼요.", "몸이 안 돌면 팔로만 휘두르게 되어 힘이 안 실리고 팔이 빨리 지쳐요.", "팔로만 라켓을 빼면 스윙이 커지고 타점이 매번 달라져요. 라켓보다 어깨가 먼저 돌아야 해요."][lv]}` });
     }
   }
   if (m.head != null) {

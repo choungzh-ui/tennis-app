@@ -1,4 +1,4 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=aee15148";
+import { taskState, checksOf, TASKS } from "./results.js?v=ec7821c2";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -22,6 +22,7 @@ const isServe = (k) => k === "서브" || k === "스매시", isSliceLike = (k) =>
 const isScoredK = (k) => isGround(k) || isServe(k) || isSliceLike(k);
 const grpOf = (k) => k === "포핸드" ? "포핸드" : isBH(k) ? "백핸드" : isServe(k) ? "서브" : "슬라이스";
 const unq = (s) => String(s || "").replace(/[“”"]/g, "");
+const turnDeg = (r) => Math.round(Math.acos(Math.max(0, Math.min(1, r))) * 180 / Math.PI);  // 어깨 폭 비율 → 돈 각도(추정, 리포트와 같은 식)
 
 // ---------- 코칭 말 (2026-12-19, 사용자 요청: 점수는 말하지 않고 코치처럼 잘한 건 칭찬, 고칠 건 피드백) ----------
 // 샷마다 '칭찬 한 마디(잘한 점이 있으면)' + '고칠 점과 어떻게 고칠지(있으면)' + '앞 샷과 비교(있으면)'.
@@ -305,7 +306,7 @@ export function openCoach(sess, clip, start = null) {
   function startHold(x, s) {
     const key = ci + ":" + x.i; stopped.add(key);
     v.pause(); v.currentTime = C.t0 + x.stopAt;
-    const where = { elbow: "준비 자세", turn: "라켓을 뺄 때", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간" }[s.fid] || "공 맞는 순간";
+    const where = { elbow: "준비 자세", turn: "어깨가 가장 많이 돈 순간", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간" }[s.fid] || "공 맞는 순간";
     hold = { key, timer: 0, done: false, fid: s.fid };
     const imp = F && s.nBad === 1 && F.bad ? F.bad[1] : "";  // 처음 멈출 때만 왜 중요한지까지
     cue(F ? `<span>핵심! · ${esc(where)}</span><b>${esc(F.title)}</b>` : `<span>잠깐! · ${esc(where)}</span>`);  // 영상 위는 짧게(팔 선·공이 가리지 않게), 문장은 아래 카드
@@ -426,12 +427,15 @@ export function openCoach(sess, clip, start = null) {
     // 서브 리턴 (2026-12-21): 상대가 서브하는 순간(타구음) −0.1~+0.4초 = 스플릿 스텝 큐. 스플릿 스텝은 판정하지 않음(리포트 retInfo 설명)
     const hsR = x.m && x.m.ret ? x.tc - x.m.ret.gap : null;
     if (hsR != null && phase === "cue") phase = rel < hsR - 0.1 ? "ret" : rel <= hsR + 0.4 ? "split" : "cue";
+    // 어깨 회전이 핵심이면 잰 순간(turnF) ±0.2초만 어깨 선·카드 (2026-12-21: '준비 자세' 구간 전체에 그리면 서브 직후 장면에도 그려졌음)
+    const tT = x.m && x.m.turnF != null ? C.D.ts[x.m.turnF] : null, nearT = F && F.id === "turn" && tT != null && Math.abs(rel - tT) <= 0.2;
+    if (nearT) phase = "turn"; else if (F && F.id === "turn" && tT != null && phase === "cue" && rel > tT + 0.2) phase = "set";  // 잰 순간이 지나면 큐를 다시 띄우지 않게
     // 그리기
     const f = frameAt(rel);
     const sx = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {};
-    if (F && F.id === "turn" && (phase === "set" || hold && hold.key === ci + ":" + x.i && hold.fid === "turn") && sx.rel) {  // 어깨 회전: 두 어깨 선
+    if (F && F.id === "turn" && (phase === "turn" || hold && hold.key === ci + ":" + x.i && hold.fid === "turn") && sx.rel) {  // 어깨 회전: 잰 순간의 두 어깨 선 + 돈 각도(추정)
       const a = pt(f, "l_sh"), b = pt(f, "r_sh");
-      if (a && b) { const col = COL[sx.rel === "ok" ? "g" : "r"]; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(...X(a)); ctx.lineTo(...X(b)); ctx.stroke(); label(X(b), "어깨", col); }
+      if (a && b) { const col = COL[sx.rel === "ok" ? "g" : "r"]; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(...X(a)); ctx.lineTo(...X(b)); ctx.stroke(); label(X(b), x.m.turn != null ? `어깨 약 ${turnDeg(x.m.turn)}° 돎` : "어깨", col); }
     }
     if (phase === "set" && x.kind === "포핸드" && (!F || F.id === "elbow")) {
       const h = C.D.hand || "r", a = pt(f, h + "_sh"), b = pt(f, h + "_el"), c = pt(f, h + "_wr");
@@ -509,9 +513,11 @@ export function openCoach(sess, clip, start = null) {
       const pf = prevSame ? said.get(prevSame).fid : "";
       const need = !prevSame || (x.kind === "포핸드" ? pf === "elbow" : isBH(x.kind) ? ["close", "far"].includes(pf) : !!pf);
       if (P.voice && isScoredK(x.kind) && cu && !v.paused && need) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`], { cue: true }); }
+    } else if (phase === "turn") {
+      cue("");
+      if (sx.rel) card("어깨가 가장 많이 돈 순간", `${sx.rel === "ok" ? "어깨가 옆으로 돌았어요" : "어깨가 덜 돌았어요"}${x.m.turn != null ? ` · 약 ${turnDeg(x.m.turn)}°` : ""}`, "60° 이상 돌면 통과", "c-" + (sx.rel === "ok" ? "g" : "r"));
     } else if (phase === "set" && F && F.id !== "elbow") {
       cue("");
-      if (F.id === "turn" && sx.rel) card("라켓을 빼는 순간", sx.rel === "ok" ? "어깨가 옆으로 돌았어요" : "어깨가 덜 돌았어요", "", "c-" + (sx.rel === "ok" ? "g" : "r"));
     } else if (phase === "set") {
       cue("");
       if (ve) card("준비 자세", esc(ve.t), ve.warn ? "팔이 화면에서 짧게 찍혀서 각도는 참고만 하세요" : "", "c-" + ve.c);

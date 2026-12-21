@@ -1,9 +1,9 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=aee15148";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=aee15148";
-import * as A from "./analysis.js?v=aee15148";
-import * as B from "./ball.js?v=aee15148";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=ec7821c2";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=ec7821c2";
+import * as A from "./analysis.js?v=ec7821c2";
+import * as B from "./ball.js?v=ec7821c2";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -27,7 +27,7 @@ async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=aee15148", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=ec7821c2", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
