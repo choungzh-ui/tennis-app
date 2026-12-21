@@ -358,6 +358,7 @@ function bindLabels(el, x, hooks) {
     const d = fix[x.i] || {}; d.kindLabel = label; if (label === x.kindAuto) delete d.kind; else d.kind = label; fix[x.i] = d;
     try { localStorage.setItem(K, JSON.stringify(fix)); } catch (e) {}
     const all = loadL(), L = all[key] || { contact: x.contact }; L.kind = { auto: x.kindAuto || x.kind, truth: label }; all[key] = L; store(L_KEY, all);  // 정답 파일용
+    devSave();
   };
   el.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => {
     const [g, v] = b.dataset.lab.split(":");
@@ -365,7 +366,7 @@ function bindLabels(el, x, hooks) {
     else {
       const all = loadL(), L = all[key] || { contact: x.contact };
       L[g] = g === "el" ? { auto: elAuto(x, th), v: Math.round(x.m.el * 10) / 10, truth: v } : { auto: spAuto(x, th), v: Math.round(x.m.sp * 1000) / 1000, truth: v };
-      all[key] = L; store(L_KEY, all); said("저장했어요. 고마워요!");
+      all[key] = L; store(L_KEY, all); said("저장했어요. 고마워요!"); devSave();
     }
     el.querySelectorAll(`[data-lab^="${g}:"]`).forEach(o => o.classList.toggle("pri", o === b));
   });
@@ -384,14 +385,27 @@ export function labelStats() {
 }
 // 정답 파일 보내기 (2026-12-20, 사용자 '폰에서 답하면 너한테 가나?'): 답은 이 폰 브라우저에만 있음 → 파일로 만들어 공유 창(카톡 나에게·구글 드라이브·메일)으로 보냄.
 //  공유 창이 안 되는 브라우저는 내려받기. 샷 종류는 이 기능 전 답(tennis-fix에만 있음)도 넣음(자동값은 모르면 빈칸).
-export async function labelCSV() {
-  const rows = [["video", "shot", "contact", "kind_auto", "kind_truth", "elbow_deg", "elbow_auto", "elbow_truth", "spacing_H", "spacing_auto", "spacing_truth"]];
+const L_COLS = ["video", "shot", "contact", "kind_auto", "kind_truth", "elbow_deg", "elbow_auto", "elbow_truth", "spacing_H", "spacing_auto", "spacing_truth"];
+function labelRows() {
+  const rows = [];
   const L = loadL();
   for (const k of Object.keys(localStorage).filter(k => k.startsWith("tennis-fix-"))) {
     let f = {}; try { f = JSON.parse(localStorage.getItem(k) || "{}"); } catch (e) {}
     for (const [i, d] of Object.entries(f)) { const key = `${k.slice(11)}|${i}`; if (d.kindLabel != null && !(L[key] && L[key].kind)) { L[key] = L[key] || {}; L[key].kind = { auto: d.kind ? "" : d.kindLabel, truth: d.kindLabel }; } }
   }
-  for (const [k, x] of Object.entries(L)) { const [v, i] = k.split("|"); rows.push([`"${v}"`, i, x.contact ?? "", x.kind ? x.kind.auto : "", x.kind ? x.kind.truth : "", x.el ? x.el.v : "", x.el ? x.el.auto : "", x.el ? x.el.truth : "", x.sp ? x.sp.v : "", x.sp ? x.sp.auto : "", x.sp ? x.sp.truth : ""]); }
+  for (const [k, x] of Object.entries(L)) { const [v, i] = k.split("|"); rows.push([v, +i, x.contact ?? "", x.kind ? x.kind.auto : "", x.kind ? x.kind.truth : "", x.el ? x.el.v : "", x.el ? x.el.auto : "", x.el ? x.el.truth : "", x.sp ? x.sp.v : "", x.sp ? x.sp.auto : "", x.sp ? x.sp.truth : ""]); }
+  return rows;
+}
+// PC 개발판(dev_server.py, 127.0.0.1)에서는 답할 때마다 전체 답을 tennis-tool/tests/labels.json에 저장 (2026-12-21, 사용자 요청 'PC에서 답하면 바로 받기').
+//  공개판(github.io)에서는 아무것도 안 함. 서버가 없거나 실패해도 조용히 넘어감(답은 localStorage에 그대로).
+const DEV_HOST = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+function devSave() {
+  if (!DEV_HOST) return;
+  const rows = labelRows().map(r => Object.fromEntries(L_COLS.map((c, j) => [c, r[j]])));
+  fetch("/tests/labels.json", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ saved: new Date().toISOString(), n: rows.length, rows }) }).catch(() => {});
+}
+export async function labelCSV() {
+  const rows = [L_COLS, ...labelRows().map(r => [`"${r[0]}"`, ...r.slice(1)])];
   const d = new Date(), ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
   const file = new File(["\ufeff" + rows.map(r => r.join(",")).join("\n")], `테니스_판정정답_${ymd}.csv`, { type: "text/csv" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
