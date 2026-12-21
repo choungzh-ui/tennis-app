@@ -238,6 +238,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .hist details{width:100%;font-size:13px;color:#33413a}
 .hist summary{cursor:pointer;color:var(--brand2);font-weight:600}
 @media (max-width:380px){.modes{grid-template-columns:1fr}.cycle{grid-template-columns:1fr 1fr}}
+.check{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-weight:600}.check input{width:20px;height:20px;margin-top:2px;flex:none}.check .hint{display:block;font-weight:400}
 </style>
 </head>
 <body>
@@ -287,6 +288,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <div class="row"><button class="btn sm" id="selAll">모두</button><button class="btn sm" id="selNone">해제</button><button class="btn sm" id="sel10">처음 10개</button></div>
     <video class="prev" id="prev" hidden playsinline controls muted></video>
     <ul class="list" id="rallyList"></ul>
+    <label class="check"><input type="checkbox" id="isMatch" checked><span>경기 영상이에요<span class="hint">상대 서브를 받은 첫 샷에 서브 리턴 코칭을 해요. 레슨·연습이면 꺼 주세요.</span></span></label>
     <button class="btn pri" id="goRally">선택한 랠리 분석</button>
   </div>
 
@@ -408,7 +410,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 a31236df</span></footer>
+<footer><span id="ver">버전 911e1694</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -471,6 +473,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=a31236df"></script>
+<script type="module" src="app.js?v=911e1694"></script>
 </body>
 </html>

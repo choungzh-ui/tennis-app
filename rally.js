@@ -176,8 +176,9 @@ export function rallies(hits, cents, dur, { gap = 5.0, minHits = 3, pre = 2.5, p
     if (!rk.length) { dropped++; continue; }
     const a = Math.max(0, hits[rk[0]] - pre), b = Math.min(dur, hits[g[g.length - 1]] + post);
     const last = segs[segs.length - 1];
-    if (last && a <= last.b) { last.b = b; last.hits += g.length; last.racket += rk.length; }
-    else segs.push({ a, b, hits: g.length, racket: rk.length });
+    // hs = 구간 안 타구음 시각(원본 영상 초) — 서브 리턴 찾기용(2026-12-21). 다른 값은 rally_cut.py와 그대로.
+    if (last && a <= last.b) { last.b = b; last.hits += g.length; last.racket += rk.length; last.hs.push(...g.map(i => hits[i])); }
+    else segs.push({ a, b, hits: g.length, racket: rk.length, hs: g.map(i => hits[i]) });
   }
   return { segs, dropped };
 }

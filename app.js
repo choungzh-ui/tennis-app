@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=a31236df";
-import { findRallies, clock } from "./rally.js?v=a31236df";
-import { openCoach } from "./coach.js?v=a31236df";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=a31236df";
+import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=911e1694";
+import { findRallies, clock } from "./rally.js?v=911e1694";
+import { openCoach } from "./coach.js?v=911e1694";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=911e1694";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -352,6 +352,7 @@ async function findMatch(f) {
     status("랠리 찾는 중…");
     const mk = "m:" + fileId(f);  // 같은 경기 영상이면 랠리 찾기도 다시 안 함
     let r = await libGet("clips", mk).catch(() => null);
+    if (r && !r.segs.every(s => Array.isArray(s.hs))) r = null;  // 타구음 시각(hs)이 없는 옛 결과는 다시 찾음(서브 리턴용, 2026-12-21)
     if (!r) {
       r = await findRallies(V, { onStatus: status, onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
       libPut("clips", mk, { segs: r.segs, dur: r.dur, dropped: r.dropped, savedAt: Date.now() }).catch(e => console.warn(e));
@@ -410,8 +411,10 @@ $("goRally").onclick = async () => {
     try {
       const V = segment(match.V, s.a, s.b);
       const old = await libGet("clips", clipKey(match.file, [s.a, s.b])).catch(() => null);
-      if (old) { keep({ ...old.D }, V, urlOf(match.file), old.label, old.sub, match.file, [s.a, s.b]); setBar((i + 1) / sel.length); status(`이미 분석한 랠리 ${i + 1}/${sel.length}`); continue; }
-      const D = await analyzeInto(V, `${match.stem}_랠리${no}`, i, sel.length, { rally: s.no, start: clock(s.a) });
+      // 서브 리턴 (2026-12-21): 경기 영상이면 이 랠리의 타구음 시각을 영상 첫 프레임 기준 초로 넘김 → 리포트가 첫 샷이 리턴인지 봄
+      const ret = (D) => { D.match = $("isMatch").checked; D.hits = (s.hs || []).map(h => Math.round((h - (D.t0 || 0)) * 1000) / 1000).filter(h => h >= 0); return D; };
+      if (old) { keep(ret({ ...old.D }), V, urlOf(match.file), old.label, old.sub, match.file, [s.a, s.b]); setBar((i + 1) / sel.length); status(`이미 분석한 랠리 ${i + 1}/${sel.length}`); continue; }
+      const D = ret(await analyzeInto(V, `${match.stem}_랠리${no}`, i, sel.length, { rally: s.no, start: clock(s.a) }));
       keep(D, V, urlOf(match.file), `랠리 ${no}`, `${clock(s.a)} · ${(s.b - s.a).toFixed(0)}초`, match.file, [s.a, s.b]);
       analyzed++; clipSave(items[items.length - 1]);
       savePartial(sel.length);
