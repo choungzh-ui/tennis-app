@@ -420,6 +420,19 @@ function elbowVis(s) {
   const el = median(good.map(g => g[1])), rep = good.reduce((b, g) => Math.abs(g[1] - el) < Math.abs(b[1] - el) ? g : b);
   return { el, f: rep[0], n: good.length, vis: median(good.map(g => g[2])) };
 }
+// 테이크백 정점 손목 높이 (2026-12-21, 사용자 정답): 정점 ±0.1초 라켓 손목이 라켓 쪽 어깨보다 얼마나 위인지 ÷ H, 중앙값.
+//  정면 촬영에서는 라켓을 뒤로 뺄 때 팔이 카메라 반대쪽을 향해 굽힌 팔도 화면 각도는 140~165°로 펴져 보임.
+//  손이 어깨 높이(−0.05H 이상)에 있고 라켓 머리가 서 있으면 컴팩트(굽힘), 손이 어깨보다 아래로 내려가 라켓이 뒤로 누우면 폄.
+//  근거: 사용자 정답 12구 각도만 6/12 → 각도 또는 손목 높이 12/12, 일부러 굽힘·폄 섀도 52구 63% → 81%(정답에 안 쓴 자료).
+function wristTop(s) {
+  const top = s.backswing; if (top == null) return null;
+  const w = Math.round(0.1 * D.fps), v = [];
+  for (let f = Math.max(0, top - w); f <= top + w && f < D.n; f++) {
+    const sh = pt(f, h + "_sh"), wr = pt(f, h + "_wr");
+    if (sh && wr && sh[2] >= 0.5 && wr[2] >= 0.5) v.push((sh[1] - wr[1]) / D.Hpx);
+  }
+  return median(v);
+}
 function metrics(s) {
   const hf = holdFrames(s);
   const elOld = median(hf.map(elbow2d)), el3 = median(hf.map(elbow3d)), EV = elbowVis(s);
@@ -435,7 +448,7 @@ function metrics(s) {
     if (gy != null) ht = (gy - s.ball[1]) / D.Hpx + 0.04;
   }
   const finRaw = finishH(s.contact), knee = kneeLow(s.contact), hd = isGround(s) ? headMove(s.contact) : null;
-  return { el: miss || elAngle ? null : el, elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHold: spState() === "hold", setMiss: miss, elAngle,
+  return { el: miss || elAngle ? null : el, wh: miss || elAngle ? null : wristTop(s), elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHold: spState() === "hold", setMiss: miss, elAngle,
     fin: finRaw != null && finRaw >= FIN_MIN ? finRaw : null, finRaw, knee, head: hd ? hd.v : null, headF: hd ? hd.f : null, front: frontC(s), sv: SERVE_KINDS.includes(s.kind) ? serveM(s.contact) : null };
 }
 const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "초";
@@ -501,6 +514,9 @@ function ang(a, b, c) {
   return Math.acos(Math.max(-1, Math.min(1, dot / Math.sqrt(nu * nw)))) * 180 / Math.PI;
 }
 const ARM_WARN = 0.5;  // 위팔·아래팔 중 짧은 쪽이 기준 길이의 50% 미만이면 "참고만" (추정 기준)
+const WH_BENT = -0.05;  // 테이크백 정점 손목이 어깨보다 이 값(×H) 이상 위면 굽힘으로 봄 (wristTop 주석)
+// 포핸드 팔꿈치 판정: 화면 각도가 기준 이하 또는 손목이 어깨 높이. 판정 못 하면 null.
+const elBent = (m) => m.el == null ? null : m.el <= num("thEl") || (m.wh != null && m.wh >= WH_BENT);
 const f2 = (v) => v == null ? "–" : v.toFixed(2);
 const f0 = (v) => v == null ? "–" : Math.round(v) + "°";
 const pc = (v) => Math.round(v * 100) + "%";
@@ -530,10 +546,11 @@ function feedback(s, m, C) {
       const th = num("thEl"), gap = m.el - th;
       if (gap <= -20) out.push({ id: "elbow_ok", type: "g", lv: 2, title: "준비 자세가 아주 컴팩트해요", why: `팔꿈치 ${f0(m.el)}. 팔꿈치를 확실히 굽힌 채 라켓을 허리 옆으로 뺐어요.` });
       else if (gap <= 0) out.push({ id: "elbow_ok", type: "g", lv: 1, title: "준비 자세가 컴팩트해요", why: `팔꿈치 ${f0(m.el)}. 팔꿈치를 굽힌 채 라켓을 뒤로 뺐어요.` });
+      else if (elBent(m)) out.push({ id: "elbow_ok", type: "g", lv: 1, title: "준비 자세가 컴팩트해요", why: "라켓 머리를 세우고 손을 어깨 높이에 둔 채 짧게 뺐어요. 팔꿈치가 접혀 있다는 뜻이에요." });
       else {
         const lv = lvOf(gap, 15, 30);
         const tt = ["", "라켓을 뒤로 뺄 때 팔꿈치가 조금 펴져요", "라켓을 뒤로 뺄 때 팔이 많이 펴져요", "라켓을 뒤로 뺄 때 팔이 쭉 펴져요"][lv];
-        const ww = ["", `팔꿈치 ${f0(m.el)}, 기준(${th}°)보다 조금 펴졌어요. 조금만 더 접으면 돼요.`,
+        const ww = ["", `팔꿈치 ${f0(m.el)}, 기준(${th}°)보다 조금 펴졌고 손이 어깨보다 아래로 내려갔어요. 조금만 더 접으면 돼요.`,
           `팔꿈치 ${f0(m.el)} (180°가 완전히 편 팔). 라켓이 크게 돌아 타점이 늦어지기 쉬워요.`,
           `팔꿈치 ${f0(m.el)}, 거의 다 편 팔이에요. 라켓이 크게 돌아 타점이 늦어지고 공이 길게 나가기 쉬워요.`][lv];
         const late = m.holdS != null && m.holdS < 0.12;
@@ -542,7 +559,7 @@ function feedback(s, m, C) {
     }
     if (m.holdS != null && m.holdS >= 0.2) out.push({ id: "early", type: "g", title: "일찍 준비했어요", why: `라켓을 뒤로 빼고 ${m.holdS.toFixed(2)}초 기다렸어요. 서두르지 않고 칠 여유가 있었다는 뜻이에요.` });
   }
-  const elBad = s.kind === "포핸드" && m.el != null && m.el > num("thEl");
+  const elBad = s.kind === "포핸드" && elBent(m) === false;
   const kneeBad = m.knee != null && m.knee > KNEE_OK, lowBall = m.ht != null && m.ht < 0.35;
   if (m.spHold) out.push({ id: "sp_hold", type: "n", title: "이 앵글에서는 공과 몸 사이 거리를 판정하지 않아요", why: `${Math.abs(C.VIEW.yaw) > 60 ? "옆에서" : "비스듬하게"} 찍힌 영상(골반 방향 ${C.VIEW.yaw > 0 ? "+" : ""}${Math.round(C.VIEW.yaw)}°)이라 좌우 거리가 실제보다 짧게 찍혀요. 공 치는 쪽 정면 대각에서 찍으면 판정해요.` });
   else if (m.sp != null) {
@@ -771,7 +788,7 @@ const WEIGHTS = { "포핸드": { elbow: 35, space: 20, height: 15, ready: 10, fi
   "슬라이스": { space: 45, height: 30, knee: 25 } };  // 슬라이스 배점을 발리·드롭샷(직접 고른 경우)에도 씀
 function itemScores(s, m) {
   const it = {}, lo = num("thLo"), hi = num("thHi"), th = num("thEl");
-  if (s.kind === "포핸드" && m.el != null) it.elbow = m.el <= th ? 1 : clamp01(1 - (m.el - th) / 30);           // 기준+30°에서 0
+  if (s.kind === "포핸드" && m.el != null) it.elbow = elBent(m) ? 1 : clamp01(1 - (m.el - th) / 30);           // 기준+30°에서 0
   if (!m.spHold && m.sp != null) it.space = m.sp < lo ? clamp01(1 - (lo - m.sp) / 0.15) : m.sp > hi ? clamp01(1 - (m.sp - hi) / 0.15) : 1;  // 기준 밖 0.15H에서 0
   if (m.ht != null) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
   if (s.kind === "포핸드" && m.holdS != null) it.ready = clamp01(m.holdS / 0.2);                                // 0.2초 이상 기다리면 만점
@@ -901,7 +918,7 @@ function kindStats(rows) {
 function renderSummary() {
   const all = ALL.filter(s => !s.excl).map(evalShot);
   const fh = all.filter(x => x.s.kind === "포핸드" && x.m.el != null);
-  const bent = fh.filter(x => x.m.el <= num("thEl")).length;
+  const bent = fh.filter(x => elBent(x.m)).length;
   const nMiss = all.filter(x => x.s.kind === "포핸드" && x.m.setMiss).length;
   const nElOut = nMiss + all.filter(x => x.s.kind === "포핸드" && x.m.elAngle).length;
   const pct = fh.length ? Math.round(100 * bent / fh.length) : null;
@@ -986,7 +1003,7 @@ function renderSummary() {
         grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "" })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
-        m: { el: x.m.el, elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, head: x.m.head, headF: x.m.headF, front: x.m.front, sv: x.m.sv } })),
+        m: { el: x.m.el, wh: x.m.wh, elBent: elBent(x.m), elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, head: x.m.head, headF: x.m.headF, front: x.m.front, sv: x.m.sv } })),
       th: { el: num("thEl"), spLo: num("thLo"), spHi: num("thHi"), armWarn: ARM_WARN },
       cues: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, d.cue])),
       yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),
@@ -1057,7 +1074,7 @@ function renderShot(s) {
   el.querySelector(".shead").innerHTML = `${v != null ? `<span class="sc ${shotCls(sc)}">${v}<small>점</small></span>` : ""}<span class="n">${MULTI ? esc(clipName(C)) + " · " : ""}${s.i + 1}번째 샷</span><span class="chip">${esc(s.kind)}</span>${v != null ? `<span class="chip ${shotCls(sc)}">${shotGrade(sc)}</span>` : s.excl ? "" : `<span class="chip">${scRef ? "점수 없음 · 잰 항목이 적음" : isGround(s) ? "점수 없음 · 측정한 항목 없음" : "점수 없음 · 평가 안 하는 종류"}</span>`}<span class="hint">${C.t(s.contact)}${s.excl ? " · 집계에서 뺌" : ""}</span>`;
   el.querySelector(".fb").innerHTML = fb.map(x => `<li class="${x.type}"><b>${esc(x.title)}</b>${x.why ? `<br><span class="hint">${esc(x.why)}</span>` : ""}</li>`).join("");
   let g = "";
-  if (s.kind === "포핸드") g += gauge("준비 자세 팔꿈치", m.el, f0(m.el), 60, 180, 60, num("thEl"), "굽힘", "쭉 폄", m.el != null && m.el > num("thEl"));
+  if (s.kind === "포핸드") g += gauge("준비 자세 팔꿈치", m.el, f0(m.el) + (elBent(m) && m.el > num("thEl") ? " · 손 어깨 높이" : ""), 60, 180, 60, num("thEl"), "굽힘", "쭉 폄", elBent(m) === false);
   if (m.sv) {
     g += gauge("타점 높이 (코 위)", m.sv.reach, m.sv.reach == null ? "–" : "키의 " + pc(m.sv.reach), -0.1, 0.45, SV.reach, 0.45, "낮음", "높음", m.sv.reach != null && m.sv.reach < SV.reach);
     g += gauge("맞힐 때 팔꿈치", m.sv.ext, f0(m.sv.ext), 90, 180, SV.ext, 180, "굽힘", "쭉 폄", m.sv.ext != null && m.sv.ext < SV.ext);
@@ -1067,7 +1084,7 @@ function renderShot(s) {
     g += gauge("타점 높이", m.ht, f2(m.ht), 0, 1.1, 0.4, 0.8, "발", "머리 위", m.ht != null && (m.ht > 0.85 || m.ht < 0.35));
   }
   el.querySelector(".gauges").innerHTML = g + scoreLine(sc || scRef, m);
-  const isFH = s.kind === "포핸드", armOk = m.el != null && m.el <= num("thEl");
+  const isFH = s.kind === "포핸드", armOk = elBent(m) === true;
   drawFrame($("cvA" + k), s, s.backswing, { angle: isFH ? C.elbow2d(s.backswing) : null, armColor: isFH && !m.setMiss ? (armOk ? "#2ecc71" : "#ff3355") : "#ffffff" });
   drawFrame($("cvB" + k), s, s.contact, { contact: true, armColor: "#ffffff" });
   $("kind" + k).value = s.kind;
@@ -1213,7 +1230,7 @@ function build() {
     ALL.forEach(s => {
       const { C, m, fb, sc } = evalShot(s), VIEW = C.VIEW;
       rows.push([C.D.video, s.i + 1, s.kind, s.kind_auto, kindLabel(s) != null ? 1 : 0, s.excl ? 1 : 0, C.t(s.contact).replace("초", ""), C.t(s.backswing).replace("초", ""), m.holdS == null ? "" : m.holdS.toFixed(2),
-        m.elRaw == null ? "" : m.elRaw.toFixed(1), m.el3 == null ? "" : m.el3.toFixed(1), s.kind === "포핸드" && (m.setMiss || m.elAngle) ? "판정 제외" : s.kind === "포핸드" && m.el != null ? (m.el <= num("thEl") ? "굽힘" : "폄") : "",
+        m.elRaw == null ? "" : m.elRaw.toFixed(1), m.el3 == null ? "" : m.el3.toFixed(1), s.kind === "포핸드" && (m.setMiss || m.elAngle) ? "판정 제외" : s.kind === "포핸드" && m.el != null ? (elBent(m) ? "굽힘" : "폄") : "",
         m.sp == null ? "" : m.sp.toFixed(3), m.ht == null ? "" : m.ht.toFixed(3), sc ? sc.score : "", sc ? '"' + sc.keys.map(k => `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}`).join(" / ") + '"' : "",
         '"' + fb.map(x => (x.type === "g" ? "+" : x.type === "r" ? "-" : "") + x.title).join(" / ") + '"',
         VIEW ? VIEW.yaw : "", C.spState(), m.av == null ? "" : m.av.toFixed(2)]);

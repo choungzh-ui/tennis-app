@@ -335,7 +335,7 @@ const L_KEY = "tennis-labels";
 const loadL = () => { const v = load(L_KEY); return v && !Array.isArray(v) ? v : {}; };  // load()의 기본값은 배열이라 객체로
 const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "서브", "스매시", "발리", "드롭샷"];
 let sessNow = null;
-const elAuto = (x, th) => x.kind !== "포핸드" || x.m.el == null || x.m.setMiss || x.m.elAngle ? null : x.m.el <= th.el ? "bent" : "straight";
+const elAuto = (x, th) => x.kind !== "포핸드" || x.m.el == null || x.m.setMiss || x.m.elAngle ? null : (x.m.elBent != null ? x.m.elBent : x.m.el <= th.el) ? "bent" : "straight";
 const spAuto = (x, th) => x.m.sp == null || x.m.spHold ? null : x.m.sp < th.spLo ? "close" : x.m.sp > th.spHi ? "far" : "ok";
 const EL_TXT = { bent: "굽힘", straight: "폄" }, SP_TXT = { close: "가까움", ok: "알맞음", far: "멂" };
 function labelHTML(x, sess) {

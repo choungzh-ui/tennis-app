@@ -1,4 +1,4 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=8c1b70a5";
+import { taskState, checksOf, TASKS } from "./results.js?v=52a86825";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -299,7 +299,8 @@ export function openCoach(sess, clip, start = null) {
     if (x.kind !== "포핸드") return null;
     if (x.m.setMiss || x.m.elAngle) return { c: "n", t: "이 장면에선 팔꿈치를 못 재요" };
     if (x.m.el == null) return { c: "n", t: "팔꿈치가 잘 안 보였어요" };
-    const ok = x.m.el <= th.el, lv = (x.fb.find(f => f.id === "elbow") || {}).lv || 0;
+    const ok = x.m.elBent != null ? x.m.elBent : x.m.el <= th.el, lv = (x.fb.find(f => f.id === "elbow") || {}).lv || 0;
+    if (ok && x.m.el > th.el) return { c: "g", t: "손 어깨 높이 ✓ 라켓 세워 짧게 준비" };  // 정면 촬영: 각도는 펴져 보여도 손이 어깨 높이면 굽힘 (템플릿 wristTop)
     return { c: ok ? "g" : "r", t: ok ? `팔꿈치 ${Math.round(x.m.el)}° ✓ ${x.m.el <= th.el - 20 ? "확실히 굽혀서 준비" : "굽혀서 준비"}` : `팔꿈치 ${Math.round(x.m.el)}° ! ${["팔이 펴졌어요", "조금 펴졌어요", "많이 펴졌어요", "쭉 펴졌어요"][lv]} (기준 ${th.el}° 이하)` };
   }
   function verdictSv(x) {
@@ -424,7 +425,7 @@ export function openCoach(sess, clip, start = null) {
     if (phase === "cue") {
       const cu = x.kind === "포핸드" ? cues.elbow : isBH(x.kind) ? cues.far : isServe(x.kind) ? cues.toss : isSliceLike(x.kind) ? cues.knee : "";
       cue(isScoredK(x.kind) ? `<span>다음 샷 · ${kindTxt}</span><b>${esc(unq(cu || ""))}</b>` : `<span>${kindTxt}</span><b>채점하지 않는 샷이에요</b>`);
-      const look = x.kind === "포핸드" ? `준비 자세에서 팔꿈치를 볼게요 (${th.el}° 이하면 굽힘)` : isServe(x.kind) ? "토스 팔·트로피 자세·타점 높이·무릎·마무리를 볼게요" : isSliceLike(x.kind) ? "공과의 거리·타점 높이·무릎을 볼게요" : isBH(x.kind) ? `공과 몸 사이 거리를 볼게요 (키의 ${Math.round(100 * th.spLo)}~${Math.round(100 * th.spHi)}%)` : "아직 채점하지 않는 샷이에요";
+      const look = x.kind === "포핸드" ? "준비 자세에서 팔꿈치를 볼게요" : isServe(x.kind) ? "토스 팔·트로피 자세·타점 높이·무릎·마무리를 볼게요" : isSliceLike(x.kind) ? "공과의 거리·타점 높이·무릎을 볼게요" : isBH(x.kind) ? `공과 몸 사이 거리를 볼게요 (키의 ${Math.round(100 * th.spLo)}~${Math.round(100 * th.spHi)}%)` : "아직 채점하지 않는 샷이에요";
       card("다음 샷 · " + kindTxt, esc(look), isScoredK(x.kind) ? "영상 위 큐를 떠올리며 보세요" : "");
       // 큐는 매번 말하지 않음: 그 종류 첫 샷이거나, 앞 같은 종류 샷에서 그 점을 고쳐야 했을 때만 (코치가 필요할 때 한 번 더 짚어 주듯)
       const k = all.findIndex(a => a.ci === x.ci && a.i === x.i), prevSame = all.slice(0, k).reverse().find(a => isScoredK(a.kind) && grpOf(a.kind) === grpOf(x.kind));
