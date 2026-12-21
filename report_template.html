@@ -448,6 +448,7 @@ const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "�
 //  - 양손/한손 백핸드: 접촉 때 두 손목 거리 < 0.12H면 양손 (analyze.py classify와 같은 기준).
 //  - 발리·드롭샷: 자동 판별 안 함(직접 고르기만).
 const SLICE_DROP = 0.10;
+const SERVE_GAP = 5;  // 초, refineKind 서브/스매시
 const o = h === "r" ? "l" : "r";
 function frameAt(tsec) { let b = 0; for (let f = 0; f < D.n; f++) if (Math.abs(D.ts[f] - tsec) < Math.abs(D.ts[b] - tsec)) b = f; return b; }
 function wristDrop(c) {
@@ -461,7 +462,13 @@ function wristDrop(c) {
 }
 function refineKind(s0) {
   const k = s0.kind, c = s0.contact_auto != null ? s0.contact_auto : s0.contact;
-  if (k === "서브/스매시") return D.shots.every(x => (x.contact_auto != null ? x.contact_auto : x.contact) >= c) ? "서브" : "스매시";
+  // 서브 = 앞 샷이 없거나 앞 샷과 5초 넘게 떨어짐(폴트 뒤 두 번째 서브도 서브), 스매시 = 랠리 중(앞 샷 5초 안).
+  // 2026-12-21 사용자 정답: 레슨 213431 랠리04 #1(두 번째 서브)이 '스매시'로 나옴. 앞 샷 간격: 스매시 3.1·3.1·3.6초, 두 번째 서브 6.5·6.6·13.0초(눈 확인).
+  if (k === "서브/스매시") {
+    const sec = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, ca = (x) => x.contact_auto != null ? x.contact_auto : x.contact;
+    const prev = D.shots.map(ca).filter(f => f < c);
+    return !prev.length || sec(c) - sec(Math.max(...prev)) > SERVE_GAP ? "서브" : "스매시";
+  }
   if (k !== "포핸드" && k !== "백핸드") return k;
   const drop = wristDrop(c);
   if (drop != null && drop >= SLICE_DROP) return "슬라이스";
