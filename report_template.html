@@ -208,7 +208,11 @@ const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이�
 const SP_YAW = 30;  // 공과 몸 사이 거리는 골반 방향 ±30° 안에서만 판정 (추정 기준)
 const FIN_OK = 0, FIN_MIN = -0.2, KNEE_OK = 0.92;
 const RET_WAIT_OK = 0.92, RET_GAP = [0.6, 2.0];  // 서브 리턴 (2026-12-21): 기다릴 때 낮은 자세 기준(추정, 접촉 때 무릎 기준과 같은 값), 상대 서브 소리 → 리턴 접촉 간격(경기 12구 1.1~1.5초)
-const HEAD_OK = 0.06, FRONT_OK = 0.10, FRONT_YAW = 65;  // 머리 고정·앞에서 맞히기 기준 (2026-12-20, 추정, 점수에는 안 넣음 — 아래 headMove 위 설명)  // 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
+const HEAD_OK = 0.06, FRONT_OK = 0.10, FRONT_YAW = 65;  // 머리 고정·앞에서 맞히기 기준 (2026-12-20, 추정. 머리 고정은 2026-12-21부터 점수에 넣음 — 아래 WEIGHTS 위 설명)
+// 어깨 돌리기 (유닛 턴, 2026-12-21 사용자 요청 '점수 카테고리 늘리기'): 테이크백 정점 ±0.05초 두 어깨 화면 가로 폭 ÷ 그 영상 어깨 폭 90백분위(정면을 볼 때).
+//  1 = 가슴이 카메라(네트) 쪽 그대로, 0 = 완전히 옆으로 돎. 폭 ≈ cos(회전각)이라 0.70 ≈ 45° 이상 돎 = 통과, 0.95(≈18°)에서 0점. 정면 촬영(|yaw|≤30°)에서만(거리와 같은 조건).
+//  근거: 정면 포핸드 151구 중앙값 0.75(p10 0.46·p90 0.91). 가장 작은 6구 = 옆으로 돈 테이크백, 1.0 근처 6구 = 가슴이 정면인 채 팔로만 뺌(눈 확인, 2구는 선수 아닌 장면). 기준은 추정.
+const TURN_OK = 0.70, TURN_ZERO = 0.95;  // 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
 // 서브·스매시·슬라이스 채점 (2026-12-19, 사용자 요청 '서브도 채점, 샷 종류별로 채점'). 기준은 12/18 경기 서브 14구·스매시·연습 서브 분포와 프레임 눈 확인으로 정한 추정값.
 const SERVE_KINDS = ["서브", "스매시"], SLICE_LIKE = ["슬라이스", "발리", "드롭샷"];
 // 처음엔 '최소 자세' 기준(타점 0.20·토스 0.15·무릎 0.90)이라 경기 서브 13구 평균 99.7점 → 구분이 안 됨. 교과서 자세 기준으로 다시 잡음 (추정):
@@ -325,6 +329,21 @@ function finishH(c) {
     if (w && sh != null) { const v = (sh - w[1]) / D.Hpx; if (best == null || v > best) best = v; }
   }
   return best;
+}
+let SHW_REF;  // 정면을 볼 때 어깨 폭(÷H), 영상마다 한 번
+function shRef() {
+  if (SHW_REF !== undefined) return SHW_REF;
+  const w = [];
+  for (let f = 0; f < D.n; f++) { const a = pv(f, "l_sh"), b = pv(f, "r_sh"); if (a && b) w.push(Math.abs(a[0] - b[0]) / D.Hpx); }
+  w.sort((x, y) => x - y);
+  return (SHW_REF = w.length >= 30 ? w[Math.floor(0.9 * (w.length - 1))] : null);
+}
+function turnR(s) {
+  if (!isGround(s) || s.backswing == null || spState() === "hold") return null;
+  const ref = shRef(); if (!ref) return null;
+  const k = Math.max(1, Math.round(0.05 * D.fps)), v = [];
+  for (let f = s.backswing - k; f <= s.backswing + k; f++) { if (f < 0 || f >= D.n) continue; const a = pv(f, "l_sh"), b = pv(f, "r_sh"); if (a && b) v.push(Math.abs(a[0] - b[0]) / D.Hpx / ref); }
+  return v.length ? median(v) : null;
 }
 function headMove(c) {
   const rel = (f) => { const n = pv(f, "nose"), a = pv(f, "l_sh"), b = pv(f, "r_sh"); return n && a && b ? [(n[0] - (a[0] + b[0]) / 2) / D.Hpx, (n[1] - (a[1] + b[1]) / 2) / D.Hpx] : null; };
@@ -470,9 +489,9 @@ function metrics(s) {
     if (cx != null) sp = Math.abs(s.ball[0] - cx) / D.Hpx;
     if (gy != null) ht = (gy - s.ball[1]) / D.Hpx + 0.04;
   }
-  const finRaw = finishH(s.contact), knee = kneeLow(s.contact), hd = isGround(s) ? headMove(s.contact) : null;
+  const finRaw = finishH(s.contact), knee = kneeLow(s.contact), hd = isGround(s) || SLICE_LIKE.includes(s.kind) ? headMove(s.contact) : null;
   return { el: miss || elAngle ? null : el, wh: miss || elAngle ? null : wristTop(s), elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHold: spState() === "hold", setMiss: miss, elAngle,
-    fin: finRaw != null && finRaw >= FIN_MIN ? finRaw : null, finRaw, knee, head: hd ? hd.v : null, headF: hd ? hd.f : null, front: frontC(s), sv: SERVE_KINDS.includes(s.kind) ? serveM(s.contact) : null, ret: retInfo(s) };
+    fin: finRaw != null && finRaw >= FIN_MIN ? finRaw : null, finRaw, knee, head: hd ? hd.v : null, headF: hd ? hd.f : null, turn: turnR(s), front: frontC(s), sv: SERVE_KINDS.includes(s.kind) ? serveM(s.contact) : null, ret: retInfo(s) };
 }
 const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "초";
 // ---------- 샷 종류 세분 (2026-12-19) ----------
@@ -616,6 +635,14 @@ function feedback(s, m, C) {
         why: `칠 때 골반 높이가 곧게 섰을 때의 ${pc(m.knee)}였어요(기준 ${pc(KNEE_OK)} 이하). ${["", "무릎을 조금만 더 굽히면 돼요.", "다리를 안 쓰면 팔로만 치게 되고 공 높이 변화에 대처하기 어려워요.", "몸이 위아래로 흔들리고 팔에 힘이 몰려요."][lv]}` });
     }
   }
+  if (m.turn != null && isGround(s)) {
+    if (m.turn <= TURN_OK) out.push({ id: "turn_ok", type: "g", title: "어깨를 돌려서 준비했어요", why: `라켓을 뺄 때 어깨가 정면을 볼 때 폭의 ${pc(m.turn)}로 좁아졌어요(옆으로 돌았다는 뜻). 몸통이 꼬였다 풀리며 팔 힘을 덜 써도 공이 나가요.` });
+    else {
+      const lv = lvOf(m.turn - TURN_OK, 0.08, 0.16);
+      out.push({ id: "turn", type: "r", lv, title: ["", "어깨를 조금 더 돌려요", "어깨가 덜 돌았어요", "가슴이 정면인 채 팔로만 뺐어요"][lv],
+        why: `라켓을 뺄 때 어깨 폭이 정면을 볼 때의 ${pc(m.turn)}였어요(기준 ${pc(TURN_OK)} 이하 = 45° 이상 돎). ${["", "옆구리를 반 뼘만 더 돌리면 돼요.", "몸이 안 돌면 팔로만 휘두르게 되어 힘이 안 실리고 팔이 빨리 지쳐요.", "팔로만 라켓을 빼면 스윙이 커지고 타점이 매번 달라져요. 라켓보다 어깨가 먼저 돌아야 해요."][lv]}` });
+    }
+  }
   if (m.head != null) {
     if (m.head <= HEAD_OK) out.push({ id: "head_ok", type: "g", title: "공 맞는 순간 머리를 고정했어요", why: `친 뒤 0.2초 동안 머리가 키의 ${pc(m.head)}만 움직였어요. 맞는 자리를 끝까지 보고 있어서 라켓면이 흔들리지 않아요.` });
     else {
@@ -671,6 +698,7 @@ const GOOD_TXT = {
   height_ok: ["좋은 높이에서 쳤어요", "허리~가슴 높이, 힘을 싣기 가장 좋은 높이예요."],
   finish_ok: ["끝까지 휘둘러요", "공을 친 뒤 라켓이 어깨 위까지 올라가요."],
   knee_ok: ["낮은 자세로 쳐요", "무릎을 굽혀 다리로 몸을 받쳤어요."],
+  turn_ok: ["어깨를 돌려 준비해요", "라켓을 뺄 때 몸통이 옆으로 돌았어요."],
   head_ok: ["공 맞을 때 머리를 고정해요", "친 뒤에도 맞는 자리를 보고 있어요."],
   front_ok: ["공을 몸 앞에서 맞혀요", "옆에서 보면 타점이 몸보다 앞에 있어요."],
   retlow_ok: ["서브 리턴을 낮은 자세로 기다려요", "상대가 서브할 때 무릎을 굽히고 있어 첫 발이 빨라요."],
@@ -689,6 +717,7 @@ const BAD_TXT = {
   low: ["낮은 공을 무릎 아래에서 쳤어요", "무릎을 더 굽혀서 공 높이까지 몸을 낮춰야 해요."],
   finish: ["스윙이 중간에 멈춰요", "공을 친 뒤 라켓이 어깨 높이까지 못 올라가요. 공이 짧아지고 네트에 걸리기 쉬워요."],
   knee: ["곧게 선 채로 쳐요", "무릎을 펴고 쳐서 팔로만 힘을 내요."],
+  turn: ["어깨가 안 돌고 팔로만 라켓을 빼요", "가슴이 네트를 본 채 팔로만 라켓을 빼서 몸통 힘이 안 실려요. 라켓보다 어깨를 먼저 돌려요."],
   head: ["치자마자 머리가 공을 따라가요", "공이 어디로 가는지 먼저 보려다 어깨가 같이 열려요. 맞는 자리를 0.2초 더 봐요."],
   front: ["타점이 늦어요", "공이 몸 옆이나 뒤에서 맞아요. 준비를 일찍 끝내고 앞에서 맞혀요."],
   retlow: ["서브 리턴을 선 채로 기다려요", "곧게 서 있다가 움직이면 첫 발이 늦어요. 무릎을 굽히고 기다렸다가 상대가 칠 때 스플릿 스텝."],
@@ -760,6 +789,24 @@ const DRILLS = {
     ],
     pass: (r) => `성공 기준: '무릎 굽혀 낮게' 친 샷이 70% 이상. 지금은 ${r}.`,
   },
+  turn: {
+    title: "어깨 먼저 돌리기 (유닛 턴)", cue: "“공이 보이면 라켓보다 어깨가 먼저 옆으로”",
+    why: "팔로만 라켓을 빼면 몸통 힘을 못 쓰고 스윙이 커져요. 공이 오는 걸 보자마자 두 손으로 라켓을 든 채 어깨를 옆으로 돌리면, 라켓은 저절로 뒤로 가고 몸이 꼬였다 풀리며 힘이 실려요.",
+    steps: [
+      ["1단계 · 유닛 턴 섀도", ["준비 자세에서 '턴' 하고 말하며 두 손으로 라켓을 든 채 어깨를 옆으로 돌려요.", "앞 어깨가 네트를, 등이 반쯤 옆 펜스를 보면 1초 멈춰요.", "10회 × 3세트."]],
+      ["2단계 · 피딩", ["파트너가 공을 치는 순간 '턴'을 말하며 어깨부터 돌려요.", "10구. 라켓을 팔로 먼저 빼면 다시."]],
+    ],
+    pass: (r) => `성공 기준: '어깨 돌려 준비'가 70% 이상. 지금은 ${r}.`,
+  },
+  head: {
+    title: "맞는 자리 끝까지 보기", cue: "“친 뒤에도 맞은 자리를 0.2초 더 본다”",
+    why: "공이 어디로 가는지 먼저 보려고 고개를 들면 어깨가 같이 열려 라켓면이 흔들려요. 맞는 자리에 시선을 두면 몸이 제자리에서 돌아 타점이 일정해져요.",
+    steps: [
+      ["1단계 · 드롭 피드", ["공을 떨어뜨려 치고, 친 뒤 '하나' 셀 때까지 맞은 자리를 봐요.", "10구."]],
+      ["2단계 · 랠리", ["랠리하면서 칠 때마다 맞은 자리를 보고 나서 고개를 들어요.", "10구."]],
+    ],
+    pass: (r) => `성공 기준: '머리 고정'이 70% 이상. 지금은 ${r}.`,
+  },
   toss: {
     title: "토스 팔 끝까지 뻗기", cue: "“토스한 손은 하늘을 가리킨 채로”",
     why: "토스한 팔이 일찍 내려오면 몸이 앞으로 숙여지고 토스 위치도 흔들려요. 팔을 위로 뻗은 채 두면 몸이 위로 열리고 공을 끝까지 봐요.",
@@ -796,7 +843,7 @@ const DRILLS = {
     pass: (r) => `성공 기준: '끝까지 마무리'가 서브의 70% 이상. 지금은 ${r}.`,
   },
 };
-const PRIORITY = ["elbow", "far", "close", "finish", "knee", "high", "low", "toss", "reach", "trophy", "sknee", "follow", "ext", "head", "front", "retlow"];  // head·front·retlow는 점수 제외(훈련 순위에는 안 나오고 고칠 점 목록에만)  // ext는 훈련 'reach'에 묶임(고칠 점 목록용) // 현재 과제 순서 (① 포핸드 테이크백, ② 백핸드 거리)
+const PRIORITY = ["elbow", "far", "close", "turn", "finish", "knee", "head", "high", "low", "toss", "reach", "trophy", "sknee", "follow", "ext", "front", "retlow"];  // front·retlow는 점수 제외(훈련 순위에는 안 나오고 고칠 점 목록에만). turn·head는 2026-12-21부터 점수에 들어감  // ext는 훈련 'reach'에 묶임(고칠 점 목록용) // 현재 과제 순서 (① 포핸드 테이크백, ② 백핸드 거리)
 
 // ---------- 샷 점수 (100점 만점, 2026-12-19) ----------
 // 새 지표 없이 위 판정 항목만 씀. 항목 점수 = 기준 안 100%, 기준을 벗어난 만큼 줄어 아래 '0점 지점'에서 0%.
@@ -809,6 +856,8 @@ const ITEMS = {
   ready: { label: "준비 시간 (포핸드)", short: "준비" },
   finish: { label: "피니시 높이 (어깨 위까지)", short: "피니시" },
   knee: { label: "낮은 자세 (무릎)", short: "무릎" },
+  turn: { label: "어깨 돌리기 (준비할 때)", short: "어깨 회전" },
+  head: { label: "머리 고정 (칠 때)", short: "머리" },
   reach: { label: "타점 높이 (서브·스매시)", short: "타점" },
   ext: { label: "맞힐 때 팔 펴짐 (서브·스매시)", short: "팔 펴짐" },
   toss: { label: "토스 팔 (서브·스매시)", short: "토스 팔" },
@@ -818,20 +867,25 @@ const ITEMS = {
 };
 // 2026-12-19 피니시·무릎 추가: 과제 항목(포핸드 팔꿈치, 백핸드 거리)이 여전히 가장 크게. 이전 배점 = 포핸드 팔꿈치 40·거리 30·높이 20·준비 10, 백핸드 거리 60·높이 40.
 // 2026-12-21 점수 타당성 점검(사용자 요청): 준비 시간(10점)은 포핸드 197구 중 196구가 만점이라 점수에 정보가 없음 → 점수에서 빼고(피드백은 그대로) 그 10점을 과제 ① 팔꿈치로.
-const WEIGHTS = { "포핸드": { elbow: 45, space: 20, height: 15, finish: 10, knee: 10 }, "백핸드": { space: 45, height: 25, finish: 15, knee: 15 },
+// 2026-12-21 사용자 '점수가 너무 후함, 카테고리 늘리기': 포핸드 중앙값 87~96점·절반이 '아주 좋음'이었음. 원인 = 자주 못 넘는 무릎(포핸드 33% 통과)·머리(73%)가 점수에 작거나 없고,
+//  기준을 못 넘어도 부분 점수가 커서. → 어깨 돌리기(turn)·머리 고정(head)을 점수에 넣고, 기준을 못 넘은 항목은 최대 절반(FAIL_MAX).
+//  모의 계산(161개 리포트): 레슨 포핸드 평균 80.9→74.3·'아주 좋음' 51→24%, 경기 포핸드 82.3→76.4·66→46%. 옆 촬영 연습 영상은 어깨 회전을 못 재서 거의 그대로. 배점은 추정.
+const WEIGHTS = { "포핸드": { elbow: 30, turn: 15, space: 15, knee: 10, head: 10, finish: 10, height: 10 }, "백핸드": { space: 30, turn: 15, knee: 15, head: 15, finish: 10, height: 15 },
   "서브": { reach: 25, ext: 15, toss: 20, trophy: 15, sknee: 15, follow: 10 }, "스매시": { reach: 30, ext: 20, toss: 15, trophy: 15, sknee: 10, follow: 10 },
-  "슬라이스": { space: 45, height: 30, knee: 25 } };  // 슬라이스 배점을 발리·드롭샷(직접 고른 경우)에도 씀
-const EL_FAIL_MAX = 0.6;
+  "슬라이스": { space: 35, height: 20, knee: 25, head: 20 } };  // 슬라이스 배점을 발리·드롭샷(직접 고른 경우)에도 씀
+const FAIL_MAX = 0.5;
 // 점수의 핵심 항목 (2026-12-21): 이 항목을 못 재면 점수를 내지 않음(내역만). 옆 앵글 백핸드처럼 과제 항목 없이 나머지로 100점 환산하면 영상끼리 비교가 안 됨.
 const CORE = { "포핸드": "elbow", "백핸드": "space", "슬라이스": "space" };
 function itemScores(s, m) {
   const it = {}, lo = num("thLo"), hi = num("thHi"), th = num("thEl");
   // 굽힘 판정이면 1, 폄 판정이면 각도로 줄되 최대 60% (2026-12-21: 손목 높이 규칙으로 '폄'인데 각도가 기준 근처면 4~8점만 잃던 문제 — 사용자 정답 '폄' 4구 평균이 '굽힘'보다 5점만 낮았음)
-  if (s.kind === "포핸드" && m.el != null) it.elbow = elBent(m) ? 1 : Math.min(EL_FAIL_MAX, clamp01(1 - (m.el - th) / 30));  // 기준+30°에서 0
+  if (s.kind === "포핸드" && m.el != null) it.elbow = elBent(m) ? 1 : clamp01(1 - (m.el - th) / 30);  // 기준+30°에서 0
   if (!m.spHold && m.sp != null) it.space = m.sp < lo ? clamp01(1 - (lo - m.sp) / 0.15) : m.sp > hi ? clamp01(1 - (m.sp - hi) / 0.15) : 1;  // 기준 밖 0.15H에서 0
   if (m.ht != null) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
   if (m.fin != null) it.finish = m.fin >= FIN_OK ? 1 : clamp01(1 - (FIN_OK - m.fin) / 0.15);                   // 어깨보다 0.15H 아래에서 0
   if (m.knee != null) it.knee = m.knee <= KNEE_OK ? 1 : clamp01(1 - (m.knee - KNEE_OK) / 0.1);                 // 1.02(곧게 섬)에서 0
+  if (m.turn != null) it.turn = m.turn <= TURN_OK ? 1 : clamp01((TURN_ZERO - m.turn) / (TURN_ZERO - TURN_OK));   // 0.95(≈18°만 돎)에서 0
+  if (m.head != null) it.head = m.head <= HEAD_OK ? 1 : clamp01(1 - (m.head - HEAD_OK) / 0.08);  // 0.14H에서 0
   const v = m.sv;  // 서브·스매시: 기준 안 1, 아래 '0점 지점'까지 선형 (추정)
   if (v) {
     if (v.reach != null) it.reach = v.reach >= SV.reach ? 1 : clamp01((v.reach - 0.10) / (SV.reach - 0.10));  // 코 위 0.10H에서 0
@@ -841,8 +895,9 @@ function itemScores(s, m) {
     if (v.sknee != null) it.sknee = v.sknee <= SV.knee ? 1 : clamp01((0.95 - v.sknee) / (0.95 - SV.knee));   // 0.95(거의 안 굽힘)에서 0
     if (v.follow != null) it.follow = v.follow >= SV.follow ? 1 : clamp01(1 + v.follow / 0.2);               // 골반 위 0.2H에서 0
     // 기준을 겨우 못 넘은 경우 '고칠 점'인데 반올림으로 100점이 되지 않게: 못 넘으면 그 항목은 최대 90%
-    for (const k of ["reach", "ext", "toss", "trophy", "sknee", "follow"]) if (it[k] != null && it[k] < 1) it[k] = Math.min(it[k], 0.9);
   }
+  // 기준을 못 넘은 항목은 최대 절반 (2026-12-21, 위 WEIGHTS 설명. 이전: 팔꿈치 60%·서브 90%·나머지 제한 없음)
+  for (const k in it) if (it[k] < 1) it[k] = Math.min(it[k], FAIL_MAX);
   return it;
 }
 function score(s, m) {
@@ -862,6 +917,7 @@ function score(s, m) {
   if (loss.space) add(m.sp > num("thHi") ? "far" : "close", loss.space, false);
   if (loss.height) add(m.ht > 0.8 ? "high" : "low", loss.height);
   if (loss.finish) add("finish", loss.finish); if (loss.knee) add("knee", loss.knee);
+  if (loss.turn) add("turn", loss.turn); if (loss.head) add("head", loss.head);
   add("reach", (loss.reach || 0) + (loss.ext || 0)); for (const k of ["toss", "trophy", "sknee", "follow"]) add(k, loss[k] || 0);
   const ref = [];
   if (avail < full) ref.push(`${full}점 중 ${avail}점어치 항목만 측정`);
@@ -969,7 +1025,7 @@ function renderSummary() {
   const nF = all.filter(x => x.s.kind === "포핸드").length;
   const nB = all.filter(x => isBH(x.s.kind)).length;
   const nFin = all.filter(x => isGround(x.s) && x.m.fin != null).length, nKnee = all.filter(x => isGround(x.s) && x.m.knee != null).length;
-  const GRP = [["elbow", "elbow_ok"], ["close", "far", "space_ok"], ["high", "low", "height_ok"], ["finish", "finish_ok"], ["knee", "knee_ok"], ["head", "head_ok"], ["front", "front_ok"], ["retlow", "retlow_ok"], ["reach", "reach_ok"], ["ext", "ext_ok"], ["toss", "toss_ok"], ["trophy", "trophy_ok"], ["sknee", "sknee_ok"], ["follow", "follow_ok"]];
+  const GRP = [["elbow", "elbow_ok"], ["close", "far", "space_ok"], ["high", "low", "height_ok"], ["finish", "finish_ok"], ["knee", "knee_ok"], ["turn", "turn_ok"], ["head", "head_ok"], ["front", "front_ok"], ["retlow", "retlow_ok"], ["reach", "reach_ok"], ["ext", "ext_ok"], ["toss", "toss_ok"], ["trophy", "trophy_ok"], ["sknee", "sknee_ok"], ["follow", "follow_ok"]];
   const denom = (id) => { if (id === "early") return nF - nMiss; const g = GRP.find(g => g.includes(id)); return g ? all.filter(x => x.fb.some(f => g.includes(f.id))).length : nF + nB; };  // 그 항목을 판정한 샷 수
   const bads = PRIORITY.filter(id => cnt[id]).map(id => ({ id, n: cnt[id], d: denom(id) }));
   const goods = Object.keys(GOOD_TXT).filter(id => cnt[id]).map(id => ({ id, n: cnt[id], d: denom(id) })).sort((a, b) => b.n / b.d - a.n / a.d);
@@ -980,7 +1036,7 @@ function renderSummary() {
   if (top.length) {
     const b = top[0];
     f.className = "focus";
-    f.innerHTML = `<div class="k">이번 주 고칠 1가지</div><div class="t">${esc(DRILLS[b.id].title)}</div><p>${esc(BAD_TXT[b.id][0])}. 샷 하나에 평균 ${b.avg.toFixed(1)}점을 여기서${b.id === "elbow" ? "(팔꿈치·준비 시간)" : ""} 잃었어요(잃은 점수의 ${Math.min(100, Math.round(100 * b.avg / Math.max(lossTot, 1e-9)))}%). ${esc(BAD_TXT[b.id][1])}</p>${b.weak >= 0.5 ? `<p class="caution">단, 이 판단의 근거(잃은 점수)의 ${Math.round(100 * b.weak)}%가 ${b.id === "elbow" ? "팔이 화면에서 짧게 찍힌" : "비스듬한 앵글에서 잰"} 샷에서 나왔어요. 앵글 때문에 실제보다 나쁘게 나왔을 수 있으니, 훈련 전에 공 치는 쪽 정면 대각에서 한 번 더 찍어 확인하세요.</p>` : ""}`;
+    f.innerHTML = `<div class="k">이번 주 고칠 1가지</div><div class="t">${esc(DRILLS[b.id].title)}</div><p>${esc(BAD_TXT[b.id][0])}. 샷 하나에 평균 ${b.avg.toFixed(1)}점을 여기서 잃었어요(잃은 점수의 ${Math.min(100, Math.round(100 * b.avg / Math.max(lossTot, 1e-9)))}%). ${esc(BAD_TXT[b.id][1])}</p>${b.weak >= 0.5 ? `<p class="caution">단, 이 판단의 근거(잃은 점수)의 ${Math.round(100 * b.weak)}%가 ${b.id === "elbow" ? "팔이 화면에서 짧게 찍힌" : "비스듬한 앵글에서 잰"} 샷에서 나왔어요. 앵글 때문에 실제보다 나쁘게 나왔을 수 있으니, 훈련 전에 공 치는 쪽 정면 대각에서 한 번 더 찍어 확인하세요.</p>` : ""}`;
   } else {
     f.className = "focus allgood";
     f.innerHTML = `<div class="k">이번 영상 결론</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하면서 다음 영상에서도 같은 결과가 나오는지 확인해요.</p>`;
@@ -1003,7 +1059,7 @@ function renderSummary() {
   $("bads").innerHTML = bads.length ? bads.map(b => li(BAD_TXT[b.id], b.n, b.d)).join("") : `<li><span>자주 나온 문제가 없어요.</span></li>`;
   $("drills").innerHTML = top.length ? top.map((b, k) => {
     const d = DRILLS[b.id];
-    const now = b.id === "elbow" ? `굽힘 ${fh.length}구 중 ${bent}구(${pct}%), 팔꿈치·준비 시간에서 샷당 −${b.avg.toFixed(1)}점` : `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
+    const now = b.id === "elbow" ? `굽힘 ${fh.length}구 중 ${bent}구(${pct}%), 팔꿈치에서 샷당 −${b.avg.toFixed(1)}점` : `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
     return `<div class="drill"><div class="top"><span class="no">훈련 ${k + 1}</span><h3>${esc(d.title)}</h3></div>
       <div class="cue">${esc(d.cue)}</div><p class="why"><b>왜 효과가 있나요?</b> ${esc(d.why)}</p>
       <div class="grid">${d.steps.map(([ti, l]) => `<div class="step"><b>${esc(ti)}</b><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`).join("")}</div>
@@ -1027,11 +1083,11 @@ function renderSummary() {
         // 머리 고정·서브 (2026-12-20, 중급 코칭 순서): 서브 = 서브 6항목 중 3개 이상 잰 서브에서 고칠 점(!)이 하나도 없으면 통과
         const SVI = ["reach", "ext", "toss", "trophy", "sknee", "follow"];
         const sv = (() => { const s = all.filter(x => x.s.kind === "서브" && x.fb.filter(f => SVI.includes(f.id.replace(/_ok$/, ""))).length >= 3); const a = s.filter(x => !x.fb.some(f => SVI.includes(f.id))).length; return { ok: a, n: s.length, pct: s.length ? Math.round(100 * a / s.length) : null }; })();
-        return { elbow: { ok: bent, n: fh.length, pct }, space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), head: r("head_ok", "head"), ret: r("retlow_ok", "retlow"), serve: sv };
+        return { elbow: { ok: bent, n: fh.length, pct }, space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), head: r("head_ok", "head"), turn: r("turn_ok", "turn"), ret: r("retlow_ok", "retlow"), serve: sv };
       })(),
       top: top.map(b => {
         const d = DRILLS[b.id];
-        const now = b.id === "elbow" ? `굽힘 ${fh.length}구 중 ${bent}구(${pct}%), 팔꿈치·준비 시간에서 샷당 −${b.avg.toFixed(1)}점` : `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
+        const now = b.id === "elbow" ? `굽힘 ${fh.length}구 중 ${bent}구(${pct}%), 팔꿈치에서 샷당 −${b.avg.toFixed(1)}점` : `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
         return { id: b.id, title: d.title, cue: d.cue, why: d.why, steps: d.steps, pass: d.pass(now), avg: +b.avg.toFixed(1), weak: b.weak, bad: BAD_TXT[b.id] };
       }),
       goods: goods.map(g => ({ id: g.id, t: GOOD_TXT[g.id], n: g.n, d: g.d })),
@@ -1041,7 +1097,7 @@ function renderSummary() {
         grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "" })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
-        m: { el: x.m.el, wh: x.m.wh, elBent: elBent(x.m), elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, head: x.m.head, headF: x.m.headF, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
+        m: { el: x.m.el, wh: x.m.wh, elBent: elBent(x.m), elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, head: x.m.head, headF: x.m.headF, turn: x.m.turn, bs: x.s.backswing, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
       th: { el: num("thEl"), spLo: num("thLo"), spHi: num("thHi"), armWarn: ARM_WARN },
       cues: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, d.cue])),
       yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),

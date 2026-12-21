@@ -1,4 +1,4 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=911e1694";
+import { taskState, checksOf, TASKS } from "./results.js?v=28e01e84";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -27,6 +27,7 @@ const unq = (s) => String(s || "").replace(/[“”"]/g, "");
 // 샷마다 '칭찬 한 마디(잘한 점이 있으면)' + '고칠 점과 어떻게 고칠지(있으면)' + '앞 샷과 비교(있으면)'.
 // 판정 id는 리포트 feedback()의 것 그대로. 말에는 숫자를 넣지 않음(듣기에 자연스럽고, 나중에 녹음 파일로 바꾸기 쉬움).
 const GOOD = {  // 잘한 점 → 칭찬 (우선순위 = 현재 과제 먼저)
+  turn_ok: ["어깨가 먼저 돌았어요. 몸통으로 치는 준비, 좋아요.", "라켓보다 어깨가 먼저 돌았어요. 그거예요!", "옆으로 잘 돌아섰어요."],
   retlow_ok: ["리턴을 낮은 자세로 기다렸어요. 첫 발이 빨라요.", "무릎을 굽히고 서브를 기다렸어요. 좋아요."],
   elbow_ok: ["준비 자세 좋았어요. 팔꿈치를 잘 접었어요.", "테이크백이 컴팩트했어요. 아주 좋아요.", "라켓을 허리 옆에 두고 잘 준비했어요.", "팔꿈치 굽힘, 딱 좋았어요.", "작게 빼서 준비한 거, 그거예요!"],
   space_ok: ["공과의 거리를 발로 잘 맞췄어요.", "거리 조절 좋았어요.", "공이랑 간격이 딱 알맞았어요.", "발로 공 옆에 잘 섰어요."],
@@ -44,6 +45,7 @@ const GOOD = {  // 잘한 점 → 칭찬 (우선순위 = 현재 과제 먼저)
   follow_ok: ["끝까지 잘 휘둘러 내려왔어요.", "마무리까지 깔끔해요."],
 };
 const FIX = {  // 고칠 점 → 무엇이 문제인지 + 어떻게
+  turn: ["어깨가 안 돌고 팔로만 라켓을 뺐어요. 공이 보이면 어깨부터 옆으로.", "가슴이 네트를 본 채로 쳤어요. 라켓보다 어깨를 먼저 돌려요."],
   retlow: ["리턴을 선 채로 기다렸어요. 상대가 토스하면 무릎을 굽히고, 칠 때 살짝 뛰어 넓게 착지해요.", "기다릴 때 다리가 펴져 있었어요. 낮게 앉아 있어야 빠른 서브에 첫 발이 나가요."],
   elbow: ["팔이 쭉 펴졌어요. 다음엔 라켓을 허리 옆에 두고 팔꿈치를 접어서 준비해요.", "테이크백이 조금 커요. 팔꿈치를 굽혀서 작게 빼 봐요.", "라켓이 크게 돌았어요. 팔꿈치를 몸 가까이 붙여 보세요.", "준비할 때 팔이 펴졌어요. 달리면서 라켓은 허리 옆, 기억해요."],
   close: ["공에 너무 붙었어요. 공이 오면 먼저 한 발 비켜서요.", "공이 몸 가까이 왔어요. 옆으로 한 발 빠져서 칠 공간을 만들어요.", "팔이 몸에 끼였어요. 공과 조금 더 거리를 둬 봐요."],
@@ -73,6 +75,8 @@ const FIX_LV = {
     3: ["스윙이 가슴에서 멈췄어요. 라켓을 반대쪽 어깨 위까지 휘둘러요.", "밀어 치고 끝났어요. 치고 나서 라켓 끝이 등 뒤를 가리키게 마무리해요."] },
   knee: { 1: ["조금만 더 낮게 앉아서 쳐요.", "무릎을 아주 조금만 더 굽혀 봐요."],
     3: ["다리가 쭉 펴져 있었어요. 공이 오면 앉는다는 느낌으로 무릎을 굽혀요.", "서서 쳤어요. 무릎을 굽혀 몸을 낮추고 다리로 밀면서 쳐요."] },
+  turn: { 1: ["어깨가 조금 덜 돌았어요. 옆구리를 반 뼘만 더 돌려요."],
+    3: ["가슴이 정면을 본 채 팔로만 라켓을 뺐어요. 공이 보이면 두 손으로 라켓을 든 채 어깨부터 옆으로 돌려요.", "몸통이 하나도 안 돌았어요. 앞 어깨가 네트를 가리킬 때까지 돌아서세요."] },
   retlow: { 1: ["리턴 자세가 조금 높았어요. 무릎을 살짝만 더 굽히고 기다려요."], 3: ["완전히 선 채로 리턴을 기다렸어요. 상대가 토스하면 앉는다는 느낌으로 무릎을 굽혀요."] },
   head: { 1: ["고개가 살짝 들렸어요. 맞는 자리를 조금만 더 보고 있어요.", "거의 좋아요. 친 뒤 반 박자만 더 머리를 두세요."],
     3: ["치는 순간 머리가 크게 움직였어요. 공이 라켓에 맞는 걸 끝까지 본다는 느낌으로 쳐요.", "머리가 먼저 돌아서 몸이 같이 열렸어요. 친 뒤에도 턱은 맞은 자리에 둬요."] },
@@ -81,8 +85,8 @@ const FIX_LV = {
   low: { 1: ["공이 조금 낮았어요. 무릎을 살짝 더 굽혀요."], 3: ["아주 낮은 공이었어요. 무릎을 깊게 굽혀서 공 높이까지 내려가요."] },
 };
 const GOOD_LV = { elbow_ok: { 2: ["준비 자세가 아주 컴팩트해요. 팔꿈치가 딱 접혀 있어요.", "라켓이 허리 옆에 딱 있어요. 교과서 같아요."] } };
-const GOOD_ORDER = ["retlow_ok", "elbow_ok", "space_ok", "front_ok", "finish_ok", "knee_ok", "head_ok", "early", "height_ok", "reach_ok", "toss_ok", "trophy_ok", "sknee_ok", "ext_ok", "follow_ok"],
-  FIX_ORDER = ["elbow", "retlow", "close", "far", "front", "finish", "knee", "head", "high", "low", "toss", "trophy", "sknee", "reach", "ext", "follow"];
+const GOOD_ORDER = ["retlow_ok", "elbow_ok", "turn_ok", "space_ok", "front_ok", "finish_ok", "knee_ok", "head_ok", "early", "height_ok", "reach_ok", "toss_ok", "trophy_ok", "sknee_ok", "ext_ok", "follow_ok"],
+  FIX_ORDER = ["elbow", "retlow", "turn", "close", "far", "front", "finish", "knee", "head", "high", "low", "toss", "trophy", "sknee", "reach", "ext", "follow"];
 const BUT = ["다만", "그런데", "하나만 더,", ""];  // 칭찬 뒤 교정 앞에 붙이는 말
 const NUM = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
 
@@ -127,6 +131,42 @@ function buildComments(shots) {
     out.set(x, { good, fix, cmp, note, fid: fId || "", fixRaw: fId ? fix.replace(/^(다만|그런데|하나만 더,) /, "") : "" });
   }
   return out;
+}
+
+// ---------- 오늘의 핵심 하나 (2026-12-21, 사용자 요청 '모든 피드백을 다 하지 말고 가장 먼저 고칠 부분을 임팩트 있게') ----------
+// 핵심 = 리포트의 '이번 주 고칠 1가지'(summary.top[0], 샷당 잃은 점수가 가장 큰 훈련). 영상에서는 이것만 말함:
+//  그 점을 못 한 샷 = 처음 3번만 그 장면에서 멈춰 설명(첫 번째는 왜 중요한지까지), 그 뒤는 멈추지 않고 짧게 한 마디.
+//  잘한 샷 = 칭찬(앞에서 못 했다가 고치면 더 크게), 상관없는 샷·다른 고칠 점 = 말하지 않음. 끝에 '핵심 몇 구 중 몇 구 성공'.
+const FOCUS_FB = { elbow: ["elbow"], far: ["far"], close: ["close"], turn: ["turn"], finish: ["finish"], knee: ["knee"], head: ["head"], high: ["high"], low: ["low"],
+  toss: ["toss"], reach: ["reach", "ext"], trophy: ["trophy"], sknee: ["sknee"], follow: ["follow"] };
+const FOCUS_OK = { elbow: ["elbow_ok"], far: ["space_ok"], close: ["space_ok"], turn: ["turn_ok"], finish: ["finish_ok"], knee: ["knee_ok"], head: ["head_ok"], high: ["height_ok"], low: ["height_ok"],
+  toss: ["toss_ok"], reach: ["reach_ok"], trophy: ["trophy_ok"], sknee: ["sknee_ok"], follow: ["follow_ok"] };
+const FOCUS_STOPS = 3;
+const FIXED = ["그거예요! 아까 놓친 걸 바로 고쳤어요.", "바로 그거예요! 이번엔 됐어요.", "좋아요, 이번엔 제대로 했어요!"];
+const AGAIN = ["또 놓쳤어요. 다음 샷에서 다시!", "아직이에요. 한 번 더!", "아깝네요. 다음엔 꼭!"];  // 큐는 다음 샷 앞에서 말하므로 여기선 짧게
+const OKNOW = ["좋아요, 핵심 잘 지켰어요.", "이번 샷 핵심 성공!", "그렇죠, 그 느낌이에요."];
+function focusComments(shots, said, F) {
+  const bad = FOCUS_FB[F.id] || [F.id], okIds = FOCUS_OK[F.id] || [F.id + "_ok"], pick = phraser();
+  let nBad = 0, prev = "", run = 0;
+  for (const x of shots) {
+    const s = said.get(x); if (!s) continue;
+    Object.assign(s, { good: "", fix: "", cmp: "", note: "", fid: "", fixRaw: "", rel: "", stop: false, short: "" });
+    if (!isScoredK(x.kind)) continue;
+    const ids = new Set(x.fb.map(f => f.id)), fid = bad.find(id => ids.has(id)), ok = !fid && okIds.some(id => ids.has(id));
+    if (fid) {
+      nBad++; run = 0;
+      const lv = (x.fb.find(f => f.id === fid) || {}).lv, bank = FIX_LV[fid] && FIX_LV[fid][lv];
+      const fx = bank ? pick(fid + lv, bank) : pick(fid, FIX[fid] || [F.bad ? F.bad[0] + "." : ""]);
+      Object.assign(s, { rel: "bad", fid, fix: fx, fixRaw: fx, nBad, stop: nBad <= FOCUS_STOPS, short: pick("again", AGAIN) });
+    } else if (ok) {
+      run++;
+      const okId = okIds.find(id => ids.has(id));
+      s.rel = "ok";
+      s.good = prev === "bad" ? pick("fixed", FIXED) : pick(okId, (GOOD_LV[okId] && GOOD_LV[okId][(x.fb.find(f => f.id === okId) || {}).lv]) || GOOD[okId] || OKNOW);
+      if (run >= 3) s.cmp = `${NUM[Math.min(10, run)]} 번 연속 성공!`;
+    } else s.note = "오늘의 핵심과 관계없는 샷이에요";
+    if (s.rel) prev = s.rel;
+  }
 }
 
 // ---------- 음성 ----------
@@ -212,6 +252,10 @@ export function openCoach(sess, clip, start = null) {
   const P = pref();
   const all = [...S.shots].sort((a, b) => a.ci - b.ci || a.contact - b.contact);
   const said = buildComments(all), pickL = phraser();
+  const F = S.top && S.top[0] && FOCUS_FB[S.top[0].id] ? S.top[0] : null;  // 오늘의 핵심 하나 (없으면 예전처럼 샷마다 칭찬·교정)
+  if (F) focusComments(all, said, F);
+  const tally = () => { let ok = 0, n = 0; for (const x of all) { const s = said.get(x); if (s && s.rel) { n++; if (s.rel === "ok") ok++; } } return { ok, n }; };
+  let introDone = false;
   const cis = [...new Set(all.map(x => x.ci))];
   const el = $("coach");
   el.hidden = false; document.body.style.overflow = "hidden";
@@ -225,7 +269,8 @@ export function openCoach(sess, clip, start = null) {
       <div class="ccue" id="cCue" hidden></div><button class="cbig" id="cBig" aria-label="재생">▶</button></div>
     <div class="ctl"><button class="btn" id="cPlay" aria-label="재생/멈춤">▶</button><div class="ctime" id="cTime"><i id="cHead"></i></div></div>
     <div class="wrap">
-      <div class="ccard" id="cCard"><div class="k">코칭</div><div class="t">▶를 누르면 샷마다 코칭해 드려요</div><p class="hint">샷 순간은 천천히 보여 주고, 공 위치와 팔꿈치 각도를 영상 위에 그려요. 아래 점을 누르면 그 샷으로 가요.</p></div>
+      ${F ? `<div class="ccard c-r" id="cCard"><div class="k">오늘의 핵심 하나</div><div class="t">${esc(F.title)}</div><p><span class="ln r">! ${esc(F.bad ? F.bad[0] : "")}. 이것만 고치면 샷마다 평균 ${Math.round(F.avg)}점이 올라가요.</span><span class="ln n">영상에서는 이것만 짚어 드려요. ▶를 누르세요.</span></p></div>`
+        : `<div class="ccard" id="cCard"><div class="k">코칭</div><div class="t">▶를 누르면 샷마다 코칭해 드려요</div><p class="hint">샷 순간은 천천히 보여 주고, 공 위치와 팔꿈치 각도를 영상 위에 그려요. 아래 점을 누르면 그 샷으로 가요.</p></div>`}
       <div class="eyebrow" style="margin-top:14px">코칭 기록</div><ul class="clog" id="cLog"><li class="hint">재생하면 샷마다 여기에 쌓여요</li></ul>
     </div>`;
   const v = $("cVid"), can = $("cCan"), ctx = can.getContext("2d");
@@ -238,7 +283,7 @@ export function openCoach(sess, clip, start = null) {
     const c = clip(ci), D = c.D, t0 = D.t0 || 0, dur = D.ts[D.n - 1] + 1 / D.fps;
     const shots = all.filter(x => x.ci === ci).map(x => ({ ...x, tc: D.ts[x.contact],
       ha: x.hold ? D.ts[x.hold[0]] : null, hb: x.hold ? Math.max(D.ts[x.hold[1]], x.elF != null ? D.ts[x.elF] : 0) : null }));  // 팔꿈치를 잰 프레임까지 준비 자세로 보여 줌
-    for (const x of shots) { const f = (said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}).fid; const sf = x.m.sv && x.m.sv.f; x.stopAt = !f ? null : sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.elF != null ? D.ts[x.elF] : x.ha != null ? (x.ha + x.hb) / 2 : null) : f === "finish" ? Math.min(x.tc + 0.4, dur - 0.1) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : Math.min(x.tc + 0.2, dur - 0.1)) : f === "retlow" && x.m.ret ? Math.max(0, x.tc - x.m.ret.gap - 0.35) : x.tc; }
+    for (const x of shots) { const s0 = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}, f = F && !s0.stop ? "" : s0.fid; const sf = x.m.sv && x.m.sv.f; x.stopAt = !f ? null : sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.elF != null ? D.ts[x.elF] : x.ha != null ? (x.ha + x.hb) / 2 : null) : f === "finish" ? Math.min(x.tc + 0.4, dur - 0.1) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : Math.min(x.tc + 0.2, dur - 0.1)) : f === "retlow" && x.m.ret ? Math.max(0, x.tc - x.m.ret.gap - 0.35) : f === "turn" ? (x.m.bs != null ? D.ts[x.m.bs] : Math.max(0, x.tc - 0.5)) : x.tc; }
     C = { D, t0, dur, shots, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
     el.querySelectorAll("[data-ci]").forEach(b => b.classList.toggle("on", +b.dataset.ci === ci));
     $("cTime").innerHTML = `<i id="cHead"></i>` + shots.map((x, k) => `<button class="mk ${x.cls || "n"}" data-k="${k}" style="left:${(100 * x.tc / dur).toFixed(2)}%" aria-label="${esc(x.kind)} ${esc(x.t)}"></button>`).join("");
@@ -251,21 +296,25 @@ export function openCoach(sess, clip, start = null) {
   $("cTime").onclick = (e) => { const r = $("cTime").getBoundingClientRect(); go((e.clientX - r.left) / r.width * C.dur); };
   const toggle = () => { if (hold) { endHold(true); return; } if (v.paused) { if (ended) { ended = false; go(0); } v.play().catch(() => {}); } else v.pause(); };
   $("cPlay").onclick = toggle; $("cBig").onclick = toggle; v.onclick = toggle;
-  v.onplay = () => { $("cPlay").textContent = "❚❚"; $("cBig").hidden = true; loop(); };
+  v.onplay = () => {
+    $("cPlay").textContent = "❚❚"; $("cBig").hidden = true; loop();
+    if (F && !introDone) { introDone = true; if (P.voice) say(["오늘은 딱 하나만 볼게요.", `${F.title}.`, F.bad ? F.bad[0] + "." : "", "이것만 고치면 점수가 확 올라가요."]); }
+  };
   v.onpause = () => { $("cPlay").textContent = hold ? "❚❚" : "▶"; $("cBig").hidden = !!hold; };
   // 고칠 점 장면: 천천히 다가가 멈추고, 음성(또는 읽을 시간)이 끝나면 이어서 재생. 화면을 누르면 바로 넘어감
   function startHold(x, s) {
     const key = ci + ":" + x.i; stopped.add(key);
     v.pause(); v.currentTime = C.t0 + x.stopAt;
-    const where = { elbow: "준비 자세", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간" }[s.fid] || "공 맞는 순간";
+    const where = { elbow: "준비 자세", turn: "라켓을 뺄 때", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간" }[s.fid] || "공 맞는 순간";
     hold = { key, timer: 0, done: false, fid: s.fid };
-    cue(`<span>잠깐! · ${esc(where)}</span>`);  // 영상 위는 짧게(팔 선·공이 가리지 않게), 문장은 아래 카드
-    card(`잠깐! · ${esc(x.kind)} ${where}`, "", `<span class="ln r">! ${esc(s.fixRaw)}</span><span class="ln n">화면을 누르면 바로 넘어가요</span>`, "c-r");
+    const imp = F && s.nBad === 1 && F.bad ? F.bad[1] : "";  // 처음 멈출 때만 왜 중요한지까지
+    cue(F ? `<span>핵심! · ${esc(where)}</span><b>${esc(F.title)}</b>` : `<span>잠깐! · ${esc(where)}</span>`);  // 영상 위는 짧게(팔 선·공이 가리지 않게), 문장은 아래 카드
+    card(F ? `핵심 · ${esc(F.title)} · ${s.nBad}번째` : `잠깐! · ${esc(x.kind)} ${where}`, "", `<span class="ln r">! ${esc(s.fixRaw)}</span>${imp ? `<span class="ln c">${esc(imp)}</span>` : ""}<span class="ln n">화면을 누르면 바로 넘어가요</span>`, "c-r");
     $("cBig").hidden = true; $("cPlay").textContent = "❚❚";
-    const est = 1500 + 170 * s.fixRaw.length;  // 음성이 끝났다는 신호가 안 와도 넘어가게
+    const est = 1500 + 170 * (s.fixRaw.length + imp.length);  // 음성이 끝났다는 신호가 안 와도 넘어가게
     const next = () => { if (hold && hold.key === key && !hold.done) { hold.done = true; hold.timer = setTimeout(() => endHold(true), 600); } };
     // 앞 말이 끝날 때까지 기다릴 수 있어서, 넘어가는 시간은 멈춤 코칭을 말하기 시작할 때부터 셈
-    if (P.voice) say([pickL("stop", STOP_LEAD), s.fixRaw], { onend: next, onstart: () => { if (hold && hold.key === key) { clearTimeout(hold.timer); hold.timer = setTimeout(next, est * 1.6); } } });
+    if (P.voice) say([pickL("stop", STOP_LEAD), s.fixRaw, imp], { onend: next, onstart: () => { if (hold && hold.key === key) { clearTimeout(hold.timer); hold.timer = setTimeout(next, est * 1.6); } } });
     else hold.timer = setTimeout(next, Math.max(2500, est));
   }
   function endHold(play) {
@@ -379,7 +428,12 @@ export function openCoach(sess, clip, start = null) {
     if (hsR != null && phase === "cue") phase = rel < hsR - 0.1 ? "ret" : rel <= hsR + 0.4 ? "split" : "cue";
     // 그리기
     const f = frameAt(rel);
-    if (phase === "set" && x.kind === "포핸드") {
+    const sx = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {};
+    if (F && F.id === "turn" && (phase === "set" || hold && hold.key === ci + ":" + x.i && hold.fid === "turn") && sx.rel) {  // 어깨 회전: 두 어깨 선
+      const a = pt(f, "l_sh"), b = pt(f, "r_sh");
+      if (a && b) { const col = COL[sx.rel === "ok" ? "g" : "r"]; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(...X(a)); ctx.lineTo(...X(b)); ctx.stroke(); label(X(b), "어깨", col); }
+    }
+    if (phase === "set" && x.kind === "포핸드" && (!F || F.id === "elbow")) {
       const h = C.D.hand || "r", a = pt(f, h + "_sh"), b = pt(f, h + "_el"), c = pt(f, h + "_wr");
       if (a && b && c) {
         const col = COL[ve ? ve.c : "n"];
@@ -389,7 +443,7 @@ export function openCoach(sess, clip, start = null) {
         label(X(b), `${Math.round(ang(a, b, c))}°`, col);
       }
     }
-    if ((phase === "hit" || phase === "res") && rel >= x.tc - 0.05 && rel <= x.tc + 0.9 && x.ball) {
+    if ((phase === "hit" || phase === "res") && rel >= x.tc - 0.05 && rel <= x.tc + 0.9 && x.ball && (!F || ["far", "close", "high", "low"].includes(F.id))) {
       const col = COL[vs ? vs.c : "n"], B = X(x.ball), r = Math.max(9, 0.035 * C.D.Hpx * sc * Z.z);
       ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(B[0], B[1], r, 0, 7); ctx.stroke();
       if (x.cx != null && !x.m.spHold) {
@@ -437,6 +491,14 @@ export function openCoach(sess, clip, start = null) {
       cue(`<span>다음 샷 · 서브 리턴</span><b>낮게 기다렸다가, 상대가 치면 스플릿 스텝</b>`);
       card("다음 샷 · 서브 리턴", "기다리는 자세(무릎)·준비 자세(짧은 테이크백)를 볼게요", "상대가 토스하면 무릎을 굽혀요");
       if (P.voice && !v.paused) say(["리턴이에요. 낮게 기다렸다가 상대가 치면 스플릿 스텝."], { cue: true });
+    } else if (phase === "cue" && F) {
+      // 핵심 모드: 관련 샷만 핵심 큐. 말은 첫 관련 샷이거나 앞 관련 샷에서 못 했을 때만
+      if (sx.rel) {
+        cue(`<span>다음 샷 · 오늘의 핵심</span><b>${esc(unq(F.cue))}</b>`);
+        card("다음 샷 · " + kindTxt, `오늘의 핵심: ${esc(F.title)}`, "영상 위 큐를 떠올리며 보세요");
+        const k = all.findIndex(a => a.ci === x.ci && a.i === x.i), pr = all.slice(0, k).reverse().find(a => (said.get(a) || {}).rel);
+        if (P.voice && !v.paused && (!pr || said.get(pr).rel === "bad")) say([`${pickL("lead", LEAD)} ${unq(F.cue)}`], { cue: true });
+      } else { cue(""); card(kindTxt, "", "오늘의 핵심과 관계없는 샷이에요", ""); }
     } else if (phase === "cue") {
       const cu = x.kind === "포핸드" ? cues.elbow : isBH(x.kind) ? cues.far : isServe(x.kind) ? cues.toss : isSliceLike(x.kind) ? cues.knee : "";
       cue(isScoredK(x.kind) ? `<span>다음 샷 · ${kindTxt}</span><b>${esc(unq(cu || ""))}</b>` : `<span>${kindTxt}</span><b>채점하지 않는 샷이에요</b>`);
@@ -447,15 +509,29 @@ export function openCoach(sess, clip, start = null) {
       const pf = prevSame ? said.get(prevSame).fid : "";
       const need = !prevSame || (x.kind === "포핸드" ? pf === "elbow" : isBH(x.kind) ? ["close", "far"].includes(pf) : !!pf);
       if (P.voice && isScoredK(x.kind) && cu && !v.paused && need) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`], { cue: true }); }
+    } else if (phase === "set" && F && F.id !== "elbow") {
+      cue("");
+      if (F.id === "turn" && sx.rel) card("라켓을 빼는 순간", sx.rel === "ok" ? "어깨가 옆으로 돌았어요" : "어깨가 덜 돌았어요", "", "c-" + (sx.rel === "ok" ? "g" : "r"));
     } else if (phase === "set") {
       cue("");
       if (ve) card("준비 자세", esc(ve.t), ve.warn ? "팔이 화면에서 짧게 찍혀서 각도는 참고만 하세요" : "", "c-" + ve.c);
       else card("준비 자세 · " + kindTxt, "라켓을 뒤로 빼는 중", "");
+    } else if (phase === "hit" && F) {
+      cue("");
+      if (["far", "close", "high", "low"].includes(F.id) && vs) card("공 맞는 순간", esc(vs.t), "", "c-" + vs.c);
     } else if (phase === "hit") {
       cue("");
       const vv = vs || verdictSv(x);
       if (vv) card("공 맞는 순간", esc(vv.t), "", "c-" + vv.c);
       else card("공 맞는 순간 · " + kindTxt, "", "");
+    } else if (F) {
+      cue("");
+      if (sx.rel) {
+        card(`${kindTxt} · 오늘의 핵심${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, sx.rel === "ok" ? "✓ 성공" : "! 아직", lines(s), "c-" + (sx.rel === "ok" ? "g" : "r"));
+        const already = stopped.has(ci + ":" + x.i);
+        if (P.voice && !v.paused) say(sx.rel === "ok" ? [s.good, s.cmp] : already ? [] : [s.short]);
+      } else card(`${kindTxt}${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", lines(s), "");
+      logShot(x, s);
     } else {
       cue("");
       card(`${kindTxt} · 코치 한마디${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", lines(s), "c-" + (s.fix ? "r" : s.good ? "g" : "n"));
@@ -481,6 +557,13 @@ export function openCoach(sess, clip, start = null) {
     });
     if (Pv && Pv.avg != null && S.avg != null && S.avg !== Pv.avg) lines.push(`평균 점수 지난번 ${Pv.avg}점 → 이번 ${S.avg}점`);
     const top = S.top && S.top[0];
+    if (F) {
+      const T = tally(), r = T.n ? T.ok / T.n : 0;
+      card("영상 끝 · 오늘의 핵심", `${esc(F.title)}: ${T.n}구 중 ${T.ok}구 성공`,
+        [`평균 ${S.avg == null ? "–" : S.avg + "점"}`, ...lines].map(esc).join("<br>") + `<br><b class="cext">다음에도 이것 하나만: ${esc(unq(F.cue))}</b>`, "c-" + (r >= 0.7 ? "g" : "r"));
+      if (P.voice) say(["수고했어요!", r >= 0.7 ? "오늘 핵심은 거의 다 됐어요. 다음엔 다른 걸 볼 수 있겠어요." : r >= 0.4 ? "오늘 핵심, 반쯤 됐어요. 조금만 더 하면 돼요." : "오늘 핵심은 아직 시작이에요. 한 가지만 계속 하면 바뀌어요.", `다음에 칠 때도 이것 하나만 기억해요. ${unq(F.cue)}`]);
+      return;
+    }
     card("영상 끝 · 오늘의 정리", S.avg == null ? "점수를 낸 샷이 없어요" : `평균 ${S.avg}점 ${esc(S.grade || "")}`,
       lines.map(esc).join("<br>") + (top ? `<br><b class="cext">다음에 기억할 것: ${esc(unq(top.cue))}</b>` : ""));
     const best = S.goods && S.goods[0];
