@@ -108,12 +108,12 @@ export function ballContact(blobs, hip, c0, Hpx, wr) {
     const f3 = t[3][0], d3 = Math.hypot(t[3][1] - hip[f3][0], t[3][2] - hip[f3][1]);
     return d3 > d0 + 0.15 * Hpx && d0 < 1.3 * Hpx;
   });
-  // 엄격한 궤적이 없을 때만 3~8번째 점 중 가장 먼 점으로 멀어짐 판정 (analyze.py와 같음, 2026-12-20)
+  // 엄격한 궤적이 없을 때만 3~20번째 점 중 가장 먼 점으로 멀어짐 판정 (analyze.py와 같음, 2026-12-20, 12-21 8→20번째)
   if (!outs.length) for (const t of tracks) {
     if (t.length < 4 || spd(t) < 0.08 * Hpx) continue;
     const [f0, x0, y0] = t[0], d0 = Math.hypot(x0 - hip[f0][0], y0 - hip[f0][1]);
     let dm = -Infinity;
-    for (let j = 3; j < Math.min(t.length, 9); j++) dm = Math.max(dm, Math.hypot(t[j][1] - hip[t[j][0]][0], t[j][2] - hip[t[j][0]][1]));
+    for (let j = 3; j < Math.min(t.length, 21); j++) dm = Math.max(dm, Math.hypot(t[j][1] - hip[t[j][0]][0], t[j][2] - hip[t[j][0]][1]));
     if (dm > d0 + 0.15 * Hpx && d0 < 1.3 * Hpx) outs.push(t);
   }
   if (!outs.length) return null;
