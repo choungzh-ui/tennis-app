@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=8270dd30";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=9b0f4806";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -78,12 +78,12 @@ function picsOf(sess) {
 }
 
 // ---------- 과제와 졸업 (2026-12-19, 사용자 요청) ----------
-// 과제 = 지금 집중해서 고치는 1~2가지. 최근 기록 3번(그 과제를 5구 이상 판정한 기록만) 연속 70% 이상이면 '졸업' → 다음 과제를 추천.
+// 과제 = 지금 집중해서 고치는 1~2가지. 연습한 날 3번(그 과제를 5구 이상 판정한 날만) 연속 70% 이상 + 합쳐 25구면 '졸업' → 다음 과제를 추천.
 // 다음 과제 = 아직 안 해 본 항목 중 이번 영상 달성률이 가장 낮은 것. 직접 고를 수도 있음. 저장 = localStorage `tennis-tasks`.
 // 처음 쓰는 사람(저장된 과제·기록 없음)은 과제 없이 시작 → 첫 분석 결과로 달성률이 낮은 1~2개를 과제로 정함 (2026-12-19, 친구에게 공유).
 // 기록은 있는데 과제를 저장한 적 없는 사람(이전 버전 사용자)은 처음 과제(팔꿈치·백핸드 거리)를 그대로 저장.
 // 리포트의 '과제 미달' 등급은 앱이 넘긴 현재 과제(RAW.tasks)로 매김. 우선순위 동점 순서(PRIORITY)는 그대로.
-const T_KEY = "tennis-tasks", GRAD_N = 3, GRAD_MIN = MIN_N;
+const T_KEY = "tennis-tasks", GRAD_N = 3, GRAD_MIN = MIN_N, GRAD_SUM = 25;
 export const TASKS = {
   elbow: { label: "포핸드 컴팩트 테이크백", unit: "포핸드", okTxt: "팔꿈치를 굽혀 준비", desc: "준비 자세에서 팔꿈치를 굽힌 샷이 70% 이상 · 큐 \"달릴 때 라켓은 허리 옆, 팔꿈치 굽힘\"" },
   bhSpace: { label: "백핸드 공과 몸 사이 거리", unit: "백핸드", okTxt: "알맞은 거리", desc: "백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
@@ -179,12 +179,12 @@ function stageBar(s) {
   const k = Math.max(0, s.stage);
   return `<div class="stage" role="img" aria-label="${s.stage < 0 ? "아직 단계를 정할 샷이 부족해요" : `단계 ${k + 1}/5 ${STAGES[k].name}`}">${STAGES.map((x, i) => `<i class="${s.stage >= 0 && i <= k ? "on" : ""}${s.stage >= 0 && i === k ? " me" : ""}"><em>${x.name}</em></i>`).join("")}</div>`;
 }
-const nowTxt = (s) => s.now ? `<b>지금 ${s.now.pct}%</b>${s.need > 0 ? ` · ${s.need}구 더 모이면 단계가 정해져요` : s.below ? ` · 최고 단계 ${STAGES[s.stage].name}. 다시 ${STAGES[s.stage].min}%로 올려 봐요` : s.next ? ` · 다음 단계 ${s.next.name}${s.next.k === 4 ? "" : ` ${s.next.pct}%`}` : ""}` : "";
+const nowTxt = (s) => s.now ? `<b>지금 ${s.now.pct}%</b>${s.need > 0 ? ` · ${s.need}구 더 모이면 단계가 정해져요` : s.below ? ` · 최고 단계 ${STAGES[s.stage].name}. 다시 ${STAGES[s.stage].min}%로 올려 봐요` : s.next ? ` · 다음 단계 ${s.next.name}${s.next.k === 4 ? "" : s.next.need ? ` (${s.next.need}구 더 모이면 확인)` : `은 ${s.next.pct}%부터`}` : ""}` : "";
 function growTxt(s, short = false) {
   if (s.angle) return `<span class="gr">처음과 찍은 방향이 달라서 비교하지 않아요</span>`;
-  if (s.cmp === "none") return `<span class="gr">샷이 더 모이면 처음과 비교해 드려요</span>`;
+  if (s.cmp === "none") return `<span class="gr">${s.firstNeed}구 더 모이면 처음과 비교해 드려요</span>`;
   const t = `처음 ${s.first.pct}% → 지금 ${s.now.pct}%`;
-  return s.cmp === "up" ? `<span class="gr up">▲ ${t} · 확실히 늘었어요</span>` : s.cmp === "down" ? `<span class="gr down">▼ ${t} · 요즘 잠깐 흔들려요. 훈련 1단계로 돌아가 봐요</span>` : `<span class="gr">${t} · 아직 비슷해요${short ? "" : ". 샷이 더 모이면 분명해져요"}</span>`;
+  return s.cmp === "up" ? `<span class="gr up">▲ ${t} · 확실히 늘었어요</span>` : s.cmp === "down" ? `<span class="gr down">▼ ${t} · 요즘 잠깐 흔들려요. 훈련 1단계로 돌아가 봐요</span>` : s.cmp === "up?" ? `<span class="gr up">↗ ${t} · 늘고 있는 것 같아요</span>` : s.cmp === "down?" ? `<span class="gr">↘ ${t} · 조금 내려간 것 같아요</span>` : `<span class="gr">${t} · 아직 비슷해요${short ? "" : ". 샷이 더 모이면 분명해져요"}</span>`;
 }
 const D_KEY = "tennis-drills";
 const drills = () => { try { return JSON.parse(localStorage.getItem(D_KEY) || "{}"); } catch (e) { return {}; } };
@@ -253,25 +253,25 @@ export function checksOf(S) {
 const ckOf = (e) => ({ ...Object.fromEntries(Object.keys(TASKS).map(id => [id, ckOne(null)])), ...(e.ck || { elbow: ckOne({ pct: e.t1.pct, n: e.t1.n, ok: e.t1.bent }), bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }) }) });
 // 졸업 판정은 '연습한 날' 단위 (2026-12-21, 사용자 '과제를 달성했는데 연습 과제가 안 바뀜'):
 //  예전엔 기록 하나(분석 한 번)마다 5구 이상이어야 셌음 → 랠리 하나씩 분석하면 포핸드가 1~4구라 영원히 안 셈.
-//  지금 = 같은 날 기록을 합쳐(맞은 수·판정 수 합) 그날 5구 이상이면 1번으로 셈. 최근 3번(날) 연속 70% 이상이면 졸업.
+//  지금 = 같은 날 기록을 합쳐(맞은 수·판정 수 합) 그날 5구 이상이면 1번으로 셈. 최근 3번(날) 이상 연속 70% 이상 + 합 25구면 졸업.
 const okOf = (c) => c.ok != null && (c.ok || !c.pct) ? c.ok : Math.round((c.pct || 0) * c.n / 100);
 function daysFor(id, H) {
   const by = new Map();
   for (const e of H) { const c = ckOf(e)[id]; if (!c || !c.n) continue; const d = by.get(e.date) || { date: e.date, n: 0, ok: 0 }; d.n += c.n; d.ok += okOf(c); by.set(e.date, d); }
   return [...by.values()].sort((a, b) => a.date.localeCompare(b.date)).filter(d => d.n >= GRAD_MIN).map(d => ({ ...d, pct: Math.round(100 * d.ok / d.n) }));
 }
-function recentFor(id, H) { return daysFor(id, H).slice(-GRAD_N).map(d => d.pct); }
-const isGrad = (id, H) => { const r = recentFor(id, H); return r.length === GRAD_N && r.every(v => v != null && v >= GOAL); };
+// 이어진 날들의 샷을 합쳐 25구 이상이어야 졸업 (2026-12-22): 하루 5구씩 3번이면 진짜 60%인 사람도 26%가 졸업함 → 2% (모의 계산)
+function streakOf(id, H) { const D = daysFor(id, H); let k = 0, n = 0; for (let i = D.length - 1; i >= 0 && D[i].pct >= GOAL; i--) { k++; n += D[i].n; } return { k, n }; }
+const isGrad = (id, H) => { const s = streakOf(id, H); return s.k >= GRAD_N && s.n >= GRAD_SUM; };
 // 졸업까지 진행: 최근 날부터 거꾸로 70% 이상이 몇 번 이어졌나 (최대 3), 오늘(마지막 날)이 아직 5구 미만이면 그 판정 수도
 export function gradProgress(id, H = loadHistory()) {
-  const D = daysFor(id, H); let k = 0;
-  for (let i = D.length - 1; i >= 0 && D[i].pct >= GOAL && k < GRAD_N; i--) k++;
+  const { k, n } = streakOf(id, H);
   const last = H.length ? H[H.length - 1].date : null, all = new Map();
   for (const e of H) { const c = ckOf(e)[id]; if (c && c.n && e.date === last) all.set("n", (all.get("n") || 0) + c.n); }
   const todayN = all.get("n") || 0;
-  return { streak: k, need: GRAD_N, todayShort: last && todayN > 0 && todayN < GRAD_MIN ? todayN : 0 };
+  return { streak: Math.min(k, GRAD_N), n: Math.min(n, GRAD_SUM), met: isGrad(id, H), todayShort: last && todayN > 0 && todayN < GRAD_MIN ? todayN : 0 };
 }
-const progTxt = (g) => g.streak >= g.need ? `졸업 조건 달성(${g.need}번 연속) · 계속 연습 중` : `졸업까지 ${g.streak}/${g.need}번${g.todayShort ? ` · 오늘 ${g.todayShort}구 판정(하루 ${GRAD_MIN}구부터 셈)` : ""}`;
+const progTxt = (g) => g.met ? `졸업 조건 달성 · 계속 연습 중` : `졸업까지 연속 ${g.streak}/${GRAD_N}번 · ${g.n}/${GRAD_SUM}구${g.todayShort ? ` · 오늘 ${g.todayShort}구 판정(하루 ${GRAD_MIN}구부터 셈)` : ""}`;
 function nextTask(st, ck, H = loadHistory()) {
   const cand = Object.keys(TASKS).filter(id => !st.cur.includes(id) && !st.done.some(d => d.id === id) && !isGrad(id, H));
   if (!cand.length) return null;
@@ -304,7 +304,7 @@ function ring(v, size = 112) {
 // 지난번과 비교: 우연으로 볼 만한 차이면 '비슷'(2026-12-22, 예전엔 2~3구 차이도 ▼30%p로 나왔음)
 function delta(c, before) {
   const r = cmpRate(before, c);
-  return r === "up" ? `<span class="delta up">▲ 지난번 ${before.pct}%</span>` : r === "down" ? `<span class="delta down">▼ 지난번 ${before.pct}%</span>` : r === "same" ? `<span class="delta">지난번(${before.pct}%)과 비슷</span>` : "";
+  return r === "up" ? `<span class="delta up">▲ 지난번 ${before.pct}%</span>` : r === "down" ? `<span class="delta down">▼ 지난번 ${before.pct}%</span>` : r === "same" ? `<span class="delta">지난번(${before.pct}%)과 비슷</span>` : r === "none" ? "" : `<span class="delta">지난번 ${before.pct}%</span>`;  // up?·down? = 숫자만
 }
 function taskCard(no, id, c, sub, prev, naTxt, prog, s) {
   const pct = c.pct, st = pct == null ? "na" : pct >= GOAL ? "ok" : "no", label = TASKS[id].label;
@@ -371,11 +371,11 @@ export function renderSession(sess, hooks) {
   const brag = bragLine(S, fresh, vs, P, st, ck);
   $("sessBody").innerHTML = `
     <div class="hero">${ring(S.avg)}<div><span class="pill">${esc(S.grade || "점수 없음")}</span><h2>${esc(sess.titleShort || "오늘의 스윙")}</h2>
-      <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${vs === "up" ? `<br>▲ 지난번 ${P.avg}점보다 올랐어요` : vs === "down" ? `<br>지난번 ${P.avg}점보다 낮아요` : vs === "same" ? `<br>지난번 ${P.avg}점과 비슷해요` : ""}</p></div></div>
+      <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${vs === "up" ? `<br>▲ 지난번 ${P.avg}점보다 올랐어요` : vs === "down" ? `<br>지난번 ${P.avg}점보다 낮아요` : vs === "same" ? `<br>지난번 ${P.avg}점과 비슷해요` : vs === "none" ? "" : `<br>지난번 ${P.avg}점 → 이번 ${S.avg}점`}</p></div></div>
     ${fresh.length ? `<div class="card won"><div class="eyebrow">이번에 새로 이룬 것</div>${fresh.map(mileHTML).join("")}</div>` : ""}
     <button class="btn pri coachbtn" id="sCoach">▶ 코칭 받으며 영상 보기</button>
     ${brag ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들에게 공유해 볼까요?</span></div><button class="btn" id="sBrag">공유하기</button></div>` : ""}
-    ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `${GOAL}%를 세 번 연속 넘기면 졸업이에요.` : `${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}${top.weak >= 0.5 ? " (찍힌 각도 때문에 실제보다 낮게 나왔을 수 있어요)" : ""}</p></div>`
+    ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `${GOAL}%를 세 번 연속, 합쳐 ${GRAD_SUM}구 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}${top.weak >= 0.5 ? " (찍힌 각도 때문에 실제보다 낮게 나왔을 수 있어요)" : ""}</p></div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
     <div class="card"><div class="eyebrow">과제 체크</div>
     ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">첫 영상 결과로 연습 과제를 정했어요. 이번 영상에서 달성률이 가장 낮은 항목이에요. 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
@@ -384,10 +384,10 @@ export function renderSession(sess, hooks) {
       ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], id === "elbow" ? t1sub : `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}`, P ? ckOf(P)[id] : null,
         id === "elbow" ? "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)" : id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", progTxt(gradProgress(id, H)), skillOf(id, H))).join("")}
     </div>
-    ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>최근 ${GRAD_N}번(연습한 날) 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
+    ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>연습한 날 ${GRAD_N}번 이상 연속, 합쳐 ${GRAD_SUM}구 넘게 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
       <span>${g.to ? `다음 과제를 <b>${esc(TASKS[g.to].label)}</b>(으)로 바꿨어요${ck[g.to].pct != null ? ` · 이번 ${ck[g.to].pct}%` : ""}. 홈 '지금 연습 과제'도 바뀌었어요.` : "남은 과제가 없어요. 지금 실력을 유지해요!"}</span></div>`).join("")}
     ${sess.gradUndo ? `<button class="btn sm" id="gradUndo" style="margin:4px 0 8px">졸업 되돌리기 (예전 과제 계속)</button>` : ""}
-    ${(latest ? [] : grads).map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>최근 ${GRAD_N}번 연속 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
+    ${(latest ? [] : grads).map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>연습한 날 ${GRAD_N}번 이상 연속, 합쳐 ${GRAD_SUM}구 넘게 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
       ${nx ? `<button class="btn pri sm" data-grad="${id}:${nx}">다음 과제로: ${esc(TASKS[nx].label)}${ck[nx].pct != null ? ` (이번 ${ck[nx].pct}%)` : ""}</button>` : `<span>남은 과제가 없어요. 지금 실력을 유지해요!</span>`}</div>`; }).join("")}
     <details class="tpick"${st.cur.length ? "" : " open"}><summary>${st.cur.length ? "과제 바꾸기" : "과제 직접 고르기"}</summary><p class="hint" style="margin:6px 0">집중할 과제를 1~2개 골라요. 이번 영상 달성률을 보고 낮은 것부터 고르면 좋아요. 샷의 '과제 미달' 표시는 다음 분석부터 바뀐 과제로 매겨요.</p>
       ${Object.keys(TASKS).map(id => `<label><input type="checkbox" name="tsel" value="${id}"${st.cur.includes(id) ? " checked" : ""}><span>${esc(TASKS[id].label)}</span><em>${ck[id].pct == null ? "판정 못 함" : `이번 ${ck[id].pct}%`}${st.done.some(d => d.id === id) ? " · 졸업" : ""}</em></label>`).join("")}
@@ -675,9 +675,9 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
       <div class="tile"><div class="l">이어 온 주</div><div class="v">${W.streak}주</div><div class="s">${W.on ? "이번 주도 이어 가는 중" : W.streak ? "이번 주에 훈련하면 이어져요" : "이번 주부터 시작해요"}</div></div>
     </div>
     <div class="card"><div class="eyebrow">내 성장 · 처음과 지금</div>
-      <p class="grsum">${ups.length ? `<b>${ups.map(s => esc(TASKS[s.id].label)).join(", ")}</b> 확실히 늘었어요!` : SK.some(s => s.cmp !== "none") ? "꾸준히 쌓는 중이에요. 우연이 아니라고 볼 만큼 달라지면 여기에 알려 드려요." : "다른 날 찍은 영상을 하나 더 분석하면 처음과 지금을 비교해 드려요."}</p>
+      <p class="grsum">${ups.length ? `<b>${ups.map(s => esc(TASKS[s.id].label)).join(", ")}</b> 확실히 늘었어요!` : SK.some(s => s.cmp === "up?" && !s.angle) ? `<b>${SK.filter(s => s.cmp === "up?" && !s.angle).map(s => esc(TASKS[s.id].label)).join(", ")}</b> 늘고 있는 것 같아요. 샷이 더 모이면 확실해져요.` : SK.some(s => s.cmp !== "none") ? "꾸준히 쌓는 중이에요. 우연이 아니라고 볼 만큼 달라지면 여기에 알려 드려요." : "다른 날 찍은 영상을 하나 더 분석하면 처음과 지금을 비교해 드려요."}</p>
       ${SK.map(s => `<div class="sk"><div class="head"><span class="lab">${st.cur.includes(s.id) ? "▶ " : ""}${esc(TASKS[s.id].label)}</span><span class="v">${s.now.pct}%</span></div>${stageBar(s)}<div class="sub"><b>${s.need > 0 ? `단계까지 ${s.need}구` : (s.below ? "최고 기록: " : "") + STAGES[s.stage].name}</b> · ${growTxt(s, true)}</div></div>`).join("")}
-      <p class="hint" style="margin:8px 0 0">%는 최근 샷 약 10구 이상을 모은 성공률이에요. 막대는 지금까지 오른 최고 단계예요.${nOld ? ` 저장된 결과가 없는 예전 기록 ${nOld}개는 채점 기준이 달라서 비교에서 뺐어요.` : ""}</p></div>
+      <p class="hint" style="margin:8px 0 0">%는 최근 약 30구를 모은 성공률이에요. 30구보다 적으면 운에 따라 크게 달라져요. 막대는 지금까지 오른 최고 단계예요.${nOld ? ` 저장된 결과가 없는 예전 기록 ${nOld}개는 채점 기준이 달라서 비교에서 뺐어요.` : ""}</p></div>
     <div id="thenNow"></div>
     <div class="card"><div class="eyebrow">이룬 것 ${ach.length}</div>${ach.slice(0, cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}${ach.length > cut ? `<details><summary class="hint">이전 것 ${ach.length - cut}개 더 보기</summary>${ach.slice(cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}</details>` : ""}</div>
     ${st.cur.map((id, k) => lineChart("chTask" + k, `과제 ${NO[k]} ${TASKS[id].label} %`, series[k], { goal: GOAL })).join("")}

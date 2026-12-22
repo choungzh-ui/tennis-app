@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=8270dd30";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=8270dd30";
+import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=9b0f4806";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=9b0f4806";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -627,7 +627,7 @@ export function openCoach(sess, clip, start = null) {
     const Pv = sess.prev, lines = [], st = taskState(), ck = checksOf(S), pck = Pv ? (Pv.ck || null) : null;
     st.cur.forEach((id, k) => {
       const c = ck[id]; if (!c.n) return;
-      const r = pck && pck[id] ? cmpRate(pck[id], c) : "none", pp = r === "up" ? ` · ▲ 지난번 ${pck[id].pct}%` : r === "down" ? ` · ▼ 지난번 ${pck[id].pct}%` : r === "same" ? " · 지난번과 비슷" : "";  // 우연한 차이는 비슷 (growth.js)
+      const r = pck && pck[id] ? cmpRate(pck[id], c) : "none", pp = r === "up" ? ` · ▲ 지난번 ${pck[id].pct}%` : r === "down" ? ` · ▼ 지난번 ${pck[id].pct}%` : r === "same" ? " · 지난번과 비슷" : r === "none" ? "" : ` · 지난번 ${pck[id].pct}%`;  // 우연한 차이는 비슷 (growth.js)
       lines.push(`과제 ${["①", "②"][k]} ${TASKS[id].label}: ${TASKS[id].unit} ${c.n}구 중 ${c.ok}구 (${c.pct}%)${pp}`);
     });
     const va = Pv ? cmpAvg(Pv, makeEntry(sess)) : "none";
