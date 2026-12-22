@@ -347,11 +347,29 @@ const EL_MIN = 60;
 const pv = (f, k) => { const p = pt(f, k); return p && !(p[2] != null && p[2] < 0.5) ? p : null; };
 const midY = (f, a, b) => { const p = pv(f, a), q = pv(f, b); return p && q ? (p[1] + q[1]) / 2 : null; };
 function fIdx(tsec) { let lo = 0, hi = D.n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (D.ts[m] < tsec) lo = m + 1; else hi = m; } return lo; }
+// 샷 순간 화면 속 키 (2026-12-22, 사용자 요청 '멀리서 찍힌 샷의 크기 보정'): 접촉 ±1초 안 코~발목 관절 길이 합의 80백분위 ÷ 0.88 (analyze.py height_px와 같은 합).
+//  이유: 영상 전체 키(D.Hpx)는 카메라에 가장 가까웠을 때 크기라, 뒤로 물러나 친 샷은 모든 비율 값이 작게 나옴.
+//  확인: 카메라가 고정이라 발의 화면 높이로 거리를 따로 추정 → 영상 키는 샷의 19~34%가 10% 넘게 어긋남, 이 값은 1~7%(원본 5개).
+//  영상 키의 0.45~1.5배 밖(선수가 아닌 것을 잡음)이거나 관절이 적게 보이면 영상 키를 씀.
+//  HS_STAND = 칠 때는 몸을 낮춰 관절 길이 합이 짧게 보이는 몫(같은 거리에서 곧게 선 크기 ÷ 이 값 = 원본 5개 1.035·1.046·1.045·1.014·1.054). 거리 차이만 고치고 기준값의 뜻(선 키 H)은 그대로.
+const HS_STAND = 1.04, HS = new Map();
+function Hs(c) {
+  if (HS.has(c)) return HS.get(c);
+  const v = [], seg = (f, a, b) => { const p = pv(f, a), q = pv(f, b); return p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : null; };
+  for (let f = fIdx(D.ts[c] - 1), e = fIdx(D.ts[c] + 1); f <= e && f < D.n; f++) {
+    const a = pv(f, "l_sh"), b = pv(f, "r_sh"), l = pv(f, "l_hip"), r = pv(f, "r_hip"), n = pv(f, "nose"); if (!a || !b || !l || !r || !n) continue;
+    const g = [seg(f, "l_hip", "l_kn"), seg(f, "l_kn", "l_an"), seg(f, "r_hip", "r_kn"), seg(f, "r_kn", "r_an")]; if (g.includes(null)) continue;
+    const sx = (a[0] + b[0]) / 2, sy = (a[1] + b[1]) / 2;
+    v.push(Math.hypot(n[0] - sx, n[1] - sy) + Math.hypot(sx - (l[0] + r[0]) / 2, sy - (l[1] + r[1]) / 2) + (g[0] + g[1] + g[2] + g[3]) / 2);
+  }
+  const x = v.length > 0.4 * D.fps ? pctl(v, 0.8) / 0.88 * HS_STAND : null, out = x && x > 0.45 * D.Hpx && x < 1.5 * D.Hpx ? x : D.Hpx;
+  HS.set(c, out); return out;
+}
 function finishH(c) {
   let best = null;
   for (let f = c, e = fIdx(D.ts[c] + 0.7); f <= e && f < D.n; f++) {
     const w = pv(f, h + "_wr"), sh = midY(f, "l_sh", "r_sh");
-    if (w && sh != null) { const v = (sh - w[1]) / D.Hpx; if (best == null || v > best) best = v; }
+    if (w && sh != null) { const v = (sh - w[1]) / Hs(c); if (best == null || v > best) best = v; }
   }
   return best;
 }
@@ -404,7 +422,7 @@ function turnR(s) {
   return n >= 5 && best.v > 0 ? { v: Math.min(best.v, 120), f: best.f } : null;  // 0 이하 = 선수가 아니거나 샷이 아닌 장면
 }
 function headMove(c) {
-  const rel = (f) => { const n = pv(f, "nose"), a = pv(f, "l_sh"), b = pv(f, "r_sh"); return n && a && b ? [(n[0] - (a[0] + b[0]) / 2) / D.Hpx, (n[1] - (a[1] + b[1]) / 2) / D.Hpx] : null; };
+  const rel = (f) => { const n = pv(f, "nose"), a = pv(f, "l_sh"), b = pv(f, "r_sh"); return n && a && b ? [(n[0] - (a[0] + b[0]) / 2) / Hs(c), (n[1] - (a[1] + b[1]) / 2) / Hs(c)] : null; };
   const f0 = fIdx(D.ts[c] - 0.1), f1 = fIdx(D.ts[c] + 0.2);
   if (f1 >= D.n - 1 || f0 <= 0) return null;
   const a = rel(f0), b = rel(f1);
@@ -424,7 +442,7 @@ function fwdSign() {
 function frontC(s) {
   if (!VIEW || Math.abs(VIEW.yaw) < FRONT_YAW || !s.ball || !isGround(s)) return null;
   const sg = fwdSign(), l = pv(s.contact, "l_hip"), r = pv(s.contact, "r_hip");
-  return sg && l && r ? (s.ball[0] - (l[0] + r[0]) / 2) * sg / D.Hpx : null;
+  return sg && l && r ? (s.ball[0] - (l[0] + r[0]) / 2) * sg / Hs(s.contact) : null;
 }
 // 서브 리턴 (2026-12-21, 사용자 요청 '서브 리턴할 때 코칭'): 경기 영상(D.match, 앱에서 '경기 영상이에요'를 켠 경우)이고 타구음 시각(D.hits, 이 영상 첫 프레임 기준 초)이 있을 때만.
 //  리턴 = 이 영상(랠리)의 첫 샷이 그라운드 스트로크이고, 그 전 타구음이 딱 하나(상대 서브)이며 접촉 0.6~2.0초 전.
@@ -471,24 +489,24 @@ function ballRel(s, ref) {
 function serveM(c) {
   const tc = D.ts[c], o2 = h === "r" ? "l" : "r";
   const scan = (a, b, fn, pick = Math.max) => { let best = null, bf = null; for (let f = fIdx(tc + a), e = fIdx(tc + b); f <= e && f < D.n; f++) { const v = fn(f); if (v != null && (best == null || pick(v, best) === v && v !== best)) { best = v; bf = f; } } return { v: best, f: bf }; };
-  const reach = scan(-0.05, 0.05, f => { const w = pv(f, h + "_wr"), n = pv(f, "nose"); return w && n ? (n[1] - w[1]) / D.Hpx : null; });
+  const reach = scan(-0.05, 0.05, f => { const w = pv(f, h + "_wr"), n = pv(f, "nose"); return w && n ? (n[1] - w[1]) / Hs(c) : null; });
   const ext = scan(-0.05, 0.05, f => elbow2d(f));
-  const toss = scan(-1.5, -0.2, f => { const w = pv(f, o2 + "_wr"), n = pv(f, "nose"); return w && n ? (n[1] - w[1]) / D.Hpx : null; });
-  const trophy = scan(-1.0, -0.15, f => { const e = pv(f, h + "_el"), sh = midY(f, "l_sh", "r_sh"); return e && sh != null ? (sh - e[1]) / D.Hpx : null; });
+  const toss = scan(-1.5, -0.2, f => { const w = pv(f, o2 + "_wr"), n = pv(f, "nose"); return w && n ? (n[1] - w[1]) / Hs(c) : null; });
+  const trophy = scan(-1.0, -0.15, f => { const e = pv(f, h + "_el"), sh = midY(f, "l_sh", "r_sh"); return e && sh != null ? (sh - e[1]) / Hs(c) : null; });
   const hipH = (f) => { const hp = midY(f, "l_hip", "r_hip"), an = midY(f, "l_an", "r_an"); return hp != null && an != null ? an - hp : null; };
   const win = []; for (let f = fIdx(tc - 1.5), e = fIdx(tc + 1.5); f <= e && f < D.n; f++) { const v = hipH(f); if (v) win.push(v); }
   win.sort((a, b) => a - b);
   const low = scan(-1.0, -0.1, hipH, Math.min), ref = win.length > 10 ? win[Math.floor((win.length - 1) * 0.9)] : null;
-  const follow = scan(0, 0.8, f => { const w = pv(f, h + "_wr"), hp = midY(f, "l_hip", "r_hip"); return w && hp != null ? (w[1] - hp) / D.Hpx : null; });
+  const follow = scan(0, 0.8, f => { const w = pv(f, h + "_wr"), hp = midY(f, "l_hip", "r_hip"); return w && hp != null ? (w[1] - hp) / Hs(c) : null; });
   // 어깨 기울기(tilt, 2026-12-21) = 접촉 1.0~0.15초 전 (치는 쪽 어깨 − 토스 쪽 어깨) 세로 ÷ H 최대. 토스 쪽 어깨가 올라가고 치는 쪽이 내려간 정도.
   //  서브 69구 10~90백분위 0.04~0.08H. 눈 확인: 0.03 = 어깨가 거의 수평(라켓이 어깨 높이), 0.09~0.10 = 토스 팔 쪽 어깨가 뚜렷이 위.
-  const tilt = scan(-1.0, -0.15, f => { const a = pv(f, h + "_sh"), b = pv(f, o2 + "_sh"); return a && b ? (a[1] - b[1]) / D.Hpx : null; });
+  const tilt = scan(-1.0, -0.15, f => { const a = pv(f, h + "_sh"), b = pv(f, o2 + "_sh"); return a && b ? (a[1] - b[1]) / Hs(c) : null; });
   // 위로 뛰어오르기(leap) = 접촉 −0.05~+0.1초 낮은 쪽 발목이 준비(접촉 1.0~0.4초 전 중앙값)보다 올라간 최대 ÷ H. 두 발이 다 떠야 커짐.
   //  69구 10~90백분위 0.00~0.05. 눈 확인: 0 아래 = 두 발이 바닥, 0.06 이상 = 공중, 0.02~0.03 = 애매(발끝으로 섬?).
   const lowFoot = (f) => { const a = pv(f, "l_an"), b = pv(f, "r_an"); return a && b ? Math.max(a[1], b[1]) : null; };
   const st = []; for (let f = fIdx(tc - 1.0), e = fIdx(tc - 0.4); f <= e && f < D.n; f++) { const y = lowFoot(f); if (y != null) st.push(y); }
   const stY = st.length >= 3 ? median(st) : null;
-  const leap = stY == null ? { v: null, f: null } : scan(-0.05, 0.1, f => { const y = lowFoot(f); return y != null ? (stY - y) / D.Hpx : null; });
+  const leap = stY == null ? { v: null, f: null } : scan(-0.05, 0.1, f => { const y = lowFoot(f); return y != null ? (stY - y) / Hs(c) : null; });
   return { reach: reach.v, ext: ext.v, toss: toss.v, trophy: trophy.v, sknee: low.v != null && ref ? low.v / ref : null, follow: follow.v, tilt: tilt.v, leap: leap.v,
     f: { reach: reach.f, toss: toss.f, trophy: trophy.f, sknee: low.f, follow: follow.f, tilt: tilt.f, leap: leap.f } };
 }
@@ -545,7 +563,7 @@ function wristTop(s) {
   const w = Math.round(0.1 * D.fps), v = [];
   for (let f = Math.max(0, top - w); f <= top + w && f < D.n; f++) {
     const sh = pt(f, h + "_sh"), wr = pt(f, h + "_wr");
-    if (sh && wr && sh[2] >= 0.5 && wr[2] >= 0.5) v.push((sh[1] - wr[1]) / D.Hpx);
+    if (sh && wr && sh[2] >= 0.5 && wr[2] >= 0.5) v.push((sh[1] - wr[1]) / D.Hpx);  // 기준(WH_BENT)을 영상 키 단위로 정답에 맞춘 값이라 Hs로 안 바꿈 (바꾸면 정답 24구 중 22 → 21)
   }
   return median(v);
 }
@@ -560,8 +578,8 @@ function metrics(s) {
   let sp = null, ht = null;
   if (s.ball) {
     const cx = centerX(s.contact), gy = groundY(s.contact);
-    if (cx != null) sp = Math.abs(s.ball[0] - cx) / D.Hpx;
-    if (gy != null) ht = (gy - s.ball[1]) / D.Hpx + 0.04;
+    if (cx != null) sp = Math.abs(s.ball[0] - cx) / Hs(s.contact);
+    if (gy != null) ht = (gy - s.ball[1]) / Hs(s.contact) + 0.04;
   }
   const finRaw = finishH(s.contact), kn = kneeLow(s.contact), knee = kn ? kn.v : null, bh = kn ? ballRel(s, kn.ref) : null, hd = isGround(s) || SLICE_LIKE.includes(s.kind) ? headMove(s.contact) : null, tr = turnR(s);
   return { el: miss || elAngle ? null : el, wh: miss || elAngle ? null : wristTop(s), elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHold: spState() === "hold", setMiss: miss, elAngle,
