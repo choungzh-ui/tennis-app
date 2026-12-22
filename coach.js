@@ -1,14 +1,15 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=46ab7ea1";
+import { taskState, checksOf, TASKS } from "./results.js?v=1965ad70";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
 //
 // 샷 하나의 흐름 (접촉 시각 tc 기준, 초):
-//   tc−1.6 ~ 준비 자세 시작 : 다음 샷 종류 + 큐
+//   tc−1.6 ~ 준비 자세 시작 : 다음 샷 종류 + 큐 (글로만)
 //   준비 자세 구간          : (포핸드) 라켓 팔 선 + 팔꿈치 각도, 리포트 판정 색
+//   고칠 점 장면            : 그 프레임에서 멈추고 무엇이 문제인지·어떻게 고칠지 말함, 말이 끝나면 이어서 재생
 //   tc−0.4 ~ tc+0.35        : 0.5배속(켜 두었을 때)
-//   tc−0.05 ~ tc+0.6        : 공 위치 + 몸 중심선 + 공과 몸 사이 거리
-//   tc+0.6 ~ tc+2.4         : 점수 + 코멘트(같은 판정도 매번 다른 말, 앞 샷·지난번과 비교)
+//   tc+0.5 ~ tc+2.4         : 점수 + 코멘트 (고쳤을 때·깔끔할 때만 짧게 말함)
+// 말과 장면 맞추기 (2026-12-22): 말은 그 장면이 보이는 동안만. 다음 샷 장면 전까지 못 끝나면 영상이 기다림(말이 다음 샷 위로 밀리지 않음).
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -21,7 +22,6 @@ const isGround = (k) => k === "포핸드" || isBH(k);
 const isServe = (k) => k === "서브" || k === "스매시", isSliceLike = (k) => ["슬라이스", "발리", "드롭샷"].includes(k);
 const isScoredK = (k) => isGround(k) || isServe(k) || isSliceLike(k);
 const grpOf = (k) => k === "포핸드" ? "포핸드" : isBH(k) ? "백핸드" : isServe(k) ? "서브" : "슬라이스";
-const unq = (s) => String(s || "").replace(/[“”"]/g, "");
 const turnDeg = (r) => Math.round(Math.acos(Math.max(0, Math.min(1, r))) * 180 / Math.PI);  // 어깨 폭 비율 → 돈 각도(추정, 리포트와 같은 식)
 
 // ---------- 코칭 말 (2026-12-19, 사용자 요청: 점수는 말하지 않고 코치처럼 잘한 건 칭찬, 고칠 건 피드백) ----------
@@ -102,17 +102,14 @@ const FIX_LV = {
   leap: { 1: ["거의 떴어요. 조금만 더 위로 밀어요."], 3: ["발이 바닥에 그대로 있었어요. 무릎을 굽혔다가 공을 향해 위로 뛰어오르는 연습부터 해요."] },
 };
 // 서브 전용 (2026-12-21): 잘한 항목을 돌아가며 칭찬, 다 좋으면 통째로 칭찬, 앞 서브에서 못 한 걸 고치면 그 항목으로, 핵심 모드에서도 서브는 서브 핵심 하나
-const SV_IDS = ["toss", "trophy", "tilt", "sknee", "leap", "reach", "ext", "follow"], SV_OKS = ["reach_ok", "toss_ok", "trophy_ok", "tilt_ok", "sknee_ok", "leap_ok", "ext_ok", "follow_ok"];
 const SV_NAME = { toss: "토스 팔", reach: "타점 높이", sknee: "무릎 굽힘", trophy: "트로피 자세", ext: "팔 펴기", follow: "마무리", tilt: "어깨 기울기", leap: "뛰어오르기" };
 const SV_CUE = { toss: "토스한 손은 하늘을 가리킨 채로", reach: "가장 높은 곳에서 쭉 뻗어 치기", sknee: "무릎 굽혔다가 위로 밀어 올리기", trophy: "팔꿈치는 어깨 높이, 라켓은 등 뒤로", ext: "팔을 끝까지 펴서 맞히기", follow: "끝까지 휘둘러 내려오기", tilt: "토스 쪽 어깨는 위, 라켓 쪽 어깨는 아래", leap: "무릎 굽혔다가 공을 향해 위로" };
 const SV_CLEAN = ["토스부터 마무리까지 흠잡을 데가 없어요.", "깔끔한 서브예요. 이 리듬 그대로!", "교과서 같은 서브였어요.", "토스, 트로피, 타점, 다 좋았어요.", "이 서브 아주 좋아요. 몸이 기억하게 한 번 더!"];
 const SV_FIXED = { toss: "아까 낮았던 토스 팔, 이번엔 하늘까지 잘 뻗었어요!", reach: "아까보다 타점이 높아졌어요!", sknee: "이번엔 무릎을 굽혀 다리를 썼어요. 그거예요!", trophy: "트로피 자세가 아까보다 좋아졌어요!", ext: "이번엔 팔을 쭉 펴서 쳤어요!", follow: "이번엔 끝까지 휘둘러 내려왔어요!", tilt: "이번엔 어깨가 기울었어요. 그거예요!", leap: "이번엔 발이 떴어요! 다리를 썼어요." };
 const SV_SHORT = { toss: ["토스 팔은 하늘로!", "토스 손, 한 번 더 들고 있어요."], reach: ["더 높이 뻗어서!", "타점, 조금만 더 위로."], sknee: ["무릎 굽혔다 밀어 올리기!", "다리, 한 번 더 써요."], trophy: ["팔꿈치 높이!", "트로피에서 팔꿈치 들기."], ext: ["팔 쭉 펴서!", "끝까지 뻗어요."], follow: ["끝까지 내려와요!", "스윙 끊지 말고."], tilt: ["어깨 기울이기!", "토스 쪽 어깨 위로."], leap: ["위로 뛰어!", "다리로 밀어 올려요."] };
-const SV_STOPS = 2;
 // 백핸드 전용 (2026-12-21, 사용자 '백핸드 코칭 피드백도 다양하게'): 예전엔 포핸드와 같은 문장(팔·옆구리 기준)을 썼고, 칭찬은 늘 첫 항목(어깨 돌리기),
 //  핵심 모드에서 핵심이 포핸드 항목(팔꿈치)이면 백핸드가 모두 '관계없는 샷'으로 조용했음. → 백핸드 말투·양손/한손 구분·잘한 항목 돌아가며·백핸드 핵심 따로.
 //  {nd} = 라켓을 안 쥔 손(오른손잡이 = 왼손), {d} = 라켓 쪽(오른).
-const BH_IDS = ["close", "far", "turn", "knee", "finish", "head", "low", "high"], BH_OKS = ["space_ok", "turn_ok", "finish_ok", "knee_ok", "head_ok", "height_ok"];
 const BH_NAME = { close: "공과 거리 두기", far: "공에 다가가기", turn: "어깨 돌리기", knee: "무릎 굽히기", finish: "끝까지 휘두르기", head: "머리 고정", low: "낮은 공에 내려가기", high: "높은 공 피하기" };
 const BH_CUE = { close: "공은 몸 앞, 팔 하나 거리", far: "잔걸음으로 공 옆까지", turn: "라켓 쪽 어깨가 턱 밑으로", knee: "앞 무릎 굽혀 낮게", finish: "끝까지 휘둘러 어깨 위로", head: "맞는 자리를 끝까지 보기", low: "무릎 굽혀 공 높이까지", high: "한 발 물러서서 허리 높이로" };
 const BH_FIXED = { close: "이번엔 백핸드 거리를 잘 뒀어요!", far: "이번엔 공 옆까지 잘 갔어요!", turn: "이번엔 어깨가 턱 밑까지 돌았어요. 그거예요!", knee: "이번엔 무릎을 굽혀 낮게 쳤어요!", finish: "이번엔 끝까지 휘둘렀어요!", head: "이번엔 머리를 끝까지 고정했어요!", low: "이번엔 낮은 공에 잘 내려갔어요!", high: "이번엔 치기 좋은 높이에서 맞혔어요!" };
@@ -148,14 +145,12 @@ const FIX_BH_LV = {
 let HAND = "r";
 const hw = (s) => s ? s.replace(/\{nd\}/g, HAND === "l" ? "오른손" : "왼손").replace(/\{d\}/g, HAND === "l" ? "왼" : "오른") : s;
 const okOf = (id) => ["close", "far"].includes(id) ? "space_ok" : ["low", "high"].includes(id) ? "height_ok" : id + "_ok";
-// 핵심 모드에서 따로 코칭하는 샷 종류 (그 종류에서 가장 자주 나온 고칠 점 하나)
-const SIDE = { "서브": { is: (k) => isServe(k), ids: SV_IDS, name: SV_NAME, cue: SV_CUE, fixed: SV_FIXED, short: SV_SHORT, stops: SV_STOPS },
-  "백핸드": { is: (k) => isBH(k), ids: BH_IDS, name: BH_NAME, cue: BH_CUE, fixed: BH_FIXED, short: BH_SHORT, stops: 2 } };
-function sideFocus(shots, g) {
-  const G = SIDE[g], n = {}; for (const x of shots) if (G.is(x.kind)) for (const f of x.fb) if (G.ids.includes(f.id)) n[f.id] = (n[f.id] || 0) + 1;
-  return G.ids.filter(id => n[id]).sort((a, b) => n[b] - n[a])[0] || "";
-}
-const serveFocus = (shots) => sideFocus(shots, "서브");  // 이 영상 서브에서 가장 자주 나온 고칠 점 (같으면 SV_IDS 순서)
+const FH_NAME = { elbow: "팔꿈치 굽히기", close: "공과 거리 두기", far: "공에 다가가기", turn: "어깨 돌리기", front: "몸 앞에서 맞히기", knee: "무릎 굽히기", finish: "끝까지 휘두르기", head: "머리 고정", low: "낮은 공에 내려가기", high: "높은 공 피하기", retlow: "리턴 낮게 기다리기" };
+const FH_CUE = { elbow: "라켓은 허리 옆, 팔꿈치는 굽혀서", close: "공이 오면 먼저 한 발 비켜서기", far: "마지막 두세 걸음은 잘게", turn: "라켓보다 어깨 먼저", front: "한 박자 빨리, 몸 앞에서", knee: "치기 전에 무릎 굽혀 낮게", finish: "라켓을 반대쪽 어깨 위까지", head: "맞는 자리를 끝까지 보기", low: "허리 말고 무릎으로 내려가기", high: "한 발 물러서서 허리 높이로", retlow: "상대가 토스하면 무릎 굽히기" };
+const FH_FIXED = { elbow: "이번엔 팔꿈치를 잘 접었어요!", close: "이번엔 칠 공간을 잘 만들었어요!", far: "이번엔 공 옆까지 잘 갔어요!", turn: "이번엔 어깨가 먼저 돌았어요!", front: "이번엔 몸 앞에서 맞혔어요!", knee: "이번엔 무릎을 굽혀 낮게 쳤어요!", finish: "이번엔 끝까지 휘둘렀어요!", head: "이번엔 머리를 잘 고정했어요!", low: "이번엔 치기 좋은 높이에서 맞혔어요!", high: "이번엔 치기 좋은 높이에서 맞혔어요!", retlow: "이번엔 낮게 잘 기다렸어요!" };
+const FH_SHORT = { elbow: ["팔꿈치 접기!"], close: ["한 발 비켜서!"], far: ["한 걸음 더!"], turn: ["어깨 먼저!"], front: ["더 앞에서!"], knee: ["무릎 더 낮게!"], finish: ["끝까지 휘둘러요!"], head: ["맞는 자리 보기!"], low: ["무릎으로 내려가요!"], high: ["한 발 뒤로!"], retlow: ["더 낮게 기다려요!"] };
+const FH = { name: FH_NAME, cue: FH_CUE, fixed: FH_FIXED, short: FH_SHORT };
+const SIDE = { "포핸드": FH, "슬라이스": FH, "서브": { name: SV_NAME, cue: SV_CUE, fixed: SV_FIXED, short: SV_SHORT }, "백핸드": { name: { ...FH_NAME, ...BH_NAME }, cue: { ...FH_CUE, ...BH_CUE }, fixed: { ...FH_FIXED, ...BH_FIXED }, short: { ...FH_SHORT, ...BH_SHORT } } };
 // 고칠 점·칭찬 문장 고르기 (백핸드면 백핸드 문장, 양손/한손 구분)
 function fixText(pick, id, lv, kind) {
   if (isBH(kind)) { const two = kind === "양손 백핸드", b = FIX_BH_LV[id] && FIX_BH_LV[id][lv];
@@ -166,7 +161,7 @@ function fixText(pick, id, lv, kind) {
 function goodText(pick, id, lv, kind) {
   const b = GOOD_LV[id] && GOOD_LV[id][lv]; if (b) return pick(id + lv, b);
   if (isBH(kind)) { const a = (kind === "양손 백핸드" ? GOOD_BH2[id] : GOOD_BH1[id]) || GOOD_BH[id]; if (a) return hw(pick("bh" + id, a)); }
-  return pick(id, GOOD[id] || OKNOW);
+  return pick(id, GOOD[id] || [""]);
 }
 const SV_EX_TXT = {  // 서브 '아주 좋음' 수준 칭찬 (리포트 serveFb lv 2)
   reach_ok: ["와, 타점이 정말 높아요. 하늘 끝에서 맞혔어요!", "이 높이면 공을 위에서 꽂을 수 있어요. 최고예요."], ext_ok: ["팔이 끝까지 쭉 펴졌어요. 완벽해요."],
@@ -175,7 +170,6 @@ const SV_EX_TXT = {  // 서브 '아주 좋음' 수준 칭찬 (리포트 serveFb 
 const GOOD_LV = { ...Object.fromEntries(Object.entries(SV_EX_TXT).map(([k, v]) => [k, { 2: v }])), elbow_ok: { 2: ["준비 자세가 아주 컴팩트해요. 팔꿈치가 딱 접혀 있어요.", "라켓이 허리 옆에 딱 있어요. 교과서 같아요."] } };
 const GOOD_ORDER = ["retlow_ok", "elbow_ok", "turn_ok", "space_ok", "front_ok", "finish_ok", "knee_ok", "head_ok", "early", "height_ok", "reach_ok", "toss_ok", "trophy_ok", "tilt_ok", "sknee_ok", "leap_ok", "ext_ok", "follow_ok"],
   FIX_ORDER = ["elbow", "retlow", "turn", "close", "far", "front", "finish", "knee", "head", "high", "low", "toss", "trophy", "tilt", "sknee", "leap", "reach", "ext", "follow"];
-const BUT = ["다만", "그런데", "하나만 더,", ""];  // 칭찬 뒤 교정 앞에 붙이는 말
 const NUM = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
 
 function phraser() {
@@ -186,105 +180,47 @@ function phraser() {
   };
 }
 
-// 샷 순서대로 코칭 말 만들기. 반환: { good, fix, cmp } (각각 한 문장, 없으면 "")
-function buildComments(shots) {
-  const pick = phraser(), hist = { "포핸드": [], "백핸드": [], "서브": [], "슬라이스": [] };
-  const out = new Map();
-  for (const x of shots) {
-    if (!isScoredK(x.kind)) { out.set(x, { good: "", fix: "", cmp: "", note: `${x.kind}는 코칭하지 않아요` }); continue; }
-    const ids = new Set(x.fb.map(f => f.id)), key = grpOf(x.kind), sv = isServe(x.kind);
-    const bh = isBH(x.kind), oks = sv ? SV_OKS.filter(id => ids.has(id)) : bh ? BH_OKS.filter(id => ids.has(id)) : [];  // 서브·백핸드는 잘한 항목을 돌아가며 칭찬
-    const gId = oks.length ? oks[hist[key].length % oks.length] : GOOD_ORDER.find(id => ids.has(id)), fId = FIX_ORDER.find(id => ids.has(id));
-    const fbOf = (id) => x.fb.find(f => f.id === id) || {};
-    const gLv = gId ? fbOf(gId).lv : 0, fLv = fId ? fbOf(fId).lv : 0;
-    const clean = !fId && ((sv && oks.length >= 4) || (bh && oks.length >= 3));
-    const good = clean && hist[key].length % 2 === 0 ? (sv ? pick("svclean", SV_CLEAN) : pick("bhclean", BH_CLEAN)) : gId ? goodText(pick, gId, gLv, x.kind) : "";
-    let fix = fId ? fixText(pick, fId, fLv, x.kind) : "";
-    const cause = fId ? fbOf(fId).cause || "" : "";
-    if (fix && cause) fix += " " + cause;  // 두 문제가 이어진 경우 원인까지
-    if (fix && good) { const b = pick("but", BUT); if (b) fix = `${b} ${fix}`; }
-    const H = hist[key], prev = H[H.length - 1];
-    let cmp = "";
-    if (prev && sv) {
-      const fx = SV_IDS.find(id => prev.ids.has(id) && ids.has(id + "_ok"));
-      if (fx) cmp = SV_FIXED[fx];
-      else if (x.m.sv && prev.m.sv && x.m.sv.reach != null && prev.m.sv.reach != null && x.m.sv.reach - prev.m.sv.reach >= 0.05 && !ids.has("reach")) cmp = "아까보다 더 높은 데서 맞혔어요.";
-    } else if (prev && bh && BH_IDS.some(id => prev.ids.has(id) && ids.has(okOf(id)) && !ids.has(id))) {
-      cmp = BH_FIXED[BH_IDS.find(id => prev.ids.has(id) && ids.has(okOf(id)) && !ids.has(id))];
-    } else if (prev) {
-      if (prev.ids.has("elbow") && ids.has("elbow_ok")) cmp = "아까 펴졌던 팔꿈치, 이번엔 바로 고쳤네요!";
-      else if ((prev.ids.has("close") || prev.ids.has("far")) && ids.has("space_ok")) cmp = "아까보다 거리를 훨씬 잘 맞췄어요!";
-      else if (x.m.el != null && prev.m.el != null && prev.m.el - x.m.el >= 10) cmp = "아까보다 팔꿈치가 더 접혔어요. 좋아지고 있어요.";
-      else if (x.m.el != null && prev.m.el != null && x.m.el - prev.m.el >= 10 && !fId) cmp = "아까보다 팔이 조금 더 펴졌어요.";
-      else if (prev.fid && ids.has(prev.fid + "_ok")) cmp = "아까 고칠 점을 이번엔 바로 고쳤네요!";
-    }
-    H.push({ ids, m: x.m, fid: fId || "" });
-    const streak = (id) => { let n = 0; for (let k = H.length - 1; k >= 0 && H[k].ids.has(id); k--) n++; return n; };
-    if (!cmp && ids.has("elbow_ok") && streak("elbow_ok") >= 3) cmp = `${NUM[Math.min(10, streak("elbow_ok"))]} 번 연속 컴팩트해요. 이대로 쭉 가요!`;
-    else if (!cmp && sv) { let k = 0; for (let j = H.length - 1; j >= 0 && !SV_IDS.some(id => H[j].ids.has(id)); j--) k++; if (!fId && k >= 3) cmp = `${NUM[Math.min(10, k)]} 번 연속 깔끔한 서브예요!`; }
-    else if (!cmp && bh && !fId) { let k = 0; for (let j = H.length - 1; j >= 0 && !BH_IDS.some(id => H[j].ids.has(id)); j--) k++; if (k >= 3) cmp = `${NUM[Math.min(10, k)]} 번 연속 깔끔한 백핸드예요!`; }
-    if (!cmp && ids.has("space_ok") && streak("space_ok") >= 3) cmp = `${NUM[Math.min(10, streak("space_ok"))]} 번 연속 거리가 딱 좋아요!`;
-    const note = !good && !fix ? "이번 샷은 찍힌 각도 때문에 잘 보지 못했어요" : "";
-    out.set(x, { good, fix, cmp, note, fid: fId || "", fixRaw: fId ? fix.replace(/^(다만|그런데|하나만 더,) /, "") : "" });
+// ---------- 이 영상에서 필요한 코칭 (2026-12-22, 사용자 '한 가지만 말고 필요한 코칭을 해 줘, 불필요한 말은 줄여 줘') ----------
+// 샷 종류마다 고칠 점을 골라(최대 3가지) 그 점이 보이는 샷에서 그 장면에 멈춰 설명.
+//  필요한 점 = 벗어난 정도(lv) 합이 2 이상(꽤 벗어남 1번 또는 조금 2번). 하나도 없으면 가장 큰 것 하나. 순서 = 리포트 훈련 순위 → lv 합.
+//  샷 하나에 최대 2가지(덜 설명한 점 먼저, 그 종류 마지막 샷이면 아직 말 못 한 점 모두), 같은 점은 두 번까지만 설명하고 그 뒤는 한 번 걸러 짧은 한 마디.
+//  칭찬은 앞에서 짚은 점을 고쳤을 때, 그 종류의 첫 깔끔한 샷, 3번 연속일 때만 말함(화면에는 늘 표시).
+const NEED_MAX = 3, EXPLAIN_MAX = 2, PER_SHOT = 2;
+function planCoaching(shots, top) {
+  const pick = phraser(), out = new Map(), need = {}, scored = shots.filter(x => isScoredK(x.kind));
+  const rankTop = (id) => { const k = (top || []).findIndex(d => d.id === id || d.id === "reach" && id === "ext"); return k < 0 ? 99 : k; };
+  for (const g of ["포핸드", "백핸드", "서브", "슬라이스"]) {
+    const w = {}; for (const x of scored) if (grpOf(x.kind) === g) for (const f of x.fb) if (FIX_ORDER.includes(f.id)) w[f.id] = (w[f.id] || 0) + (f.lv || 2);
+    const ids = Object.keys(w).sort((a, b) => rankTop(a) - rankTop(b) || w[b] - w[a] || FIX_ORDER.indexOf(a) - FIX_ORDER.indexOf(b)), big = ids.filter(id => w[id] >= 2);
+    need[g] = (big.length ? big : ids.slice(0, 1)).slice(0, NEED_MAX);
   }
-  return out;
-}
-
-// ---------- 오늘의 핵심 하나 (2026-12-21, 사용자 요청 '모든 피드백을 다 하지 말고 가장 먼저 고칠 부분을 임팩트 있게') ----------
-// 핵심 = 리포트의 '이번 주 고칠 1가지'(summary.top[0], 샷당 잃은 점수가 가장 큰 훈련). 영상에서는 이것만 말함:
-//  그 점을 못 한 샷 = 처음 3번만 그 장면에서 멈춰 설명(첫 번째는 왜 중요한지까지), 그 뒤는 멈추지 않고 짧게 한 마디.
-//  잘한 샷 = 칭찬(앞에서 못 했다가 고치면 더 크게), 상관없는 샷·다른 고칠 점 = 말하지 않음. 끝에 '핵심 몇 구 중 몇 구 성공'.
-const FOCUS_FB = { elbow: ["elbow"], far: ["far"], close: ["close"], turn: ["turn"], finish: ["finish"], knee: ["knee"], head: ["head"], high: ["high"], low: ["low"],
-  toss: ["toss"], reach: ["reach", "ext"], trophy: ["trophy"], sknee: ["sknee"], follow: ["follow"], tilt: ["tilt"], leap: ["leap"] };
-const FOCUS_OK = { elbow: ["elbow_ok"], far: ["space_ok"], close: ["space_ok"], turn: ["turn_ok"], finish: ["finish_ok"], knee: ["knee_ok"], head: ["head_ok"], high: ["height_ok"], low: ["height_ok"],
-  toss: ["toss_ok"], reach: ["reach_ok"], trophy: ["trophy_ok"], sknee: ["sknee_ok"], follow: ["follow_ok"], tilt: ["tilt_ok"], leap: ["leap_ok"] };
-const FOCUS_STOPS = 3;
-const FIXED = ["그거예요! 아까 놓친 걸 바로 고쳤어요.", "바로 그거예요! 이번엔 됐어요.", "좋아요, 이번엔 제대로 했어요!"];
-const AGAIN = ["또 놓쳤어요. 다음 샷에서 다시!", "아직이에요. 한 번 더!", "아깝네요. 다음엔 꼭!"];  // 큐는 다음 샷 앞에서 말하므로 여기선 짧게
-const OKNOW = ["좋아요, 핵심 잘 지켰어요.", "이번 샷 핵심 성공!", "그렇죠, 그 느낌이에요."];
-function focusComments(shots, said, F) {
-  const bad = FOCUS_FB[F.id] || [F.id], okIds = FOCUS_OK[F.id] || [F.id + "_ok"], pick = phraser();
-  // 서브는 오늘의 핵심(그라운드)과 따로: 이 영상 서브에서 가장 자주 나온 고칠 점 하나만 (2026-12-21, 예전엔 서브가 모두 '관계없는 샷'으로 조용했음)
-  // 백핸드도 오늘의 핵심이 백핸드에 없는 항목(팔꿈치 = 포핸드만)이면 백핸드에서 가장 자주 나온 고칠 점 하나 (2026-12-21)
-  const SFM = {};
-  if (!SV_IDS.includes(F.id)) SFM["서브"] = sideFocus(shots, "서브");
-  if (!shots.some(x => isBH(x.kind) && x.fb.some(f => bad.includes(f.id) || okIds.includes(f.id)))) SFM["백핸드"] = sideFocus(shots, "백핸드");
-  let nBad = 0, prev = "", run = 0;
-  const nSd = {}, sdPrevBad = {};
+  const told = {}, last = {}, shortN = {}, goodN = {}, run = {};
   for (const x of shots) {
-    const s = said.get(x); if (!s) continue;
-    const g = isServe(x.kind) ? "서브" : isBH(x.kind) ? "백핸드" : "", GF = g && SFM[g];
-    if (GF) {
-      const G = SIDE[g], ids = new Set(x.fb.map(f => f.id)), f = x.fb.find(q => q.id === GF), base = { good: s.good, cmp: s.cmp };
-      Object.assign(s, { good: "", fix: "", cmp: "", note: "", fid: "", fixRaw: "", rel: "", stop: false, short: "", svc: true, sg: g, svRel: "" });
-      if (f) {
-        const k = nSd[g] = (nSd[g] || 0) + 1; sdPrevBad[g] = true; s.svRel = "bad";
-        let fx = k <= G.stops ? fixText(pick, GF, f.lv, x.kind) : pick(g + "s" + GF, G.short[GF]);
-        if (k <= G.stops && f.cause) fx += " " + f.cause;
-        Object.assign(s, { fid: GF, fix: fx, fixRaw: fx, stop: k <= G.stops, good: k > G.stops ? "" : base.good });
-      } else if (ids.has(okOf(GF))) {
-        s.svRel = "ok"; s.good = sdPrevBad[g] ? G.fixed[GF] : base.good; s.cmp = sdPrevBad[g] ? "" : base.cmp; sdPrevBad[g] = false;
-      } else { s.good = base.good; s.note = base.good ? "" : `이번 ${g}는 잘 보지 못했어요`; }
-      continue;
+    const s = { talks: [], bad: [], ok: [], fixed: "", short: "", good: "", praise: "", note: "" }; out.set(x, s);
+    if (!isScoredK(x.kind)) { s.note = `${x.kind}는 코칭하지 않아요`; continue; }
+    const g = grpOf(x.kind), G = SIDE[g], k = (id) => g + id, ids = new Set(x.fb.map(f => f.id)), fbOf = (id) => x.fb.find(f => f.id === id) || {};
+    s.bad = need[g].filter(id => ids.has(id)); s.ok = need[g].filter(id => !ids.has(id) && ids.has(okOf(id)));
+    const lastOne = !scored.slice(scored.indexOf(x) + 1).some(y => grpOf(y.kind) === g), n = (id) => told[k(id)] || 0;
+    const fresh = s.bad.filter(id => n(id) < EXPLAIN_MAX).sort((a, b) => n(a) - n(b)).filter((id, i) => i < PER_SHOT || lastOne && !n(id));
+    for (const id of fresh) {
+      const f = fbOf(id), first = !n(id); told[k(id)] = n(id) + 1;
+      s.talks.push({ id, text: fixText(pick, id, f.lv, x.kind) + (first && f.cause ? " " + f.cause : "") });
     }
-    Object.assign(s, { good: "", fix: "", cmp: "", note: "", fid: "", fixRaw: "", rel: "", stop: false, short: "" });
-    if (!isScoredK(x.kind)) continue;
-    const ids = new Set(x.fb.map(f => f.id)), fid = bad.find(id => ids.has(id)), ok = !fid && okIds.some(id => ids.has(id));
-    if (fid) {
-      nBad++; run = 0;
-      const lv = (x.fb.find(f => f.id === fid) || {}).lv, bank = FIX_LV[fid] && FIX_LV[fid][lv];
-      const fx = bank && !isBH(x.kind) ? pick(fid + lv, bank) : FIX[fid] || isBH(x.kind) ? fixText(pick, fid, lv, x.kind) : (F.bad ? F.bad[0] + "." : "");
-      Object.assign(s, { rel: "bad", fid, fix: fx, fixRaw: fx, nBad, stop: nBad <= FOCUS_STOPS, short: pick("again", AGAIN) });
-    } else if (ok) {
-      run++;
-      const okId = okIds.find(id => ids.has(id));
-      s.rel = "ok";
-      s.good = prev === "bad" ? pick("fixed", FIXED) : goodText(pick, okId, (x.fb.find(f => f.id === okId) || {}).lv, x.kind);
-      if (run >= 3) s.cmp = `${NUM[Math.min(10, run)]} 번 연속 성공!`;
-    } else s.note = "오늘의 핵심과 관계없는 샷이에요";
-    if (s.rel) prev = s.rel;
+    if (s.bad.length && !fresh.length) { const id = s.bad[0]; shortN[k(id)] = (shortN[k(id)] || 0) + 1; if (shortN[k(id)] % 2) s.short = pick("sh" + k(id), G.short[id]); }
+    const fx = s.ok.find(id => last[k(id)] === "bad" && n(id)); if (fx) s.fixed = G.fixed[fx];
+    for (const id of s.bad) last[k(id)] = "bad"; for (const id of s.ok) last[k(id)] = "ok";
+    const oks = GOOD_ORDER.filter(id => ids.has(id)), anyFix = FIX_ORDER.some(id => ids.has(id));
+    if (oks.length) {
+      const c = goodN[g] = (goodN[g] || 0) + 1, id = oks[(c - 1) % oks.length];
+      const whole = !anyFix && (g === "서브" ? oks.length >= 4 && SV_CLEAN : g === "백핸드" && oks.length >= 3 && BH_CLEAN);
+      s.good = whole && c % 2 ? pick("clean" + g, whole) : goodText(pick, id, fbOf(id).lv, x.kind);
+    }
+    run[g] = s.bad.length || !oks.length ? 0 : (run[g] || 0) + 1;
+    if (run[g] && run[g] % 3 === 0) s.praise = s.good = `${NUM[Math.min(10, run[g])]} 번 연속 좋아요!`;
+    else if (run[g] === 1 && !told["p" + g]) { told["p" + g] = 1; s.praise = s.good; }
+    if (!oks.length && !s.bad.length) s.note = "이번 샷은 찍힌 각도 때문에 잘 보지 못했어요";
   }
-  return SFM;
+  return { said: out, need };
 }
 
 // ---------- 음성 ----------
@@ -308,38 +244,37 @@ function spoken(text) {
   return String(text).replace(/[“”"]/g, "").replace(/\s*!\s*/g, "! ").replace(/(\d+)°/g, "$1도").replace(/(\d+)%/g, "$1퍼센트")
     .replace(/·/g, ", ").replace(/\s+/g, " ").trim();
 }
-// 말 끊김 방지 (2026-12-20, 사용자 '하던 말을 끊고 다음 말을 함'): 예전엔 코멘트·멈춤 코칭이 말하는 중인 문장을 cancel()로 끊었음.
-//  지금: 말하는 중이면 끝날 때까지 기다렸다가 이어서 말함. 기다리는 말은 하나만 두고, 더 새 말이 오면 그것으로 바꿈(지나간 샷 이야기를 늦게 하지 않게).
-//  큐(cue)는 말하는 중이거나 기다리는 말이 있으면 건너뜀. 끊는 건 사람이 화면을 눌러 넘길 때·닫을 때(hush)만.
-let spBusy = 0, spWait = null;
+// 말은 한 번에 하나: 앞 말이 끝나야 다음 말(기다리는 말은 하나만). 끊는 건 사람이 넘길 때·옮길 때·닫을 때(hush)만.
+//  언제 말할지는 openCoach의 speak()가 장면에 맞춰 정함. 걸린 시간을 재서 이 기기의 말 속도(글자당 ms)를 배움 → 다음 장면 전에 끝날 말인지 미리 앎.
+let spBusy = 0, spWait = null, spMs = 165, spKeep = [];
+const spEst = (list) => 400 + spMs * list.join("").length;
 function pump() {
   if (spBusy || !spWait) return;
   const g = spWait; spWait = null; const id = spBusy = Math.random() + 1;
-  let t = 0;
-  const done = () => { if (spBusy !== id) return; spBusy = 0; clearTimeout(t); if (g.onend) g.onend(); pump(); };
-  t = setTimeout(done, (1500 + 170 * g.list.join("").length) * 1.6);  // 끝났다는 신호가 안 오는 기기 대비
-  if (g.onstart) g.onstart();
+  let t = 0, t0 = 0;
+  const done = (ok) => {
+    if (spBusy !== id) return; spBusy = 0; clearTimeout(t); spKeep = [];
+    const n = g.list.join("").length; if (ok === true && t0 && n >= 8) spMs = Math.max(90, Math.min(320, 0.6 * spMs + 0.4 * (performance.now() - t0) / n));
+    if (g.onend) g.onend(); pump();
+  };
+  t = setTimeout(done, 1500 + 1.6 * spEst(g.list));  // 끝났다는 신호가 안 오는 기기 대비
   const v = pickVoice();
   g.list.forEach((s, i) => {
-    const u = new SpeechSynthesisUtterance(s);
+    const u = new SpeechSynthesisUtterance(s); spKeep.push(u);  // 붙잡아 두지 않으면 크롬이 버려서 끝 신호가 안 올 수 있음
     u.lang = v ? v.lang : "ko-KR"; if (v) u.voice = v;
     u.rate = 1.0; u.pitch = 1.04;                       // 너무 빠르면 기계 같음
-    if (i && /^\d/.test(s)) u.pitch = 1.0;
-    if (i === g.list.length - 1) { u.onend = done; u.onerror = done; }
+    if (!i) u.onstart = () => { t0 = performance.now(); };
+    if (i === g.list.length - 1) { u.onend = () => done(true); u.onerror = done; }
     speechSynthesis.speak(u);
   });
 }
-function say(parts, { cue = false, onend = null, onstart = null } = {}) {
-  if (!("speechSynthesis" in window)) return;
-  const list = (Array.isArray(parts) ? parts : [parts]).map(spoken).filter(Boolean);
-  if (!list.length) return;
-  if (cue && (spBusy || spWait)) return;
-  if (spWait && spWait.onend) spWait.onend();  // 바뀌어 못 한 말도 기다리던 쪽은 넘어가게
-  spWait = { list, onend, onstart }; pump();
+const spList = (parts) => (Array.isArray(parts) ? parts : [parts]).map(spoken).filter(Boolean);
+function say(parts, { onend = null } = {}) {
+  const list = spList(parts);
+  if (!("speechSynthesis" in window) || !list.length) { if (onend) onend(); return; }
+  spWait = { list, onend }; pump();
 }
-const hush = () => { spWait = null; spBusy = 0; if ("speechSynthesis" in window) speechSynthesis.cancel(); };
-const STOP_LEAD = ["여기 보세요.", "잠깐 볼게요.", "이 장면이요.", "여기서 잠깐."];
-const LEAD = ["자,", "이번엔", "기억하세요.", "다시 한번,", ""];
+const hush = () => { spWait = null; spBusy = 0; spKeep = []; if ("speechSynthesis" in window) speechSynthesis.cancel(); };
 
 // 목소리 고르기 창 (코칭 화면 안)
 function voicePanel(P, onClose) {
@@ -366,18 +301,17 @@ function voicePanel(P, onClose) {
 // 키(cm)를 설정에 넣었으면 거리를 cm로 (2026-12-20)
 const distTxt = (v) => { let h = 0; try { h = +JSON.parse(localStorage.getItem("tennis-app-settings") || "{}").heightCm || 0; } catch (e) {} return h ? `약 ${Math.round(v * h)}cm` : `키의 ${Math.round(100 * v)}%`; };
 export function openCoach(sess, clip, start = null) {
-  const S = sess.summary, th = S.th || { el: 130, spLo: 0.35, spHi: 0.55 }, cues = S.cues || {};
+  const S = sess.summary, th = S.th || { el: 130, spLo: 0.35, spHi: 0.55 };
   const P = pref();
   const all = [...S.shots].sort((a, b) => a.ci - b.ci || a.contact - b.contact);
   try { HAND = JSON.parse(localStorage.getItem("tennis-app-settings") || "{}").hand === "l" ? "l" : "r"; } catch (e) { HAND = "r"; }
-  const said = buildComments(all), pickL = phraser();
-  const F = S.top && S.top[0] && FOCUS_FB[S.top[0].id] ? S.top[0] : null;  // 오늘의 핵심 하나 (없으면 예전처럼 샷마다 칭찬·교정)
-  const SFM = F ? focusComments(all, said, F) : { "서브": serveFocus(all) };  // 서브 핵심(가장 자주 나온 서브 고칠 점), 핵심 모드면 백핸드 핵심도
-  const SF = SFM["서브"] || "", BF = SFM["백핸드"] || "";
-  const useF = (s) => F && !(s && s.svc);  // 핵심 모드라도 서브(·백핸드 핵심)는 따로 코칭
-  const sName = (s) => s && s.sg ? SIDE[s.sg].name[SFM[s.sg]] || "" : "";
-  const tally = () => { let ok = 0, n = 0; for (const x of all) { const s = said.get(x); if (s && s.rel) { n++; if (s.rel === "ok") ok++; } } return { ok, n }; };
-  let introDone = false;
+  const { said, need } = planCoaching(all, S.top);
+  const groups = ["포핸드", "백핸드", "서브", "슬라이스"].filter(g => all.some(x => isScoredK(x.kind) && grpOf(x.kind) === g)), many = groups.length > 1;
+  const nameOf = (g, id) => (many ? g + " " : "") + SIDE[g].name[id];
+  // 볼 점 목록: 종류마다 1순위 → 2순위 → … 순서
+  const points = [0, 1, 2].flatMap(k => groups.filter(g => need[g][k]).map(g => ({ g, id: need[g][k] })));
+  const saidOf = (x) => said.get(all.find(a => a.ci === x.ci && a.i === x.i));
+  let introDone = !!start, intro = false;
   const cis = [...new Set(all.map(x => x.ci))];
   const el = $("coach");
   el.hidden = false; document.body.style.overflow = "hidden";
@@ -391,79 +325,112 @@ export function openCoach(sess, clip, start = null) {
       <div class="ccue" id="cCue" hidden></div><button class="cbig" id="cBig" aria-label="재생">▶</button></div>
     <div class="ctl"><button class="btn" id="cPlay" aria-label="재생/멈춤">▶</button><div class="ctime" id="cTime"><i id="cHead"></i></div></div>
     <div class="wrap">
-      ${F ? `<div class="ccard c-r" id="cCard"><div class="k">오늘의 핵심 하나</div><div class="t">${esc(F.title)}</div><p><span class="ln r">! ${esc(F.bad ? F.bad[0] : "")}. 이것만 고치면 샷마다 평균 ${Math.round(F.avg)}점이 올라가요.</span><span class="ln n">영상에서는 이것만 짚어 드려요. ▶를 누르세요.</span></p></div>`
+      ${points.length ? `<div class="ccard c-r" id="cCard"><div class="k">이 영상에서 볼 점</div><p>${points.map(p => `<span class="ln r">! ${esc(nameOf(p.g, p.id))}</span>`).join("")}<span class="ln n">그 장면에서 멈추고 짚어 드려요. ▶를 누르세요.</span></p></div>`
         : `<div class="ccard" id="cCard"><div class="k">코칭</div><div class="t">▶를 누르면 샷마다 코칭해 드려요</div><p class="hint">샷 순간은 천천히 보여 주고, 공 위치와 팔꿈치 각도를 영상 위에 그려요. 아래 점을 누르면 그 샷으로 가요.</p></div>`}
       <div class="eyebrow" style="margin-top:14px">코칭 기록</div><ul class="clog" id="cLog"><li class="hint">재생하면 샷마다 여기에 쌓여요</li></ul>
     </div>`;
   const v = $("cVid"), can = $("cCan"), ctx = can.getContext("2d");
   let ci = start ? start.ci : cis[0], C = null, raf = 0, phaseKey = "", logged = new Set(), ended = false;
-  let stopped = new Set(), hold = null;  // 고칠 점 장면에서 멈춘 상태 { key, timer }
+  let fired = new Set(), hold = null, prevRel = -1;  // 이미 멈춘 장면, 지금 멈춘 상태 { x, ids, timer }, 앞 그리기 때의 시각(장면을 지나는 순간을 앎)
+  let talk = null, gate = false;  // 재생 중 하는 말 { limit = 이 시각 전에 끝나야 함 }, 말이 안 끝나 영상이 기다리는 중
   let cam = null;  // 확대: 화면 좌표의 초점(fx, fy)과 배율 z. 선수(골반)를 천천히 따라감
 
   function load(newCi, seekI = null) {
-    ci = newCi; ended = false;
+    quiet(); endHold(false); ci = newCi; ended = false; prevRel = -1; fired = new Set(); phaseKey = "";
     const c = clip(ci), D = c.D, t0 = D.t0 || 0, dur = D.ts[D.n - 1] + 1 / D.fps;
     const shots = all.filter(x => x.ci === ci).map(x => ({ ...x, tc: D.ts[x.contact],
       ha: x.hold ? D.ts[x.hold[0]] : null, hb: x.hold ? Math.max(D.ts[x.hold[1]], x.elF != null ? D.ts[x.elF] : 0) : null }));  // 팔꿈치를 잰 프레임까지 준비 자세로 보여 줌
-    for (const x of shots) { const s0 = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {}, f = F && !s0.stop ? "" : s0.fid; const sf = x.m.sv && x.m.sv.f; x.stopAt = !f ? null : sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.elF != null ? D.ts[x.elF] : x.ha != null ? (x.ha + x.hb) / 2 : null) : f === "finish" ? Math.min(x.tc + 0.4, dur - 0.1) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : Math.min(x.tc + 0.2, dur - 0.1)) : f === "retlow" && x.m.ret ? Math.max(0, x.tc - x.m.ret.gap - 0.35) : f === "turn" ? (x.m.turnF != null ? D.ts[x.m.turnF] : Math.max(0, x.tc - 0.4)) : x.tc; }
-    C = { D, t0, dur, shots, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
+    // 고칠 점마다 그 점이 보이는 시각. 0.12초 안에 붙은 장면은 한 번만 멈춰 같이 말함
+    const at = (x, f) => {
+      const sf = x.m.sv && x.m.sv.f;
+      return sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "elbow" ? (x.elF != null ? D.ts[x.elF] : x.ha != null ? (x.ha + x.hb) / 2 : x.tc - 0.5)
+        : f === "finish" ? x.tc + 0.4 : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : x.tc + 0.2) : f === "retlow" && x.m.ret ? x.tc - x.m.ret.gap - 0.35 : f === "turn" ? (x.m.turnF != null ? D.ts[x.m.turnF] : x.tc - 0.4) : x.tc;
+    };
+    const stops = [];
+    for (const x of shots) {
+      const L = saidOf(x).talks.map(q => ({ ...q, at: Math.max(0, Math.min(dur - 0.1, at(x, q.id))) })).sort((a, b) => a.at - b.at);
+      x.stops = [];
+      for (const q of L) { const p = x.stops[x.stops.length - 1]; if (p && q.at - p.at <= 0.12) p.items.push(q); else x.stops.push({ x, at: q.at, items: [q] }); }
+      stops.push(...x.stops);
+      x.from = Math.min(x.tc - 1.6, x.m && x.m.ret ? x.tc - x.m.ret.gap - 2.3 : 9e9, x.stops.length ? x.stops[0].at - 0.5 : 9e9);
+    }
+    stops.sort((a, b) => a.at - b.at);
+    C = { D, t0, dur, shots, stops, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
     el.querySelectorAll("[data-ci]").forEach(b => b.classList.toggle("on", +b.dataset.ci === ci));
     $("cTime").innerHTML = `<i id="cHead"></i>` + shots.map((x, k) => `<button class="mk ${x.cls || "n"}" data-k="${k}" style="left:${(100 * x.tc / dur).toFixed(2)}%" aria-label="${esc(x.kind)} ${esc(x.t)}"></button>`).join("");
-    $("cTime").querySelectorAll("[data-k]").forEach(b => b.onclick = (e) => { e.stopPropagation(); go(shots[+b.dataset.k].tc - 1.6, true); });
-    const ss = seekI == null ? null : shots.find(x => x.i === seekI), at = ss ? Math.max(0, ss.tc - 1.6) : 0;
-    const seek = () => { v.currentTime = t0 + at; draw(); };
+    $("cTime").querySelectorAll("[data-k]").forEach(b => b.onclick = (e) => { e.stopPropagation(); go(shots[+b.dataset.k].from, true); });
+    const ss = seekI == null ? null : shots.find(x => x.i === seekI), sk = ss ? Math.max(0, ss.from) : 0;
+    const seek = () => { v.currentTime = t0 + sk; prevRel = sk - 0.001; draw(); };
     if (v.getAttribute("src") !== c.url) { v.src = c.url; v.addEventListener("loadedmetadata", seek, { once: true }); } else seek();
   }
-  function go(rel, play = false) { endHold(false); stopped = new Set(); ended = false; phaseKey = ""; v.currentTime = C.t0 + Math.max(0, Math.min(C.dur - 0.05, rel)); logged = new Set([...logged].filter(k => !k.startsWith(ci + ":"))); if (play) v.play().catch(() => {}); }
-  $("cTime").onclick = (e) => { const r = $("cTime").getBoundingClientRect(); go((e.clientX - r.left) / r.width * C.dur); };
-  const toggle = () => { if (hold) { endHold(true); return; } if (v.paused) { if (ended) { ended = false; go(0); } v.play().catch(() => {}); } else v.pause(); };
-  $("cPlay").onclick = toggle; $("cBig").onclick = toggle; v.onclick = toggle;
-  v.onplay = () => {
-    $("cPlay").textContent = "❚❚"; $("cBig").hidden = true; loop();
-    if (F && !introDone) { introDone = true; if (P.voice) say(["오늘은 딱 하나만 볼게요.", `${F.title}.`, F.bad ? F.bad[0] + "." : "", "이것만 고치면 점수가 확 올라가요.", SF ? `서브는 따로 ${SV_NAME[SF]} 하나만 볼게요.` : "", BF ? `백핸드는 ${BH_NAME[BF]} 하나만 볼게요.` : ""]); }
-  };
-  v.onpause = () => { $("cPlay").textContent = hold ? "❚❚" : "▶"; $("cBig").hidden = !!hold; };
-  // 고칠 점 장면: 천천히 다가가 멈추고, 음성(또는 읽을 시간)이 끝나면 이어서 재생. 화면을 누르면 바로 넘어감
-  function startHold(x, s) {
-    const key = ci + ":" + x.i; stopped.add(key);
-    v.pause(); v.currentTime = C.t0 + x.stopAt;
-    const where = { elbow: "준비 자세", turn: "어깨가 가장 많이 돈 순간", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간", tilt: "트로피 자세", leap: "공 맞는 순간" }[s.fid] || "공 맞는 순간";
-    hold = { key, timer: 0, done: false, fid: s.fid };
-    const FF = useF(s) ? F : null;
-    const imp = FF && s.nBad === 1 && FF.bad ? FF.bad[1] : "";  // 처음 멈출 때만 왜 중요한지까지
-    cue(FF ? `<span>핵심! · ${esc(where)}</span><b>${esc(FF.title)}</b>` : s.svc ? `<span>${esc(s.sg)} 핵심!</span><b>${esc(sName(s))}</b>` : `<span>잠깐! · ${esc(where)}</span>`);  // 영상 위는 짧게(팔 선·공이 가리지 않게), 문장은 아래 카드
-    card(FF ? `핵심 · ${esc(FF.title)} · ${s.nBad}번째` : `잠깐! · ${esc(x.kind)} ${where}`, "", `<span class="ln r">! ${esc(s.fixRaw)}</span>${imp ? `<span class="ln c">${esc(imp)}</span>` : ""}<span class="ln n">화면을 누르면 바로 넘어가요</span>`, "c-r");
-    $("cBig").hidden = true; $("cPlay").textContent = "❚❚";
-    const est = 1500 + 170 * (s.fixRaw.length + imp.length);  // 음성이 끝났다는 신호가 안 와도 넘어가게
-    const next = () => { if (hold && hold.key === key && !hold.done) { hold.done = true; hold.timer = setTimeout(() => endHold(true), 600); } };
-    // 앞 말이 끝날 때까지 기다릴 수 있어서, 넘어가는 시간은 멈춤 코칭을 말하기 시작할 때부터 셈
-    if (P.voice) say([pickL("stop", STOP_LEAD), s.fixRaw, imp], { onend: next, onstart: () => { if (hold && hold.key === key) { clearTimeout(hold.timer); hold.timer = setTimeout(next, est * 1.6); } } });
-    else hold.timer = setTimeout(next, Math.max(2500, est));
+  function go(rel, play = false) { quiet(); endHold(false); intro = false; fired = new Set(); ended = false; phaseKey = ""; const r = Math.max(0, Math.min(C.dur - 0.05, rel)); prevRel = r - 0.001; v.currentTime = C.t0 + r; logged = new Set([...logged].filter(k => !k.startsWith(ci + ":"))); if (play) start_(); }
+  const start_ = () => v.play().catch(() => {});
+  const quiet = () => { hush(); talk = null; gate = false; };
+  // 재생 중에 하는 말: 다음 장면(다음 샷 치기 0.8초 전·다음 멈춤) 전에 끝나야 함.
+  //  꼭 할 말(must)이 아니면 다 못 할 때 아예 말하지 않고(화면에는 있음), 꼭 할 말이면 그 샷 장면에서 바로 멈춰 말이 끝날 때까지 기다림(짐작보다 느리면 draw의 gate가 다음 장면 앞에서 멈춤).
+  function speak(parts, rel, must, until = 9e9) {
+    const list = spList(parts); if (!P.voice || !list.length || v.paused) return;
+    const limit = Math.min(until, C.dur - 0.06, ...C.shots.filter(x => x.tc - 0.8 > rel).map(x => x.tc - 0.8), ...(P.slow ? C.stops.filter(q => q.at > rel && !fired.has(q)).map(q => q.at - 0.35) : []));
+    const late = spEst(list) > 1000 * (limit - rel); if (late && !must) return;
+    const me = talk = { limit }; if (late) { gate = true; v.pause(); }
+    say(list, { onend: () => { if (talk !== me) return; talk = null; if (gate) { gate = false; start_(); } } });
   }
-  function endHold(play) {
+  $("cTime").onclick = (e) => { const r = $("cTime").getBoundingClientRect(); go((e.clientX - r.left) / r.width * C.dur); };
+  const toggle = () => {
+    if (hold) { endHold(true, true); return; }
+    if (intro) { intro = false; quiet(); start_(); return; }
+    if (gate) { quiet(); start_(); return; }
+    if (!v.paused) { v.pause(); return; }
+    if (ended) { go(0); if (cis.length > 1) { load(cis[0]); v.addEventListener("seeked", start_, { once: true }); return; } }
+    // 처음 한 번: 볼 점을 말하고 나서 재생(말하는 동안 샷이 지나가지 않게). 누르면 바로 재생
+    if (!introDone && points.length && P.voice) {
+      introDone = intro = true; $("cBig").hidden = true; $("cPlay").textContent = "❚❚";
+      say(["오늘 볼 점이에요.", points.slice(0, 3).map(p => nameOf(p.g, p.id)).join(", ") + "."], { onend: () => { if (intro) { intro = false; start_(); } } });
+      return;
+    }
+    introDone = true; start_();
+  };
+  $("cPlay").onclick = toggle; $("cBig").onclick = toggle; v.onclick = toggle;
+  v.onplay = () => { $("cPlay").textContent = "❚❚"; $("cBig").hidden = true; loop(); };
+  v.onpause = () => { const w = hold || gate; $("cPlay").textContent = w ? "❚❚" : "▶"; $("cBig").hidden = !!w; };
+  // 고칠 점 장면: 천천히 다가가 멈추고, 음성(또는 읽을 시간)이 끝나면 이어서 재생. 화면을 누르면 바로 넘어감
+  const WHERE = { elbow: "준비 자세", turn: "어깨가 가장 많이 돈 순간", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간", tilt: "트로피 자세" };
+  function startHold(q) {
+    const x = q.x, G = SIDE[grpOf(x.kind)], me = hold = { x, ids: new Set(q.items.map(p => p.id)), timer: 0 };
+    fired.add(q); prevRel = q.at; v.pause(); v.currentTime = C.t0 + q.at;
+    const where = WHERE[q.items[0].id] || "공 맞는 순간", texts = q.items.map(p => p.text);
+    cue(`<span>${esc(where)}</span><b>${esc(q.items.map(p => G.name[p.id]).join(" · "))}</b>`);  // 영상 위는 짧게(팔 선·공이 가리지 않게), 문장은 아래 카드
+    card(`${esc(x.kind)} · ${esc(where)}`, "", texts.map(p => `<span class="ln r">! ${esc(p)}</span>`).join("") + `<span class="ln n">화면을 누르면 바로 넘어가요</span>`, "c-r");
+    $("cBig").hidden = true; $("cPlay").textContent = "❚❚";
+    const next = () => { if (hold === me) me.timer = setTimeout(() => { if (hold === me) endHold(true); }, 300); };
+    if (P.voice) say(texts, { onend: next }); else me.timer = setTimeout(next, Math.max(2500, 1500 + 170 * texts.join("").length));
+  }
+  function endHold(play, skip = false) {
     if (!hold) return;
     clearTimeout(hold.timer); hold = null; cue("");
-    if (play) { hush(); v.play().catch(() => {}); }
+    if (skip) quiet();
+    if (play) start_();
   }
   $("cVoice").onclick = () => {
     const old = el.querySelector(".cvp"); if (old) { old.remove(); return; }
     loadVoices();
-    el.appendChild(voicePanel(P, () => { $("cVoice").textContent = P.voice ? "🔊" : "🔇"; $("cVoice").classList.toggle("on", P.voice); }));
+    v.pause(); if (hold) { prevRel -= 0.01; fired = new Set([...fired].filter(q => q.x !== hold.x || q.at < prevRel)); } endHold(false); intro = false; quiet(); v.onpause();  // 목소리를 고르는 동안 멈춤, 닫고 ▶를 누르면 그 장면부터
+    el.appendChild(voicePanel(P, () => { hush(); $("cVoice").textContent = P.voice ? "🔊" : "🔇"; $("cVoice").classList.toggle("on", P.voice); }));
   };
   $("cZoom").onclick = () => { P.zoom = !P.zoom; setPref(P); $("cZoom").textContent = "확대"; $("cZoom").classList.toggle("on", P.zoom); cam = null; draw(); };
   $("cSlow").onclick = () => { P.slow = !P.slow; setPref(P); $("cSlow").textContent = "느리게"; $("cSlow").classList.toggle("on", P.slow); if (!P.slow) v.playbackRate = 1; };
-  el.querySelectorAll("[data-ci]").forEach(b => b.onclick = () => { v.pause(); load(+b.dataset.ci); });
+  el.querySelectorAll("[data-ci]").forEach(b => b.onclick = () => { v.pause(); intro = false; load(+b.dataset.ci); });
   $("cClose").onclick = close;
   v.onended = () => atEnd();
-  v.onseeked = () => draw();  // 멈춘 채 옮겨도 그 순간 코칭이 보이게
+  v.onseeked = () => { if (!hold) phaseKey = phaseKey === "end" ? "end" : ""; draw(); };  // 멈춘 채 옮겨도 그 순간 코칭이 보이게
   function atEnd() {
     if (ended) return;
     v.pause(); ended = true;
     const k = cis.indexOf(ci);
-    if (k >= 0 && k < cis.length - 1) { load(cis[k + 1]); v.addEventListener("seeked", () => v.play().catch(() => {}), { once: true }); return; }
+    if (k >= 0 && k < cis.length - 1) { load(cis[k + 1]); v.addEventListener("seeked", start_, { once: true }); return; }
     finish();
   }
-  function close() { endHold(false); cancelAnimationFrame(raf); v.pause(); hush(); v.removeAttribute("src"); v.load(); el.hidden = true; el.innerHTML = ""; if ($("sess").hidden) document.body.style.overflow = ""; }
+  function close() { endHold(false); intro = false; cancelAnimationFrame(raf); v.pause(); quiet(); v.removeAttribute("src"); v.load(); el.hidden = true; el.innerHTML = ""; if ($("sess").hidden) document.body.style.overflow = ""; }
 
   function loop() { cancelAnimationFrame(raf); const tick = () => { draw(); if (!v.paused) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); }
   const frameAt = (rel) => { const ts = C.D.ts; let lo = 0, hi = ts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts[m] <= rel + 1e-4) lo = m; else hi = m - 1; } return lo; };
@@ -494,14 +461,15 @@ export function openCoach(sess, clip, start = null) {
 
   function card(k, t, sub = "", cls = "") { $("cCard").className = "ccard " + cls; $("cCard").innerHTML = `<div class="k">${k}</div>${t ? `<div class="t">${t}</div>` : ""}${sub ? `<p>${sub}</p>` : ""}`; }
   function cue(text) { const c = $("cCue"); if (!text) { c.hidden = true; return; } c.hidden = false; c.innerHTML = text; }
-  // 칭찬(✓)·교정(!)·비교를 줄마다
-  const lines = (s) => [s.good && `<span class="ln g">✓ ${esc(s.good)}</span>`, s.fix && `<span class="ln r">! ${esc(s.fix)}</span>`, s.cmp && `<span class="ln c">${esc(s.cmp)}</span>`, s.note && `<span class="ln n">${esc(s.note)}</span>`].filter(Boolean).join("");
+  // 칭찬(✓)·교정(!)을 줄마다. 이미 두 번 설명한 점은 이름만
+  const lines = (s, x) => { const G = SIDE[grpOf(x.kind)], ln = (c, q) => `<span class="ln ${c}">${esc(q)}</span>`;
+    return (s.fixed || s.good ? ln("g", "✓ " + (s.fixed || s.good)) : "") + s.bad.map(id => { const q = s.talks.find(p => p.id === id); return ln("r", "! " + (q ? q.text : G.name[id])); }).join("") + (s.note ? ln("n", s.note) : ""); };
   function logShot(x, s) {
     const key = ci + ":" + x.i; if (logged.has(key)) return; logged.add(key);
     const L = $("cLog"); if (L.querySelector(".hint")) L.innerHTML = "";
     const li = document.createElement("li");
-    li.innerHTML = `<b class="${x.cls ? "sc-" + x.cls : ""}">${x.score == null ? "–" : x.score + "점"}</b><div><span>${esc(x.kind)} · ${esc(x.t)}</span>${lines(s)}</div>`;
-    li.onclick = () => go(x.tc - 1.6, true);
+    li.innerHTML = `<b class="${x.cls ? "sc-" + x.cls : ""}">${x.score == null ? "–" : x.score + "점"}</b><div><span>${esc(x.kind)} · ${esc(x.t)}</span>${lines(s, x)}</div>`;
+    li.onclick = () => go(x.from, true);
     L.prepend(li);
   }
 
@@ -528,38 +496,39 @@ export function openCoach(sess, clip, start = null) {
     v.style.transform = cam ? `translate(${box.width / 2 - Z.fx * Z.z}px, ${box.height / 2 - Z.fy * Z.z}px) scale(${Z.z})` : "";
     const X = (p) => [(ox + p[0] * sc - Z.fx) * Z.z + box.width / 2, (oy + p[1] * sc - Z.fy) * Z.z + box.height / 2];
     $("cHead").style.left = (100 * Math.max(0, Math.min(1, rel / C.dur))) + "%";
+    if (!v.paused && !hold) {
+      const q = P.slow && C.stops.find(q => !fired.has(q) && q.at > prevRel && q.at <= rel);
+      if (q) { startHold(q); return; }
+      if (talk && rel >= talk.limit) { gate = true; v.pause(); return; }  // 하던 말이 끝날 때까지 다음 장면으로 안 넘어감
+      prevRel = rel;
+    }
     if (rel >= C.dur - 0.03 && !v.paused) return atEnd();  // 구간 끝 (경기 원본에서 자른 랠리는 영상이 계속됨)
     if (ended) return;  // 끝 정리 카드를 마지막 샷 카드로 덮어쓰지 않게
-    // 지금 샷: 접촉 1.6초 전 ~ 2.4초 후 중 가장 가까운 것
-    let x = null;
-    // 서브 리턴은 상대 서브 0.8초 전부터(리턴 큐 → 스플릿 스텝 큐 순서가 되게)
-    const from = (s) => s.m && s.m.ret ? Math.min(s.tc - 1.6, s.tc - s.m.ret.gap - 0.8) : s.tc - 1.6;
-    for (const s of C.shots) if (rel >= from(s) && rel <= s.tc + 2.4 && (!x || Math.abs(s.tc - rel) < Math.abs(x.tc - rel))) x = s;
-    if (!x) { if (phaseKey !== "none") { phaseKey = "none"; cue(""); } return; }
-    const s = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || { good: "", fix: "", cmp: "", note: "" };
-    const willStop = P.slow && x.stopAt != null && !stopped.has(ci + ":" + x.i);
-    if (P.slow && !v.paused && !hold) {
-      if (willStop && rel >= x.stopAt) { startHold(x, s); return; }
-      const near = willStop && rel >= x.stopAt - 0.35, slow = rel >= x.tc - 0.4 && rel <= x.tc + 0.35;
+    // 지금 샷: 시작(접촉 1.6초 전, 리턴·이른 장면은 더 전) ~ 접촉 2.4초 후 중 가장 가까운 것. 멈춘 동안은 그 샷
+    let x = hold ? hold.x : null;
+    if (!x) for (const s of C.shots) if (rel >= s.from && rel <= s.tc + 2.4 && (!x || Math.abs(s.tc - rel) < Math.abs(x.tc - rel))) x = s;
+    if (P.slow && !v.paused) {
+      const near = C.stops.some(q => !fired.has(q) && q.at > rel && rel >= q.at - 0.35), slow = x && rel >= x.tc - 0.4 && rel <= x.tc + 0.35;
       const want = near ? 0.3 : slow ? 0.5 : 1; if (v.playbackRate !== want) v.playbackRate = want;
     }
+    if (!x) { if (phaseKey !== "none") { phaseKey = "none"; cue(""); } return; }
+    const s = saidOf(x), inHold = (id) => !!hold && hold.ids.has(id);
     const ve = verdictEl(x), vs = verdictSp(x);
     const holdA = x.ha != null ? x.ha - 0.05 : x.tc - 0.55, holdB = x.hb != null ? x.hb + 0.15 : x.tc - 0.35;
-    let phase = rel < holdA ? "cue" : rel <= holdB && rel < x.tc - 0.05 ? "set" : rel <= x.tc + 0.6 ? "hit" : "res";
+    let phase = rel < holdA ? "cue" : rel <= holdB && rel < x.tc - 0.05 ? "set" : rel < Math.max(x.tc + 0.5, P.slow && x.stops.length ? x.stops[x.stops.length - 1].at + 0.02 : 0) ? "hit" : "res";
     // 서브 리턴 (2026-12-21): 상대가 서브하는 순간(타구음) −0.1~+0.4초 = 스플릿 스텝 큐. 스플릿 스텝은 판정하지 않음(리포트 retInfo 설명)
     const hsR = x.m && x.m.ret ? x.tc - x.m.ret.gap : null;
     if (hsR != null && phase === "cue") phase = rel < hsR - 0.1 ? "ret" : rel <= hsR + 0.4 ? "split" : "cue";
-    // 어깨 회전이 핵심이면 잰 순간(turnF) ±0.2초만 어깨 선·카드 (2026-12-21: '준비 자세' 구간 전체에 그리면 서브 직후 장면에도 그려졌음)
-    const tT = x.m && x.m.turnF != null ? C.D.ts[x.m.turnF] : null, nearT = F && F.id === "turn" && tT != null && Math.abs(rel - tT) <= 0.2;
-    if (nearT) phase = "turn"; else if (F && F.id === "turn" && tT != null && phase === "cue" && rel > tT + 0.2) phase = "set";  // 잰 순간이 지나면 큐를 다시 띄우지 않게
+    // 어깨 돌리기를 보는 샷이면 잰 순간(turnF) ±0.2초만 어깨 선·카드 (2026-12-21: '준비 자세' 구간 전체에 그리면 서브 직후 장면에도 그려졌음)
+    const seesTurn = s.bad.includes("turn") || s.ok.includes("turn"), tT = x.m && x.m.turnF != null ? C.D.ts[x.m.turnF] : null;
+    if (seesTurn && tT != null) { if (Math.abs(rel - tT) <= 0.2 && phase !== "hit" && phase !== "res") phase = "turn"; else if (phase === "cue" && rel > tT + 0.2) phase = "set"; }  // 잰 순간이 지나면 큐를 다시 띄우지 않게
     // 그리기
     const f = frameAt(rel);
-    const sx = said.get(all.find(a => a.ci === x.ci && a.i === x.i)) || {};
-    if (F && F.id === "turn" && (phase === "turn" || hold && hold.key === ci + ":" + x.i && hold.fid === "turn") && sx.rel) {  // 어깨 회전: 잰 순간의 두 어깨 선 + 돈 각도(추정)
+    if (hold ? inHold("turn") : phase === "turn") {  // 어깨 회전: 잰 순간의 두 어깨 선 + 돈 각도(추정)
       const a = pt(f, "l_sh"), b = pt(f, "r_sh");
-      if (a && b) { const col = COL[sx.rel === "ok" ? "g" : "r"]; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(...X(a)); ctx.lineTo(...X(b)); ctx.stroke(); label(X(b), x.m.turn != null ? `어깨 약 ${turnDeg(x.m.turn)}° 돎` : "어깨", col); }
+      if (a && b) { const col = COL[s.ok.includes("turn") ? "g" : "r"]; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(...X(a)); ctx.lineTo(...X(b)); ctx.stroke(); label(X(b), x.m.turn != null ? `어깨 약 ${turnDeg(x.m.turn)}° 돎` : "어깨", col); }
     }
-    if (phase === "set" && x.kind === "포핸드" && (!F || F.id === "elbow")) {
+    if (x.kind === "포핸드" && (hold ? inHold("elbow") : phase === "set")) {
       const h = C.D.hand || "r", a = pt(f, h + "_sh"), b = pt(f, h + "_el"), c = pt(f, h + "_wr");
       if (a && b && c) {
         const col = COL[ve ? ve.c : "n"];
@@ -569,7 +538,7 @@ export function openCoach(sess, clip, start = null) {
         label(X(b), `${Math.round(ang(a, b, c))}°`, col);
       }
     }
-    if ((phase === "hit" || phase === "res") && rel >= x.tc - 0.05 && rel <= x.tc + 0.9 && x.ball && (!F || ["far", "close", "high", "low"].includes(F.id))) {
+    if ((phase === "hit" || phase === "res") && rel >= x.tc - 0.05 && rel <= x.tc + 0.9 && x.ball) {
       const col = COL[vs ? vs.c : "n"], B = X(x.ball), r = Math.max(9, 0.035 * C.D.Hpx * sc * Z.z);
       ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(B[0], B[1], r, 0, 7); ctx.stroke();
       if (x.cx != null && !x.m.spHold) {
@@ -580,24 +549,24 @@ export function openCoach(sess, clip, start = null) {
         label([(Cx + B[0]) / 2, B[1] - 14], distTxt(x.m.sp), col);
       }
     }
-    if (hold && hold.key === ci + ":" + x.i && isServe(x.kind)) {  // 서브: 그 항목과 관련된 팔·다리
+    if (hold && isServe(x.kind)) for (const fid of hold.ids) {  // 서브: 그 항목과 관련된 팔·다리
       const h = C.D.hand || "r", o = h === "r" ? "l" : "r", line = (ks) => { const q = ks.map(k => pt(f, k)); if (q.every(Boolean)) { ctx.beginPath(); ctx.moveTo(...X(q[0])); q.slice(1).forEach(p => ctx.lineTo(...X(p))); ctx.stroke(); } };
       ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.strokeStyle = COL.r;
-      if (hold.fid === "toss") line([o + "_sh", o + "_el", o + "_wr"]);
-      else if (hold.fid === "sknee" || hold.fid === "leap") { line(["l_hip", "l_kn", "l_an"]); line(["r_hip", "r_kn", "r_an"]); }
-      else if (hold.fid === "tilt") line(["l_sh", "r_sh"]);
+      if (fid === "toss") line([o + "_sh", o + "_el", o + "_wr"]);
+      else if (fid === "sknee" || fid === "leap") { line(["l_hip", "l_kn", "l_an"]); line(["r_hip", "r_kn", "r_an"]); }
+      else if (fid === "tilt") line(["l_sh", "r_sh"]);
       else line([h + "_sh", h + "_el", h + "_wr"]);
-      const ref = hold.fid === "trophy" ? ["l_sh", "r_sh"] : hold.fid === "follow" ? ["l_hip", "r_hip"] : hold.fid === "toss" || hold.fid === "reach" ? ["nose", "nose"] : null;
-      if (ref) { const a = pt(f, ref[0]), b = pt(f, ref[1]); if (a && b) { const y = X([0, (a[1] + b[1]) / 2])[1], cx = X([(a[0] + b[0]) / 2, 0])[0]; ctx.setLineDash([8, 6]); ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(cx - 90, y); ctx.lineTo(cx + 90, y); ctx.stroke(); ctx.setLineDash([]); label([cx + 90, y], { trophy: "어깨 높이", follow: "허리 높이", toss: "코 높이", reach: "코 높이" }[hold.fid], "#fff"); } }
+      const ref = fid === "trophy" ? ["l_sh", "r_sh"] : fid === "follow" ? ["l_hip", "r_hip"] : fid === "toss" || fid === "reach" ? ["nose", "nose"] : null;
+      if (ref) { const a = pt(f, ref[0]), b = pt(f, ref[1]); if (a && b) { const y = X([0, (a[1] + b[1]) / 2])[1], cx = X([(a[0] + b[0]) / 2, 0])[0]; ctx.setLineDash([8, 6]); ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(cx - 90, y); ctx.lineTo(cx + 90, y); ctx.stroke(); ctx.setLineDash([]); label([cx + 90, y], { trophy: "어깨 높이", follow: "허리 높이", toss: "코 높이", reach: "코 높이" }[fid], "#fff"); } }
     }
-    if (hold && hold.key === ci + ":" + x.i && hold.fid === "head") {  // 머리: 코 위치 원 + 접촉 순간 코 위치(점선 원)
+    if (inHold("head")) {  // 머리: 코 위치 원 + 접촉 순간 코 위치(점선 원)
       const n = pt(f, "nose"), n0 = pt(x.contact, "nose");
       if (n0) { ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(...X(n0), 16, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.setLineDash([]); }
       if (n) { ctx.beginPath(); ctx.arc(...X(n), 16, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = COL.r; ctx.stroke(); }
     }
-    if (hold && hold.key === ci + ":" + x.i && (hold.fid === "finish" || hold.fid === "knee" || hold.fid === "retlow")) {
+    if (inHold("finish") || inHold("knee") || inHold("retlow") || inHold("low")) {
       const h = C.D.hand || "r";
-      if (hold.fid === "finish") {
+      if (inHold("finish")) {
         const l = pt(f, "l_sh"), r = pt(f, "r_sh"), w = pt(f, h + "_wr");
         if (l && r) { const y = X([0, (l[1] + r[1]) / 2])[1]; ctx.setLineDash([8, 6]); ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(X(l)[0] - 60, y); ctx.lineTo(X(r)[0] + 60, y); ctx.stroke(); ctx.setLineDash([]); label([X(r)[0] + 60, y], "어깨 높이", "#fff"); }
         if (w) { ctx.beginPath(); ctx.arc(...X(w), 9, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = COL.r; ctx.stroke(); }
@@ -617,56 +586,32 @@ export function openCoach(sess, clip, start = null) {
     } else if (phase === "ret") {
       cue(`<span>다음 샷 · 서브 리턴</span><b>낮게 기다렸다가, 상대가 치면 스플릿 스텝</b>`);
       card("다음 샷 · 서브 리턴", "기다리는 자세(무릎)·준비 자세(짧은 테이크백)를 볼게요", "상대가 토스하면 무릎을 굽혀요");
-      if (P.voice && !v.paused) say(["리턴이에요. 낮게 기다렸다가 상대가 치면 스플릿 스텝."], { cue: true });
-    } else if (phase === "cue" && useF(sx)) {
-      // 핵심 모드: 관련 샷만 핵심 큐. 말은 첫 관련 샷이거나 앞 관련 샷에서 못 했을 때만
-      if (sx.rel) {
-        cue(`<span>다음 샷 · 오늘의 핵심</span><b>${esc(unq(F.cue))}</b>`);
-        card("다음 샷 · " + kindTxt, `오늘의 핵심: ${esc(F.title)}`, "영상 위 큐를 떠올리며 보세요");
-        const k = all.findIndex(a => a.ci === x.ci && a.i === x.i), pr = all.slice(0, k).reverse().find(a => (said.get(a) || {}).rel);
-        if (P.voice && !v.paused && (!pr || said.get(pr).rel === "bad")) say([`${pickL("lead", LEAD)} ${unq(F.cue)}`], { cue: true });
-      } else { cue(""); card(kindTxt, "", "오늘의 핵심과 관계없는 샷이에요", ""); }
+      speak(["낮게 기다려요."], rel, false, hsR);
     } else if (phase === "cue") {
-      const cu = x.kind === "포핸드" ? cues.elbow : isBH(x.kind) ? (sx.svc && BF ? BH_CUE[BF] : cues.far) : isServe(x.kind) ? (SF ? SV_CUE[SF] : cues.toss) : isSliceLike(x.kind) ? cues.knee : "";
-      cue(isScoredK(x.kind) ? `<span>다음 샷 · ${kindTxt}</span><b>${esc(unq(cu || ""))}</b>` : `<span>${kindTxt}</span><b>채점하지 않는 샷이에요</b>`);
-      const look = x.kind === "포핸드" ? "준비 자세에서 팔꿈치를 볼게요" : isServe(x.kind) ? (sx.svc ? `서브 핵심: ${SV_NAME[SF]}` : "토스 팔·트로피 자세·타점 높이·무릎·마무리를 볼게요") : isSliceLike(x.kind) ? "공과의 거리·타점 높이·무릎을 볼게요" : isBH(x.kind) && sx.svc && BF ? `백핸드 핵심: ${BH_NAME[BF]}` : isBH(x.kind) ? `공과 몸 사이 거리를 볼게요 (키의 ${Math.round(100 * th.spLo)}~${Math.round(100 * th.spHi)}%)` : "아직 채점하지 않는 샷이에요";
-      card("다음 샷 · " + kindTxt, esc(look), isScoredK(x.kind) ? "영상 위 큐를 떠올리며 보세요" : "");
-      // 큐는 매번 말하지 않음: 그 종류 첫 샷이거나, 앞 같은 종류 샷에서 그 점을 고쳐야 했을 때만 (코치가 필요할 때 한 번 더 짚어 주듯)
-      const k = all.findIndex(a => a.ci === x.ci && a.i === x.i), prevSame = all.slice(0, k).reverse().find(a => isScoredK(a.kind) && grpOf(a.kind) === grpOf(x.kind));
-      const pf = prevSame ? said.get(prevSame).fid : "";
-      const need = !prevSame || (x.kind === "포핸드" ? pf === "elbow" : isBH(x.kind) ? (sx.svc && BF ? pf === BF : ["close", "far"].includes(pf)) : isServe(x.kind) && SF ? pf === SF : !!pf);
-      if (P.voice && isScoredK(x.kind) && cu && !v.paused && need) { const lead = pickL("lead", LEAD); say([`${lead} ${unq(cu)}`], { cue: true }); }
+      // 큐는 글로만: 앞 같은 종류 샷에서 놓친 점, 없으면 1순위 (2026-12-22: 말로 하면 치는 장면까지 밀려서 뺌)
+      const g = isScoredK(x.kind) ? grpOf(x.kind) : "", k = all.findIndex(a => a.ci === x.ci && a.i === x.i), pr = g && all.slice(0, k).reverse().find(a => isScoredK(a.kind) && grpOf(a.kind) === g);
+      const id = g && ((pr && said.get(pr).bad[0]) || need[g][0]);
+      cue(`<span>다음 샷 · ${kindTxt}</span>${id ? `<b>${esc(SIDE[g].cue[id])}</b>` : ""}`);
+      card("다음 샷 · " + kindTxt, "", g ? (need[g].length ? "볼 점: " + esc(need[g].map(q => SIDE[g].name[q]).join(", ")) : "") : "채점하지 않는 샷이에요");
     } else if (phase === "turn") {
       cue("");
-      if (sx.rel) card("어깨가 가장 많이 돈 순간", `${sx.rel === "ok" ? "어깨가 옆으로 돌았어요" : "어깨가 덜 돌았어요"}${x.m.turn != null ? ` · 약 ${turnDeg(x.m.turn)}°` : ""}`, "60° 이상 돌면 통과", "c-" + (sx.rel === "ok" ? "g" : "r"));
-    } else if (phase === "set" && useF(sx) && F.id !== "elbow") {
-      cue("");
+      const tk = s.ok.includes("turn"); card("어깨가 가장 많이 돈 순간", `${tk ? "어깨가 옆으로 돌았어요" : "어깨가 덜 돌았어요"}${x.m.turn != null ? ` · 약 ${turnDeg(x.m.turn)}°` : ""}`, "60° 이상 돌면 통과", "c-" + (tk ? "g" : "r"));
     } else if (phase === "set") {
       cue("");
       if (ve) card("준비 자세", esc(ve.t), ve.warn ? "팔이 화면에서 짧게 찍혀서 각도는 참고만 하세요" : "", "c-" + ve.c);
       else card("준비 자세 · " + kindTxt, "라켓을 뒤로 빼는 중", "");
-    } else if (phase === "hit" && useF(sx)) {
-      cue("");
-      if (["far", "close", "high", "low"].includes(F.id) && vs) card("공 맞는 순간", esc(vs.t), "", "c-" + vs.c);
     } else if (phase === "hit") {
       cue("");
       const vv = vs || verdictSv(x);
       if (vv) card("공 맞는 순간", esc(vv.t), "", "c-" + vv.c);
       else card("공 맞는 순간 · " + kindTxt, "", "");
-    } else if (useF(sx)) {
-      cue("");
-      if (sx.rel) {
-        card(`${kindTxt} · 오늘의 핵심${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, sx.rel === "ok" ? "✓ 성공" : "! 아직", lines(s), "c-" + (sx.rel === "ok" ? "g" : "r"));
-        const already = stopped.has(ci + ":" + x.i);
-        if (P.voice && !v.paused) say(sx.rel === "ok" ? [s.good, s.cmp] : already ? [] : [s.short]);
-      } else card(`${kindTxt}${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", lines(s), "");
-      logShot(x, s);
     } else {
       cue("");
-      card(`${kindTxt} · ${s.svc ? `${esc(s.sg)} 핵심 ${esc(sName(s))}` : "코치 한마디"}${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, s.svRel === "ok" ? "✓ 성공" : s.svRel === "bad" ? "! 아직" : "", lines(s), "c-" + (s.fix ? "r" : s.good ? "g" : "n"));
+      card(`${kindTxt}${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", lines(s, x), "c-" + (s.bad.length ? "r" : s.good ? "g" : "n"));
       logShot(x, s);
-      const already = stopped.has(ci + ":" + x.i);  // 멈춰서 고칠 점을 이미 말했으면 칭찬·비교만
-      if (P.voice && !v.paused && (s.good || s.fix)) say(already ? [s.good || "그것만 기억해요.", s.cmp] : [s.good, s.fix, s.cmp]);  // 점수는 말하지 않음
+      // 멈춰서 이미 설명한 샷은 다시 말하지 않음. '느리게'가 꺼져 있으면(안 멈춤) 여기서 첫 고칠 점을 말함
+      const fix = !P.slow && s.talks.length ? s.talks[0].text : s.short;
+      if (fix) speak([fix], rel, true); else if (s.fixed) speak([s.fixed], rel, true); else speak([s.praise], rel, false);
     }
   }
   function label(p, text, col) {
@@ -685,19 +630,12 @@ export function openCoach(sess, clip, start = null) {
       lines.push(`과제 ${["①", "②"][k]} ${TASKS[id].label}: ${TASKS[id].unit} ${c.n}구 중 ${c.ok}구 (${c.pct}%)${pp}`);
     });
     if (Pv && Pv.avg != null && S.avg != null && S.avg !== Pv.avg) lines.push(`평균 점수 지난번 ${Pv.avg}점 → 이번 ${S.avg}점`);
-    const top = S.top && S.top[0];
-    if (F) {
-      const T = tally(), r = T.n ? T.ok / T.n : 0;
-      for (const g of ["서브", "백핸드"]) { const id = SFM[g]; if (!id) continue; let a = 0, b = 0; for (const x of all) { const s = said.get(x); if (s && s.sg === g && s.svRel) { b++; if (s.svRel === "ok") a++; } } if (b) lines.push(`${g} ${SIDE[g].name[id]}: ${b}구 중 ${a}구 성공 · 다음 큐 "${SIDE[g].cue[id]}"`); }
-      card("영상 끝 · 오늘의 핵심", `${esc(F.title)}: ${T.n}구 중 ${T.ok}구 성공`,
-        [`평균 ${S.avg == null ? "–" : S.avg + "점"}`, ...lines].map(esc).join("<br>") + `<br><b class="cext">다음에도 이것 하나만: ${esc(unq(F.cue))}</b>`, "c-" + (r >= 0.7 ? "g" : "r"));
-      if (P.voice) say(["수고했어요!", r >= 0.7 ? "오늘 핵심은 거의 다 됐어요. 다음엔 다른 걸 볼 수 있겠어요." : r >= 0.4 ? "오늘 핵심, 반쯤 됐어요. 조금만 더 하면 돼요." : "오늘 핵심은 아직 시작이에요. 한 가지만 계속 하면 바뀌어요.", `다음에 칠 때도 이것 하나만 기억해요. ${unq(F.cue)}`]);
-      return;
-    }
-    card("영상 끝 · 오늘의 정리", S.avg == null ? "점수를 낸 샷이 없어요" : `평균 ${S.avg}점 ${esc(S.grade || "")}`,
-      lines.map(esc).join("<br>") + (top ? `<br><b class="cext">다음에 기억할 것: ${esc(unq(top.cue))}</b>` : ""));
-    const best = S.goods && S.goods[0];
-    if (P.voice) say(["수고했어요!", best ? `오늘은 ${best.t[0].replace(/요$/, "요.")}` : "", top ? `다음에 칠 때는 이것만 기억해요. ${unq(top.cue)}` : ""]);
+    // 볼 점마다 몇 구 중 몇 구 됐는지, 70%가 안 되면 다음에 할 것
+    const res = points.map(p => { let ok = 0, n = 0; for (const x of all) if (isScoredK(x.kind) && grpOf(x.kind) === p.g) { const s = said.get(x), a = s.ok.includes(p.id); if (a || s.bad.includes(p.id)) { n++; if (a) ok++; } } return { ...p, ok, n }; });
+    const todo = res.filter(r => r.ok < 0.7 * r.n);
+    card("영상 끝", S.avg == null ? "" : `평균 ${S.avg}점 ${esc(S.grade || "")}`,
+      [...res.map(r => `${nameOf(r.g, r.id)}: ${r.n}구 중 ${r.ok}구 성공`), ...lines].map(esc).join("<br>") + todo.slice(0, 3).map(r => `<br><b class="cext">${esc(nameOf(r.g, r.id))} → ${esc(SIDE[r.g].cue[r.id])}</b>`).join(""), todo.length ? "c-r" : "c-g");
+    if (P.voice) say(todo.length ? ["다음 연습 때 기억할 것.", ...todo.slice(0, 2).map(r => SIDE[r.g].cue[r.id] + ".")] : [points.length ? "고칠 점을 거의 다 고쳤어요." : "고칠 점이 거의 없었어요."]);
   }
   load(ci, start ? start.i : null);
 }
