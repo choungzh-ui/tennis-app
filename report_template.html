@@ -1181,6 +1181,7 @@ function renderSummary() {
         const now = b.id === "elbow" ? `굽힘 ${fh.length}구 중 ${bent}구(${pct}%), 팔꿈치에서 샷당 −${b.avg.toFixed(1)}점` : `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
         return { id: b.id, title: d.title, cue: d.cue, why: d.why, steps: d.steps, pass: d.pass(now), avg: +b.avg.toFixed(1), weak: b.weak, bad: BAD_TXT[b.id] };
       }),
+      drills: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, { title: d.title, cue: d.cue, why: d.why, steps: d.steps }])),  // 앱 홈 '오늘의 훈련'용 (2026-12-22)
       goods: goods.map(g => ({ id: g.id, t: GOOD_TXT[g.id], n: g.n, d: g.d })),
       bads: bads.map(b => ({ id: b.id, t: BAD_TXT[b.id], n: b.n, d: b.d })),
       items: st.map(x => ({ k: x.k, label: ITEMS[x.k].label, short: ITEMS[x.k].short, avg: x.avg, loss: x.loss, n: x.n })),

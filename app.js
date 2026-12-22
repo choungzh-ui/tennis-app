@@ -1,8 +1,8 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=1965ad70";
-import { findRallies, clock } from "./rally.js?v=1965ad70";
-import { openCoach } from "./coach.js?v=1965ad70";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV } from "./results.js?v=1965ad70";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=8270dd30";
+import { findRallies, clock } from "./rally.js?v=8270dd30";
+import { openCoach } from "./coach.js?v=8270dd30";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=8270dd30";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -472,7 +472,7 @@ async function openSession(refresh = false) {
   }
   try {
     const summary = await reportSummary(await summaryHTML());
-    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : restoredShort || "오늘의 스윙", date: sessDate, items: ok, summary };
+    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : restoredShort || "오늘의 스윙", date: sessDate, items: ok, summary, rule: await ruleId() };
     const e = makeEntry(sess);
     sess.prev = prevEntry(e);
     saveEntry(e); homeCards();
@@ -679,6 +679,11 @@ async function showHistory() {
   renderHistory(() => {}, {
     has: (k) => byKey.has(k) || (lastRec && !lastRec.partial && lastRec.sessKey === k),
     open: (k) => { if (byKey.has(k)) openStored(byKey.get(k)); else $("lastOpen").click(); },
+    photo: async (ref, back) => {  // 그때와 지금: 저장된 결과에서 사진 1장 (back = 준비 자세 쪽 사진)
+      const r = await libGet("clips", ref.ck).catch(() => null), s = r && r.D.shots[ref.i]; if (!s) return null;
+      const im = s.imgs || {}, v = (back && (im[s.backswing] || im[s.backswing_auto])) || im[s.contact] || im[s.contact_auto] || Object.values(im)[0];
+      return v ? "data:image/jpeg;base64," + v : null;
+    },
     del: (k) => { const s = byKey.get(k); if (s) libDel("sessions", [k]).catch(() => {}); },  // 영상별 결과는 남김(같은 영상을 고르면 바로 열림)
   });
 }
@@ -702,6 +707,28 @@ $("lastOpen").onclick = async () => {
   restoredShort = lastRec.short || null; match = null; stopped = !!lastRec.partial;  // 중간 기록은 덮어쓰지 않음(이어서 분석용)
   $("lastCard").hidden = true; showResults(); openSession();
 };
+// ---------- 옛 기록 다시 채점 (2026-12-22) ----------
+// 채점 기준(리포트 양식)이 바뀌면 옛 점수와 새 점수를 비교할 수 없음(12/21에 기준을 엄격하게 바꿔서 실력이 그대로여도 점수가 떨어져 보였음).
+// → 저장된 결과(자세·공 위치)로 점수·판정만 다시 계산해 기록을 바꿔 씀. 영상 분석은 다시 안 함. 앱을 열고 잠시 뒤 하나씩, 분석·결과 화면을 쓰는 중이면 쉼.
+async function rescore() {
+  const rule = await ruleId(), S = new Map((await libAll("sessions")).map(s => [s.key, s])), idle = async () => { while (busy || !$("sess").hidden || !$("viewer").hidden) await new Promise(r => setTimeout(r, 2000)); };
+  let n = 0;
+  for (const h of loadHistory().filter(e => e.rule !== rule && S.has(e.key))) {
+    await idle();
+    try {
+      const recs = (await Promise.all(S.get(h.key).clipKeys.map(async k => { const x = await libGet("clips", k); return x && { ...x, ck: k }; }))).filter(x => x && x.D.shots.length);
+      if (!recs.length || recs.length < S.get(h.key).clipKeys.length && recs.reduce((a, x) => a + x.D.shots.length, 0) < h.shots) continue;  // 일부 영상 결과가 없으면 그대로 둠
+      const ex = { tasks: curTasks(), hcm: settings.heightCm || null };
+      const summary = await reportSummary(recs.length === 1 ? await reportHTML({ ...noImgs(recs[0].D), ...ex }) : await combinedHTML(recs.map(x => noImgs(slim(x.D))), h.title, ex));
+      if (!loadHistory().some(e => e.key === h.key)) continue;  // 그 사이 지움
+      saveEntry(makeEntry({ key: h.key, date: h.date, title: h.title, items: recs, summary, rule })); saveDrills(summary.drills); n++;
+    } catch (e) { console.warn("다시 채점 실패", h.key, e); }
+  }
+  if (!n) return;
+  renderHomeTasks(); if (!$("tab-hist").hidden) showHistory();
+  toastOk(`채점 기준이 새로워져서 지난 기록 ${n}개를 같은 기준으로 다시 채점했어요.`);
+}
+setTimeout(() => rescore().catch(e => console.warn("다시 채점 못 함", e)), 1500);
 lastGet().then(r => { lastRec = r; showLast(); }).catch(e => console.warn("지난 결과 읽기 실패", e));
 
 // ---------- 개발용 ----------

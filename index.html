@@ -178,6 +178,19 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .welcome .step{display:flex;gap:8px;align-items:center;font-weight:800;margin:0 0 10px}.welcome .step i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--brand2);color:#fff;font-size:13px;display:grid;place-items:center;flex:none}
 .welcome .two{display:flex;gap:8px}.welcome .two .opt{flex:1;justify-content:center;margin:0}.welcome .lvp{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 8px}
 .welcome .court{width:100%;height:auto;display:block;margin:4px 0 8px;border-radius:10px;background:#2f7a4f}
+/* ───── 성장 (2026-12-22) ───── */
+.goal .grow{flex:1;min-width:0}.goal small{display:block}.goal .gp b{display:inline}
+.stage{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:8px 0 4px}.stage i{font-style:normal;border-top:6px solid #e1e6df;padding-top:3px;text-align:center}.stage i.on{border-color:var(--brand2)}
+.stage em{font-style:normal;font-size:11px;color:var(--muted);white-space:nowrap}.stage i.me em{color:var(--brand);font-weight:800}
+.gr.up{color:var(--good);font-weight:700}.gr.down{color:var(--warn);font-weight:600}
+.badge.go{background:#fff4e5;color:var(--warn)}
+.sk{padding:12px 0;border-top:1px solid var(--line)}.sk .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.sk .lab{font-weight:700;font-size:14px}.sk .v{font-weight:800}.sk .sub{font-size:13px;color:var(--muted)}.sk .stage em{display:none}.sk .sub b{color:var(--ink,#16211b)}
+.grsum{margin:2px 0 10px;font-size:15px}
+.mile{display:flex;gap:12px;align-items:center;padding:8px 0}.mile i{font-style:normal;flex:none;width:40px;height:40px;border-radius:50%;background:#f1f8d2;display:grid;place-items:center;font-size:20px}.mile b{display:block}.mile span{font-size:13px;color:var(--muted)}
+.won{border-color:#bef264;background:#fbfee9}@media (prefers-reduced-motion:no-preference){.won .mile i{animation:pop .5s .2s both}@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.2)}100%{transform:none}}}
+.drill>ol{margin:0 0 12px}.saynext{margin:10px 0 0;font-size:14px}
+.wk{display:flex;align-items:center;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}.wk i{font-style:normal;width:22px;height:22px;border-radius:50%;border:1.5px solid #b7c2ba;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff}.wk i.on{background:var(--brand2);border-color:var(--brand2)}.wk i.v{margin-left:auto}
+.duo figure{margin:0}.duo figure img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}.duo figcaption{font-size:12px;color:var(--muted);margin-top:4px}
 /* ───── 코칭 보며 재생 ───── */
 .coach{z-index:11;background:#0d1612;color:#eef3ef}
 .coach .sbar{background:rgba(13,22,18,.94);border-bottom-color:#22302a;color:#eef3ef}
@@ -268,6 +281,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <div class="eyebrow">지금 연습 과제</div>
     <div class="goals" id="homeGoals"></div>
   </div>
+  <div class="card drill" id="homeToday" hidden></div>
 
   <div class="card" id="pick">
     <h2>무엇을 분석할까요?</h2>
@@ -330,8 +344,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 <section id="tab-guide" hidden>
   <div class="card">
     <div class="eyebrow">이렇게 쓰세요</div>
-    <h2>찍고 → 채점받고 → 한 가지만 고치기</h2>
-    <div class="cycle"><div><b>①</b>같은 자리에서 촬영</div><div><b>②</b>그날 바로 채점</div><div><b>③</b>이번 주 훈련 하나만</div><div><b>④</b>다음 주 점수 비교</div></div>
+    <h2>찍고 → 한 가지 고치고 → 늘었는지 확인하기</h2>
+    <div class="cycle"><div><b>①</b>같은 자리에서 촬영</div><div><b>②</b>과제 하나 받기</div><div><b>③</b>오늘의 훈련 3일</div><div><b>④</b>다시 찍어 확인</div></div>
   </div>
   <div class="card">
     <ol class="steps-guide">
@@ -351,7 +365,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
         <ul>
           <li><b>점수</b>와 <b>이번 주 고칠 1가지</b>를 먼저 보세요</li>
           <li><b>▶ 코칭 받으며 영상 보기</b>를 누르면 영상을 보면서 샷마다 코칭을 들을 수 있어요 (🔊로 음성 끄기·켜기)</li>
-          <li>훈련 카드대로 연습하고 <b>'오늘 이 훈련 했어요'</b>를 누르면 기록 탭에 쌓여요</li>
+          <li>홈의 <b>오늘의 훈련</b>을 하고 버튼을 누르면 쌓이고, 이틀마다 다음 단계 훈련이 나와요</li>
+          <li>과제마다 <b>시작 → 감 잡기 → 절반 성공 → 목표 도달 → 몸에 익음</b> 5단계로 올라가요. <b>기록</b> 탭에서 처음과 지금을 비교해 보세요</li>
           <li>샷 사진을 누르면 그 샷만 느린 영상으로 다시 볼 수 있어요</li>
         </ul></li>
       <li><b>공유하기</b>
@@ -411,7 +426,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 1965ad70</span></footer>
+<footer><span id="ver">버전 8270dd30</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -474,6 +489,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=1965ad70"></script>
+<script type="module" src="app.js?v=8270dd30"></script>
 </body>
 </html>

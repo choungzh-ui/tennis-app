@@ -1,9 +1,9 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=1965ad70";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=1965ad70";
-import * as A from "./analysis.js?v=1965ad70";
-import * as B from "./ball.js?v=1965ad70";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=8270dd30";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=8270dd30";
+import * as A from "./analysis.js?v=8270dd30";
+import * as B from "./ball.js?v=8270dd30";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -27,7 +27,7 @@ async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=1965ad70", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=8270dd30", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -171,6 +171,12 @@ export function slim(D) {
 export async function combinedHTML(clips, title, extra = {}) {
   const tpl = await loadTemplate();
   return tpl.replace("/*__DATA__*/null", JSON.stringify({ title, clips, app: true, ...extra }));
+}
+
+// 채점 기준 이름 = 리포트 양식 내용의 해시. 양식(판정·점수)이 바뀌면 달라져서, 앱이 옛 기록을 다시 채점함 (2026-12-22)
+let ruleP = null;
+export function ruleId() {
+  return ruleP = ruleP || loadTemplate().then(s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }).catch(e => { ruleP = null; throw e; });
 }
 
 export async function reportHTML(D) {

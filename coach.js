@@ -1,4 +1,5 @@
-import { taskState, checksOf, TASKS } from "./results.js?v=1965ad70";
+import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=8270dd30";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=8270dd30";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -305,7 +306,7 @@ export function openCoach(sess, clip, start = null) {
   const P = pref();
   const all = [...S.shots].sort((a, b) => a.ci - b.ci || a.contact - b.contact);
   try { HAND = JSON.parse(localStorage.getItem("tennis-app-settings") || "{}").hand === "l" ? "l" : "r"; } catch (e) { HAND = "r"; }
-  const { said, need } = planCoaching(all, S.top);
+  const { said, need } = planCoaching(all, [...taskState().cur.flatMap(t => TASK_FB[t].bad.map(id => ({ id }))), ...S.top]);  // 지금 과제를 먼저, 그다음 점수를 많이 잃는 순 (2026-12-22)
   const groups = ["포핸드", "백핸드", "서브", "슬라이스"].filter(g => all.some(x => isScoredK(x.kind) && grpOf(x.kind) === g)), many = groups.length > 1;
   const nameOf = (g, id) => (many ? g + " " : "") + SIDE[g].name[id];
   // 볼 점 목록: 종류마다 1순위 → 2순위 → … 순서
@@ -626,10 +627,11 @@ export function openCoach(sess, clip, start = null) {
     const Pv = sess.prev, lines = [], st = taskState(), ck = checksOf(S), pck = Pv ? (Pv.ck || null) : null;
     st.cur.forEach((id, k) => {
       const c = ck[id]; if (!c.n) return;
-      const pp = pck && pck[id] && pck[id].pct != null && c.pct != null && pck[id].pct !== c.pct ? ` · 지난번 ${pck[id].pct}%` : !pck && id === "elbow" && Pv && Pv.t1 && Pv.t1.pct != null && c.pct !== Pv.t1.pct ? ` · 지난번 ${Pv.t1.pct}%` : "";
+      const r = pck && pck[id] ? cmpRate(pck[id], c) : "none", pp = r === "up" ? ` · ▲ 지난번 ${pck[id].pct}%` : r === "down" ? ` · ▼ 지난번 ${pck[id].pct}%` : r === "same" ? " · 지난번과 비슷" : "";  // 우연한 차이는 비슷 (growth.js)
       lines.push(`과제 ${["①", "②"][k]} ${TASKS[id].label}: ${TASKS[id].unit} ${c.n}구 중 ${c.ok}구 (${c.pct}%)${pp}`);
     });
-    if (Pv && Pv.avg != null && S.avg != null && S.avg !== Pv.avg) lines.push(`평균 점수 지난번 ${Pv.avg}점 → 이번 ${S.avg}점`);
+    const va = Pv ? cmpAvg(Pv, makeEntry(sess)) : "none";
+    if (va === "up" || va === "down") lines.push(`평균 점수 지난번 ${Pv.avg}점 → 이번 ${S.avg}점`);
     // 볼 점마다 몇 구 중 몇 구 됐는지, 70%가 안 되면 다음에 할 것
     const res = points.map(p => { let ok = 0, n = 0; for (const x of all) if (isScoredK(x.kind) && grpOf(x.kind) === p.g) { const s = said.get(x), a = s.ok.includes(p.id); if (a || s.bad.includes(p.id)) { n++; if (a) ok++; } } return { ...p, ok, n }; });
     const todo = res.filter(r => r.ok < 0.7 * r.n);
