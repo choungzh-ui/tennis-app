@@ -1,9 +1,10 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=9b0f4806";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=9b0f4806";
-import * as A from "./analysis.js?v=9b0f4806";
-import * as B from "./ball.js?v=9b0f4806";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=4cb52825";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=4cb52825";
+import * as A from "./analysis.js?v=4cb52825";
+import * as B from "./ball.js?v=4cb52825";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=4cb52825";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -27,7 +28,7 @@ async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=9b0f4806", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=4cb52825", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -67,8 +68,11 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const nanRow = () => A.KP_NAMES.map(() => [NaN, NaN, NaN]);
   const state = { prev: null, lost: 0 }, tmp = document.createElement("canvas");
   let done = 0;
-  if (pose) pose.forEach((fr, i) => { P[i] = fr; Wd[i] = nanRow(); });
-  else for await (const { i, canvas } of frames(V)) {
+  const netAt = sampleFrames(n), linePts = [];  // 코트 선 → 네트 방향(어깨 각도의 0°), 프레임 5장
+  const grab = (i, ctx) => { if (netAt.has(i)) linePts.push(linePoints(ctx.getImageData(0, 0, W, H).data, W, H)); };
+  if (pose) { pose.forEach((fr, i) => { P[i] = fr; Wd[i] = nanRow(); }); for await (const { i, ctx } of frames(V, (i) => netAt.has(i))) grab(i, ctx); }
+  else for await (const { i, canvas, ctx } of frames(V)) {
+    grab(i, ctx);
     const got = A.trackFrame(detect, canvas, W, H, state, tmp);
     P[i] = got ? got.pts : nanRow(); Wd[i] = got ? got.w : nanRow();
     done++;
@@ -84,6 +88,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   if (!fin(Hpx)) throw new Error("선수를 찾지 못했어요. 선수가 크게 보이게 찍은 영상으로 다시 해 주세요.");
   const { picked, v } = A.findShots(P, fps, Hpx, hand);
   const view = A.cameraView(P, Wd, hand);
+  const net = netDir(linePts, medianY(P, [A.NI.nose]), medianY(P, [A.NI.l_an, A.NI.r_an]), W, H);
   // 2차 디코딩: 스윙마다 접촉 ±0.35초에서 공 찾기 (ball_contact). 프레임 f의 후보는 f-2, f, f+2가 필요 → 5프레임만 들고 있음
   const hip = A.hipTrack(P);
   const BW = picked.map(c => A.serveTop(P, c, fps, Hpx, hand)).map(c0 => ({ c0, w: B.ballWindow(hip, c0, fps, Hpx, n, W, H), store: new Map(), blobs: {} }));
@@ -128,7 +133,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     pose: P.map(fr => fr.map(p => [r1(p[0]), r1(p[1]), fin(p[2]) ? Math.round(p[2] * 100) / 100 : 0])),
     world: Wd.map(fr => fr.map(p => p.map(x => fin(x) ? Math.round(x * 1e4) / 1e4 : null))),
     speed: v.map(x => fin(x) ? Math.round(x * 100) / 100 : 0),
-    view, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
+    view, net, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
     meta: { app: "web-2", delegate, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100 },
   };
   if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });
@@ -153,6 +158,7 @@ export async function photos(V, shots) {
 }
 
 // combine.py slim()과 같음: 3D 관절 빼고, 샷마다 사진은 준비 자세·공 맞힌 순간 두 장만 (폰 메모리)
+const shAngles = (Wd, kp) => { const l = kp.indexOf("l_sh"), r = kp.indexOf("r_sh"); return Wd.map(w => w && w[l] && w[r] && w[l][0] != null && w[r][0] != null ? Math.round(Math.atan2(w[l][2] - w[r][2], w[l][0] - w[r][0]) * 180 / Math.PI) : null); };
 export function slim(D) {
   const shots = D.shots.map(s => {
     const keep = {};
@@ -164,6 +170,8 @@ export function slim(D) {
     return { ...s, imgs: keep };
   });
   const { world, ...rest } = D;
+  // 3D는 빼도 어깨가 어느 쪽으로 돌았는지(부호)는 어깨 각도 계산에 필요 → 프레임마다 정수 각도만 남김
+  if (world && !rest.sa) rest.sa = shAngles(world, D.kp);
   return { ...rest, shots };
 }
 

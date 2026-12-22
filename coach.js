@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=9b0f4806";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=9b0f4806";
+import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=4cb52825";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=4cb52825";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -23,7 +23,7 @@ const isGround = (k) => k === "포핸드" || isBH(k);
 const isServe = (k) => k === "서브" || k === "스매시", isSliceLike = (k) => ["슬라이스", "발리", "드롭샷"].includes(k);
 const isScoredK = (k) => isGround(k) || isServe(k) || isSliceLike(k);
 const grpOf = (k) => k === "포핸드" ? "포핸드" : isBH(k) ? "백핸드" : isServe(k) ? "서브" : "슬라이스";
-const turnDeg = (r) => Math.round(Math.acos(Math.max(0, Math.min(1, r))) * 180 / Math.PI);  // 어깨 폭 비율 → 돈 각도(추정, 리포트와 같은 식)
+const turnDeg = (v) => Math.round(v);  // 네트에서 돈 각도 (리포트 turnR)
 
 // ---------- 코칭 말 (2026-12-19, 사용자 요청: 점수는 말하지 않고 코치처럼 잘한 건 칭찬, 고칠 건 피드백) ----------
 // 샷마다 '칭찬 한 마디(잘한 점이 있으면)' + '고칠 점과 어떻게 고칠지(있으면)' + '앞 샷과 비교(있으면)'.
@@ -596,7 +596,7 @@ export function openCoach(sess, clip, start = null) {
       card("다음 샷 · " + kindTxt, "", g ? (need[g].length ? "볼 점: " + esc(need[g].map(q => SIDE[g].name[q]).join(", ")) : "") : "채점하지 않는 샷이에요");
     } else if (phase === "turn") {
       cue("");
-      const tk = s.ok.includes("turn"); card("어깨가 가장 많이 돈 순간", `${tk ? "어깨가 옆으로 돌았어요" : "어깨가 덜 돌았어요"}${x.m.turn != null ? ` · 약 ${turnDeg(x.m.turn)}°` : ""}`, "60° 이상 돌면 통과", "c-" + (tk ? "g" : "r"));
+      const tk = s.ok.includes("turn"); card("어깨가 가장 많이 돈 순간", `${tk ? "어깨가 옆으로 돌았어요" : "어깨가 덜 돌았어요"}${x.m.turn != null ? ` · 약 ${turnDeg(x.m.turn)}°` : ""}`, "네트에서 70° 이상 돌면 통과 (90° = 완전히 옆)", "c-" + (tk ? "g" : "r"));
     } else if (phase === "set") {
       cue("");
       if (ve) card("준비 자세", esc(ve.t), ve.warn ? "팔이 화면에서 짧게 찍혀서 각도는 참고만 하세요" : "", "c-" + ve.c);

@@ -185,6 +185,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
     <li>팔꿈치는 라켓을 뒤로 빼기 시작해서 공 치기 0.25초 전까지, 팔이 화면에 제 길이로 보이는 순간(위팔·아래팔 모두 원래 길이의 60% 이상)만 골라 재요. 팔이 카메라 쪽을 향한 순간은 화면 속 각도가 실제와 크게 달라서 빼요. 그런 순간이 거의 없으면 '앵글 때문에 못 잼'이에요. 굽힘 기준 130°는 잠정값이에요. 같은 자리에서 일부러 굽힌 섀도 스윙 5개, 편 섀도 스윙 5개를 찍으면 기준을 다시 맞출 수 있어요.</li>
     <li>공과 몸 사이 거리 35~55%는 추정 기준이에요. 화면 가로 거리라서 촬영 각도에 따라 달라져요. 매번 같은 자리에서 찍어야 비교할 수 있어요.</li>
     <li>촬영 방향은 자세 추정의 골반 방향으로 자동 추정해요. 골반 방향이 30°를 넘는 영상(비스듬하거나 옆에서 찍음)은 거리가 실제보다 짧게 찍혀서 판정하지 않아요. 팔꿈치는 팔이 화면에 제 길이로 보이는 순간이 3프레임 미만이면 판정하지 않아요. 이 기준들은 추정값이고, 뒤에서 찍은 영상은 앞에서 찍은 영상과 구분하지 못해요.</li>
+    <li>어깨 돌리기는 네트를 똑바로 볼 때를 0°, 완전히 옆으로 돌면 90°로 재요. 네트 방향은 코트 옆줄 두 개로 찾아서, 옆줄이 안 보이거나 카메라가 50° 넘게 옆이면 판정하지 않아요. 오차는 ±10° 정도(추정)이고 기준 70°도 추정값이에요. 광각(0.5배)으로 찍으면 틀려요.</li>
     <li>샷 점수의 배점(팔꿈치 35 등)과 '기준을 벗어난 만큼 깎는 폭'(팔꿈치 기준+30°, 거리 0.15, 높이 0.2에서 0점)은 추정값이에요. 서로 다른 날의 점수는 같은 자리에서 찍었을 때만 비교하세요.</li>
     <li>피니시 높이(친 뒤 0.7초 안에 손이 어깨 높이 이상)와 낮은 자세(칠 때 골반 높이가 곧게 섰을 때의 92% 이하)는 화면 세로 방향만 써서 촬영 각도 영향이 적지만, 기준은 추정값이에요(12/18 랠리 영상 201구 분포와 프레임 눈 확인).</li>
     <li>서브·스매시는 타점 높이(손이 코보다 키의 24% 위 = 팔을 거의 수직으로 뻗음), 맞힐 때 팔 펴짐(160° 이상), 토스 팔(반대 손이 코보다 20% 위), 무릎 굽힘(골반이 15% 이상 내려감), 트로피 자세(팔꿈치가 어깨 높이), 무릎 굽힘, 끝까지 마무리(손이 허리 아래)로 채점해요. 슬라이스·발리·드롭샷은 거리·높이·무릎만 봐요. 기준은 12/18 서브 14구로 정한 추정값이에요.</li>
@@ -221,8 +222,13 @@ const HEAD_OK = 0.06, FRONT_OK = 0.10, FRONT_YAW = 65;  // 머리 고정·앞에
 //  각도 표시 = acos(폭 비율)(추정, 어깨선이 수평으로 돈다고 볼 때).
 //  1 = 가슴이 카메라(네트) 쪽 그대로, 0 = 완전히 옆으로 돎. 폭 ≈ cos(회전각)이라 0.70 ≈ 45° 이상 돎 = 통과, 0.95(≈18°)에서 0점. 정면 촬영(|yaw|≤30°)에서만(거리와 같은 조건).
 //  근거: 정면 포핸드 151구 중앙값 0.75(p10 0.46·p90 0.91). 가장 작은 6구 = 옆으로 돈 테이크백, 1.0 근처 6구 = 가슴이 정면인 채 팔로만 뺌(눈 확인, 2구는 선수 아닌 장면). 기준은 추정.
-const TURN_OK = 0.50, TURN_ZERO = 0.85;
-const turnDeg = (r) => Math.round(Math.acos(Math.max(0, Math.min(1, r))) * 180 / Math.PI);  // 어깨 폭 비율 → 돈 각도(추정)  // 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
+// 네트 기준 각도로 바꿈 (2026-12-22, 사용자 '어깨 측정·평가가 정확하지 않은 것 같다'):
+//  위 방식은 '카메라를 볼 때'가 0°였음. 폰이 네트 포스트 옆이라 네트를 똑바로 봐도 18~43° 돌아 보여, 포핸드는 그만큼 덜 돈 것으로(통과 26%), 백핸드는 더 돈 것으로(통과 96%) 나왔음.
+//  지금 = 코트 사이드라인에서 찾은 네트 방향(D.net, court.py = web/court.js)과 선수 위치로 0°를 잡고, 어깨가 네트에서 돈 각도(°)를 잼. 0° = 가슴이 네트 쪽, 90° = 옆으로 완전히 돎, 90° 넘음 = 등이 보임.
+//  카메라 쪽 각도 = acos(어깨 가로 폭 ÷ 정면 폭), 좌우 어깨 순서가 바뀌면 90° 넘은 것. 어느 쪽으로 돌았는지는 3D 어깨 방향 부호(크기는 12~20° 작게 나와 안 씀, 폰 두 대 동시 촬영으로 확인).
+//  코트 선이 안 보여 네트 방향을 모르거나 카메라가 50° 넘게 옆이면 판정 안 함. 기준 70° 통과·40°에서 0점은 추정(교과서 유닛 턴 약 90°, 눈 확인: 57° = 가슴이 아직 앞, 85~91° = 옆으로 돌아섬).
+const TURN_OK = 70, TURN_ZERO = 40, TURN_CAM = 50;
+// 피니시 높이·낮은 자세 기준 (추정, 아래 metrics 위 설명)
 // 서브·스매시·슬라이스 채점 (2026-12-19, 사용자 요청 '서브도 채점, 샷 종류별로 채점'). 기준은 12/18 경기 서브 14구·스매시·연습 서브 분포와 프레임 눈 확인으로 정한 추정값.
 const SERVE_KINDS = ["서브", "스매시"], SLICE_LIKE = ["슬라이스", "발리", "드롭샷"];
 // 처음엔 '최소 자세' 기준(타점 0.20·토스 0.15·무릎 0.90)이라 경기 서브 13구 평균 99.7점 → 구분이 안 됨. 교과서 자세 기준으로 다시 잡음 (추정):
@@ -343,10 +349,11 @@ function finishH(c) {
   }
   return best;
 }
-let SHW;  // 프레임마다 어깨 폭 ÷ 그 순간 몸통 길이, 영상 정면 기준(90백분위)으로 나눈 값. 영상마다 한 번
+let SHW;  // 프레임마다 네트 기준 어깨 각(°): + = 왼 어깨가 뒤로, − = 오른 어깨가 뒤로. 영상마다 한 번
 function shSeries() {
   if (SHW !== undefined) return SHW;
-  const tor = new Array(D.n).fill(null), raw = new Array(D.n).fill(null);
+  if (!D.net) return (SHW = null);
+  const tor = new Array(D.n).fill(null), raw = new Array(D.n).fill(null);  // raw = [가로, 세로] 두 어깨 차 ÷ 그 순간 몸통 길이
   for (let f = 0; f < D.n; f++) {
     const a = pv(f, "l_sh"), b = pv(f, "r_sh"), c = pv(f, "l_hip"), d = pv(f, "r_hip");
     if (a && b && c && d) tor[f] = Math.hypot((a[0] + b[0] - c[0] - d[0]) / 2, (a[1] + b[1] - c[1] - d[1]) / 2);
@@ -356,24 +363,39 @@ function shSeries() {
     while (D.ts[j0] < D.ts[f] - 0.5) j0++;
     while (j1 < D.n && D.ts[j1] <= D.ts[f] + 0.5) j1++;
     const w = tor.slice(j0, j1).filter(x => x != null && x > 0), a = pv(f, "l_sh"), b = pv(f, "r_sh");
-    if (w.length >= 3 && a && b) raw[f] = Math.abs(a[0] - b[0]) / median(w);
+    if (w.length >= 3 && a && b) { const m = median(w); raw[f] = [(a[0] - b[0]) / m, (a[1] - b[1]) / m]; }
   }
-  const ok = raw.filter(x => x != null).sort((x, y) => x - y);
+  const ok = raw.filter(Boolean).map(r => Math.abs(r[0])).sort((x, y) => x - y);
   if (ok.length < 30) return (SHW = null);
-  const ref = ok[Math.floor(0.9 * (ok.length - 1))];
-  return (SHW = raw.map(x => x == null ? null : x / ref));
+  const ref = ok[Math.floor(0.9 * (ok.length - 1))], deg = 180 / Math.PI, il = D.kp.indexOf("l_sh"), ir = D.kp.indexOf("r_sh");
+  const net = Math.atan((D.net.x - D.W / 2) / D.net.f);
+  return (SHW = raw.map((r, f) => {
+    const a = pv(f, "l_hip"), b = pv(f, "r_hip"); if (!r || !a || !b) return null;
+    const off = (Math.atan(((a[0] + b[0]) / 2 - D.W / 2) / D.net.f) - net) * deg;  // 네트를 똑바로 볼 때 카메라에서 보이는 각도
+    if (Math.abs(off) > TURN_CAM) return null;
+    const w = D.world && D.world[f], p = w && w[il], q = w && w[ir];
+    const a3 = D.sa ? D.sa[f] : p && q && p[0] != null && q[0] != null ? Math.atan2(p[2] - q[2], p[0] - q[0]) * deg : null;
+    if (a3 == null) return null;
+    const cam = Math.acos(Math.max(-1, Math.min(1, r[0] / Math.sqrt(Math.max(ref * ref - r[1] * r[1], 0.05))))) * deg;
+    return (a3 > 5 ? cam : -cam) - off;
+  }));
 }
+// 어깨가 가장 많이 돈 순간: 접촉 0.8초 전(앞 샷 1.0초 안은 뺌) ~ 0.1초 전, 약 0.08초 중앙값의 최대
 function turnR(s) {
-  if (!isGround(s) || spState() === "hold") return null;
+  if (!isGround(s)) return null;
   const R = shSeries(); if (!R) return null;
   const tc = D.ts[s.contact], prev = D.shots.map(x => x.contact).filter(c => c < s.contact);
-  const t0 = Math.max(tc - 0.8, prev.length ? D.ts[Math.max(...prev)] + 1.0 : -1e9), f0 = fIdx(t0), f1 = fIdx(tc - 0.15);
-  const fr = [], v = [];
-  for (let f = f0; f <= f1 && f < D.n; f++) if (R[f] != null) { fr.push(f); v.push(R[f]); }
-  if (v.length < 5) return null;
-  let best = null;
-  for (let k = 0; k < v.length; k++) { const m = median(v.slice(Math.max(0, k - 1), k + 2)); if (!best || m < best.v) best = { v: m, f: fr[k] }; }
-  return best;
+  const t0 = Math.max(tc - 0.8, prev.length ? D.ts[Math.max(...prev)] + 1.0 : -1e9), f0 = fIdx(t0), f1 = fIdx(tc - 0.1);
+  const dir = (s.kind === "포핸드" ? -1 : 1) * (h === "l" ? -1 : 1), k = Math.max(1, Math.round(0.035 * D.fps));
+  let best = null, n = 0, opp = 0;  // opp = 반대쪽으로 가장 많이 돈 각도
+  for (let f = f0; f <= f1 && f < D.n; f++) {
+    if (R[f] == null) continue; n++;
+    const m = median(R.slice(Math.max(0, f - k), f + k + 1).filter(x => x != null)) * dir;
+    if (!best || m > best.v) best = { v: m, f };
+    opp = Math.max(opp, -m);
+  }
+  if (best && opp > Math.max(best.v, 40)) return null;  // 반대쪽으로 크게 돎 = 포/백을 잘못 나눈 샷
+  return n >= 5 && best.v > 0 ? { v: Math.min(best.v, 120), f: best.f } : null;  // 0 이하 = 선수가 아니거나 샷이 아닌 장면
 }
 function headMove(c) {
   const rel = (f) => { const n = pv(f, "nose"), a = pv(f, "l_sh"), b = pv(f, "r_sh"); return n && a && b ? [(n[0] - (a[0] + b[0]) / 2) / D.Hpx, (n[1] - (a[1] + b[1]) / 2) / D.Hpx] : null; };
@@ -675,11 +697,12 @@ function feedback(s, m, C) {
     }
   }
   if (m.turn != null && isGround(s)) {
-    if (m.turn <= TURN_OK) out.push({ id: "turn_ok", type: "g", title: "어깨를 돌려서 준비했어요", why: `라켓을 뺄 때 어깨가 정면을 볼 때 폭의 ${pc(m.turn)}로 좁아졌어요(약 ${turnDeg(m.turn)}° 돎). 몸통이 꼬였다 풀리며 팔 힘을 덜 써도 공이 나가요.` });
+    const td = Math.round(m.turn);
+    if (m.turn >= TURN_OK) out.push({ id: "turn_ok", type: "g", title: "어깨를 돌려서 준비했어요", why: `라켓을 뺄 때 어깨가 네트에서 약 ${td}° 돌았어요(90° = 완전히 옆). 몸통이 꼬였다 풀리며 팔 힘을 덜 써도 공이 나가요.` });
     else {
-      const lv = lvOf(m.turn - TURN_OK, 0.08, 0.16);
-      out.push({ id: "turn", type: "r", lv, title: ["", "어깨를 조금 더 돌려요", "어깨가 덜 돌았어요", "가슴이 정면인 채 팔로만 뺐어요"][lv],
-        why: `라켓을 뺄 때 어깨 폭이 정면을 볼 때의 ${pc(m.turn)}, 약 ${turnDeg(m.turn)}° 돌았어요(기준 60° 이상 = 폭 ${pc(TURN_OK)} 이하). ${["", "옆구리를 반 뼘만 더 돌리면 돼요.", "몸이 안 돌면 팔로만 휘두르게 되어 힘이 안 실리고 팔이 빨리 지쳐요.", "팔로만 라켓을 빼면 스윙이 커지고 타점이 매번 달라져요. 라켓보다 어깨가 먼저 돌아야 해요."][lv]}` });
+      const lv = lvOf(TURN_OK - m.turn, 10, 20);
+      out.push({ id: "turn", type: "r", lv, title: ["", "어깨를 조금 더 돌려요", "어깨가 덜 돌았어요", "가슴이 네트를 본 채 팔로만 뺐어요"][lv],
+        why: `라켓을 뺄 때 어깨가 네트에서 약 ${td}° 돌았어요(기준 ${TURN_OK}° 이상, 90° = 완전히 옆). ${["", "옆구리를 반 뼘만 더 돌리면 돼요.", "몸이 안 돌면 팔로만 휘두르게 되어 힘이 안 실리고 팔이 빨리 지쳐요.", "팔로만 라켓을 빼면 스윙이 커지고 타점이 매번 달라져요. 라켓보다 어깨가 먼저 돌아야 해요."][lv]}` });
     }
   }
   if (m.head != null) {
@@ -966,7 +989,7 @@ function itemScores(s, m) {
   if (m.ht != null) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
   if (m.fin != null) it.finish = m.fin >= FIN_OK ? 1 : clamp01(1 - (FIN_OK - m.fin) / 0.15);                   // 어깨보다 0.15H 아래에서 0
   if (m.knee != null) it.knee = m.knee <= KNEE_OK ? 1 : clamp01(1 - (m.knee - KNEE_OK) / 0.1);                 // 1.02(곧게 섬)에서 0
-  if (m.turn != null) it.turn = m.turn <= TURN_OK ? 1 : clamp01((TURN_ZERO - m.turn) / (TURN_ZERO - TURN_OK));   // 0.85(≈32°만 돎)에서 0
+  if (m.turn != null) it.turn = m.turn >= TURN_OK ? 1 : clamp01((m.turn - TURN_ZERO) / (TURN_OK - TURN_ZERO));   // 네트에서 40°만 돎 = 0
   if (m.head != null) it.head = m.head <= HEAD_OK ? 1 : clamp01(1 - (m.head - HEAD_OK) / 0.08);  // 0.14H에서 0
   const v = m.sv;  // 서브·스매시: 기준 안 1, 아래 '0점 지점'까지 선형 (추정)
   if (v) {
