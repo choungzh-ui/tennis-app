@@ -299,6 +299,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="card" id="rallyCard" hidden>
     <div class="spread"><h2 style="margin:0">찾은 랠리</h2><span class="hint" id="rallySum"></span></div>
     <p class="hint" id="rallyNote"></p>
+    <button class="btn sm" id="byOther" hidden></button>
     <div class="angle" id="angleM" hidden></div>
     <div class="row"><button class="btn sm" id="selAll">모두</button><button class="btn sm" id="selNone">해제</button><button class="btn sm" id="sel10">처음 10개</button></div>
     <video class="prev" id="prev" hidden playsinline controls muted></video>
@@ -353,7 +354,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
         <ul>
           <li>폰을 <b>가로</b>로, 네트 옆 펜스나 삼각대에 고정</li>
           <li>선수 <b>앞쪽 대각선</b>에서, 머리부터 발끝까지 크게</li>
-          <li><b>소리 켜고</b> 찍기 (경기 통째로 올릴 때 랠리를 소리로 찾아요)</li>
+          <li><b>소리 켜고</b> 찍기 (경기 통째로 올릴 때 랠리를 빨리 찾아요. 소리가 없어도 찾지만 오래 걸려요)</li>
         </ul></li>
       <li><b>채점받기</b>
         <ul>
@@ -426,7 +427,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 4cb52825</span></footer>
+<footer><span id="ver">버전 45d8da57</span></footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -490,6 +491,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=4cb52825"></script>
+<script type="module" src="app.js?v=45d8da57"></script>
 </body>
 </html>

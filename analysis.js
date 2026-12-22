@@ -21,7 +21,7 @@ export function bodyBbox(pts) {
 }
 
 // 작은 선수도 찾도록 프레임을 겹치는 타일로 나눠 탐색 (search_full)
-function searchFull(detect, src, W, H, tmp) {
+export function searchFull(detect, src, W, H, tmp) {
   let best = null;
   for (const tile of [Math.trunc(H * 0.5), Math.trunc(H * 0.8)]) {
     const step = Math.trunc(tile / 2);

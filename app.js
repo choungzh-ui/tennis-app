@@ -1,8 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=4cb52825";
-import { findRallies, clock } from "./rally.js?v=4cb52825";
-import { openCoach } from "./coach.js?v=4cb52825";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=4cb52825";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=45d8da57";
+import { findRallies, clock } from "./rally.js?v=45d8da57";
+import { findByVideo } from "./rally_vision.js?v=45d8da57";
+import { openCoach } from "./coach.js?v=45d8da57";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=45d8da57";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -92,7 +93,7 @@ document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
   document.querySelectorAll(".mode").forEach(m => m.classList.toggle("on", m.contains(document.querySelector("input[name=mode]:checked"))));
   $("file").multiple = mode() === "clips";
   $("go").textContent = mode() === "clips" ? "분석 시작" : "랠리 찾기";
-  $("fileInfo").textContent = mode() === "clips" ? "갤러리에서 고르세요 (여러 개 가능)" : "경기 전체 영상 하나를 고르세요 (소리가 녹음돼 있어야 해요)";
+  $("fileInfo").textContent = mode() === "clips" ? "갤러리에서 고르세요 (여러 개 가능)" : "경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)";
   picked = []; $("file").value = ""; $("dropTxt").textContent = "영상 고르기"; $("go").disabled = true;
 });
 $("file").onchange = () => {
@@ -344,38 +345,76 @@ function speedText() {
 
 // ---------- 경기 전체 영상: 랠리 찾기 ----------
 let match = null;  // { V, file, stem, segs, dur, dropped }
-async function findMatch(f) {
+// by = "auto": 소리로 찾고, 소리가 없거나 하나도 못 찾으면 화면만 보고 찾음(rally_vision.js, 2026-12-22). "video": 바로 화면으로.
+async function findMatch(f, by = "auto") {
   await startWork("랠리 찾는 중", false);
-  $("rallyCard").hidden = true; $("results").hidden = true;
+  $("rallyCard").hidden = true; $("results").hidden = true; $("prev").pause();
   try {
     const V = await openVideo(f);
     status("랠리 찾는 중…");
     const mk = "m:" + fileId(f);  // 같은 경기 영상이면 랠리 찾기도 다시 안 함
-    let r = await libGet("clips", mk).catch(() => null);
-    if (r && !r.segs.every(s => Array.isArray(s.hs))) r = null;  // 타구음 시각(hs)이 없는 옛 결과는 다시 찾음(서브 리턴용, 2026-12-21)
-    if (!r) {
-      r = await findRallies(V, { onStatus: status, onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
-      libPut("clips", mk, { segs: r.segs, dur: r.dur, dropped: r.dropped, savedAt: Date.now() }).catch(e => console.warn(e));
+    let snd = await libGet("clips", mk).catch(() => null), r = null;
+    if (snd && !snd.segs.every(s => Array.isArray(s.hs))) snd = null;  // 타구음 시각(hs)이 없는 옛 결과는 다시 찾음(서브 리턴용, 2026-12-21)
+    if (by === "auto") {
+      if (!snd && V.info.audioTracks.length) {
+        try {
+          snd = await findRallies(V, { onStatus: status, onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
+          libPut("clips", mk, { segs: snd.segs, dur: snd.dur, dropped: snd.dropped, hits: snd.hits, savedAt: Date.now() }).catch(e => console.warn(e));
+        } catch (e) { if (e.message === STOPPED) throw e; console.warn("소리를 못 읽음 → 화면으로 찾기", e); }
+      }
+      if (snd && snd.segs.length) r = snd;
     }
-    match = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), ...r };
-    endWork(false); showRallies();
+    if (!r) r = await findOnScreen(V, mk + ":v", (snd && snd.hits) || []);
+    match = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), hasSound: !!(snd && snd.segs.length), ...r };
+    endWork(match.by === "video"); showRallies();  // 화면으로 찾기는 오래 걸려서 화면을 꺼 뒀으면 딩동
     // 랠리 6개를 고르게 골라 각도 확인 (20분 전체를 다 읽지 않음)
     const sg = match.segs, pick = [...new Set([0, 1, 2, 3, 4, 5].map(k => Math.floor(k * sg.length / 6)))].map(k => [sg[k].a, sg[k].b]);
     if (sg.length) checkAngle(match.V, $("angleM"), pick);
   } catch (e) {
     endWork(false);
+    if (match && match.file === f) showRallies();  // 다시 찾다가 멈추면 앞에 찾은 목록 그대로
     if (e.message !== STOPPED) { console.error(e); alert("랠리를 찾지 못했어요: " + e.message); }
   }
+}
+// 화면만 보고 찾기. 영상을 끝까지 봐야 해서 오래 걸림 → 남은 시간 표시, 결과 저장. hits = 소리로 찾은 타구음(있으면 서브 리턴 찾기에 씀)
+async function findOnScreen(V, key, hits) {
+  let r = await libGet("clips", key).catch(() => null);
+  if (!r) {
+    const run = (delegate) => {
+      const t0 = performance.now(); let last = 0;
+      return findByVideo(V, { delegate, hand: settings.hand, onProgress: (p) => {
+        if (stop) throw new Error(STOPPED);
+        setBar(p);
+        const el = (performance.now() - t0) / 1000;
+        if (el > 5 && el - last > 3) { last = el; status(`영상을 처음부터 보면서 찾는 중… 약 ${fmtSec(el * (1 - p) / Math.max(p, 1e-3))} 남음`); }
+      } });
+    };
+    status("영상을 처음부터 보면서 찾는 중…");
+    const dg = Q.get("cpu") || gpuLost ? "CPU" : settings.delegate;
+    try { r = await run(dg); }
+    catch (e) {
+      if (e.message === STOPPED || dg === "CPU") throw e;
+      console.warn("GPU 실패 → CPU로 다시", e); gpuLost = true; r = await run("CPU");
+    }
+    libPut("clips", key, { ...r, savedAt: Date.now() }).catch(e => console.warn(e));
+  }
+  return { ...r, segs: r.segs.map(s => ({ ...s, hs: hits.filter(h => h >= s.a && h <= s.b) })) };
 }
 function showRallies() {
   const { segs, dur } = match;
   $("rallyCard").hidden = false;
-  const tot = segs.reduce((a, s) => a + s.b - s.a, 0);
-  $("rallySum").textContent = `${segs.length}개 · ${(tot / 60).toFixed(1)}분 (전체의 ${Math.round(tot / dur * 100)}%)`;
-  $("rallyNote").textContent = segs.length ? "공 치는 소리로 찾은 랠리예요. ▶로 보고 랠리가 아닌 것(공 줍기·걸어오기)은 체크를 빼 주세요." : "랠리를 못 찾았어요. 소리가 녹음되지 않았거나 너무 작을 수 있어요.";
-  $("rallyList").innerHTML = segs.map((s, i) => `<li><input type="checkbox" id="rs${i}" checked>
+  const ral = segs.filter(s => !s.serveOnly), tot = ral.reduce((a, s) => a + s.b - s.a, 0);
+  $("rallySum").textContent = `${ral.length}개 · ${(tot / 60).toFixed(1)}분 (전체의 ${Math.round(tot / dur * 100)}%)`;
+  $("rallyNote").textContent = !segs.length ? "랠리를 못 찾았어요. 선수가 너무 작거나 화면 밖에 있을 수 있어요."
+    : (match.by === "video" ? "내 스윙을 보고 찾은 랠리예요. 서브만 넣고 끝난 장면은 체크를 빼 뒀어요. " : "공 치는 소리로 찾은 랠리예요. ") + "▶로 보고 랠리가 아닌 것(공 줍기·걸어오기)은 체크를 빼 주세요.";
+  const vid = match.by === "video";
+  $("byOther").hidden = vid && !match.hasSound;
+  $("byOther").textContent = vid ? "소리로 찾은 목록 보기" : "빠진 랠리가 있나요? 화면으로 다시 찾기";
+  $("byOther").onclick = () => { if (!busy) findMatch(match.file, vid ? "auto" : "video"); };
+  $("isMatch").closest("label").hidden = vid && !segs.some(s => s.hs.length);  // 서브 리턴은 타구음이 있어야 찾음
+  $("rallyList").innerHTML = segs.map((s, i) => `<li><input type="checkbox" id="rs${i}"${s.serveOnly ? "" : " checked"}>
     <label class="grow" for="rs${i}"><div class="t">랠리 ${String(i + 1).padStart(2, "0")} <span class="s">${clock(s.a)} ~ ${clock(s.b)}</span></div>
-    <div class="s">${(s.b - s.a).toFixed(0)}초 · 공 친 소리 ${s.hits}번${s.racket < 2 ? ' <span class="chip warn">랠리 아닐 수도</span>' : ""}</div></label>
+    <div class="s">${(s.b - s.a).toFixed(0)}초 · ${vid ? `내 스윙 ${s.swings}번${s.serveOnly ? ' <span class="chip">서브만</span>' : ""}` : `공 친 소리 ${s.hits}번${s.racket < 2 ? ' <span class="chip warn">랠리 아닐 수도</span>' : ""}`}</div></label>
     <button class="btn sm" data-play="${i}" aria-label="랠리 ${i + 1} 미리 보기">▶</button></li>`).join("");
   const upd = () => {
     const sel = segs.filter((_, i) => $("rs" + i).checked), sec = sel.reduce((a, s) => a + s.b - s.a, 0);
@@ -405,7 +444,7 @@ $("goRally").onclick = async () => {
   analyzed = 0;
   items = []; title = match.stem;
   sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
-  sessKey = "match:" + match.stem + ":" + sel.map(s => s.no).join(",");
+  sessKey = "match:" + match.stem + (match.by === "video" ? ":v" : ":") + sel.map(s => s.no).join(",");
   for (let i = 0; i < sel.length && !stop; i++) {
     const s = sel[i], no = String(s.no).padStart(2, "0");
     try {
@@ -742,5 +781,5 @@ if (Q.get("src")) {
   fetch(Q.get("src")).then(r => r.blob()).then(b => runClips([new File([b], decodeURIComponent(Q.get("src").split("/").pop().split("?")[0]), { type: "video/mp4" })]));
 } else if (Q.get("match")) {
   document.querySelector("input[name=mode][value=match]").click();
-  urlSource(Q.get("match")).then(findMatch);
+  urlSource(Q.get("match")).then(s => findMatch(s, Q.get("by") || "auto"));  // &by=video = 화면으로 찾기
 }

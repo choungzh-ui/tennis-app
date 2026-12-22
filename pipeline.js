@@ -1,17 +1,17 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=4cb52825";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=4cb52825";
-import * as A from "./analysis.js?v=4cb52825";
-import * as B from "./ball.js?v=4cb52825";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=4cb52825";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=45d8da57";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=45d8da57";
+import * as A from "./analysis.js?v=45d8da57";
+import * as B from "./ball.js?v=45d8da57";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=45d8da57";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
 let log = () => {};
 
 let lmk = null, lmkDelegate = null;
-async function getLandmarker(delegate) {
+export async function getLandmarker(delegate) {
   if (lmk && lmkDelegate === delegate) return lmk;
   if (lmk) { try { lmk.close(); } catch (e) {} }  // GPU를 잃은 뒤에는 닫기도 실패할 수 있음
   log("분석 모델 불러오는 중… (처음 한 번 약 10MB)");
@@ -28,7 +28,7 @@ async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=4cb52825", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=45d8da57", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
