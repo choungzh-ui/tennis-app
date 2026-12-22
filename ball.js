@@ -60,8 +60,107 @@ export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx) {
   return out.sort((a, b) => a[3] - b[3]).map(o => o.slice(0, 3));
 }
 
-// 접촉 프레임·공 위치 (ball_contact). blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
-export function ballContact(blobs, hip, c0, Hpx, wr) {
+// ---- 들어오는 공·나가는 공 짝 찾기 (2026-12-22, analyze.py pair_contact와 숫자가 같아야 함. 이유·근거는 거기와 CLAUDE.md '공 찾기 짝 맞추기')
+const r5 = (v) => Math.floor(v + 0.5);
+const med = (a) => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const lin3 = (pts, k) => {
+  const n = pts.length; let m = 0, sxx = 0; for (const p of pts) m += p[0]; m /= n;
+  for (const p of pts) sxx += (p[0] - m) ** 2;
+  return [1, 2].map(c => { let mv = 0, sxy = 0; for (const p of pts) mv += p[c]; mv /= n; for (const p of pts) sxy += (p[0] - m) * (p[c] - mv); return mv + sxy / sxx * (k - m); });
+};
+const step = (t, j) => { const d = t[j + 1][0] - t[j][0]; return [(t[j + 1][1] - t[j][1]) / d, (t[j + 1][2] - t[j][2]) / d]; };
+const jump = (t, j, a, b, Hpx) => {
+  const st = []; for (let i = a; i < b; i++) st.push(step(t, i));
+  const v = step(t, j); return Math.hypot(v[0] - med(st.map(q => q[0])), v[1] - med(st.map(q => q[1]))) > 0.045 * Hpx;
+};
+const cleanEnd = (t, Hpx) => { const n = t.length; for (let j = Math.max(2, n - 7); j < n - 1; j++) if (jump(t, j, Math.max(0, j - 3), j, Hpx)) return t.slice(0, j + 1); return t; };
+const cleanStart = (t, Hpx) => { const n = t.length; for (let j = Math.min(4, n - 4); j >= 0; j--) if (jump(t, j, j + 1, Math.min(n - 1, j + 4), Hpx)) return t.slice(j + 1); return t; };
+const slowBall = (t, Hpx) => {
+  if (t.length < 6) return false;
+  const q = t.slice(-6);
+  for (let i = 0; i < 5; i++) if (Math.hypot(...step(q, i)) >= 0.065 * Hpx) return false;
+  return q.every(p => { const L = lin3(q, p[0]); return Math.max(Math.abs(L[0] - p[1]), Math.abs(L[1] - p[2])) < 0.015 * Hpx; });
+};
+// 라켓 줄 위의 공을 찾을 때 보는 범위 [x0, y0, x1, y1] (ball_area)
+export const ballArea = ([cx, cy], Hpx, W, H) => [Math.max(0, cx - 1.3 * Hpx), Math.max(0, cy - 1.3 * Hpx), Math.min(W, cx + 1.3 * Hpx), Math.min(H, cy + 0.8 * Hpx)].map(Math.trunc);
+// RGBA(ROI)에서 area 부분의 노란 정도 = min(R, G) − B, 0 미만은 0 (yellowness). area는 ROI 안에 있음
+export function yellowness(rgba, [rx0, ry0, rx1], [x0, y0, x1, y1]) {
+  const w = x1 - x0, h = y1 - y0, rw = rx1 - rx0, d = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0, q = ((y + y0 - ry0) * rw + x0 - rx0) * 4; x < w; x++, q += 4) { const v = Math.min(rgba[q], rgba[q + 1]) - rgba[q + 2]; d[y * w + x] = v > 0 ? v : 0; }
+  return { d, w, h, x0, y0 };
+}
+const RING = Array.from({ length: 12 }, (_, k) => [Math.cos(k * Math.PI / 6), Math.sin(k * Math.PI / 6)]);
+function findBall(Y, q, Hpx) {
+  const h = Math.max(1, r5(0.016 * Hpx)), R = r5(0.07 * Hpx), rb = r5(0.045 * Hpx);
+  const ring = [0.045, 0.06, 0.075].flatMap(a => RING.map(([c, s]) => [r5(a * Hpx * c), r5(a * Hpx * s)]));
+  const m = R + Math.ceil(0.075 * Hpx) + h + 1, X = r5(q[0]) - Y.x0, Yc = r5(q[1]) - Y.y0, n = 2 * m + 1, N = n + 1;
+  if (X - m < 0 || Yc - m < 0 || X + m >= Y.w || Yc + m >= Y.h) return null;
+  const at = (j, i) => Y.d[(Yc - m + j) * Y.w + X - m + i], I = new Int32Array(N * N);
+  for (let j = 0; j < n; j++) for (let i = 0, row = 0; i < n; i++) { row += at(j, i); I[(j + 1) * N + i + 1] = I[j * N + i + 1] + row; }
+  let best = null;
+  for (let j = m - R; j <= m + R; j++) for (let i = m - R; i <= m + R; i++) {
+    if ((i - m) ** 2 + (j - m) ** 2 > R * R) continue;
+    const c = I[(j + h + 1) * N + i + h + 1] - I[(j - h) * N + i + h + 1] - I[(j + h + 1) * N + i - h] + I[(j - h) * N + i - h];
+    if (best === null || c > best[0]) best = [c, i, j];
+  }
+  const [c0, i, j] = best, c = c0 / (2 * h + 1) ** 2, s = c - ring.map(([a, b]) => at(j + b, i + a)).sort((a, b) => a - b)[18];
+  if (s < 28) return null;
+  let k = 0, sx = 0, sy = 0;
+  for (let b = -rb; b <= rb; b++) for (let a = -rb; a <= rb; a++) if (a * a + b * b <= rb * rb && at(j + b, i + a) >= c - s / 2) { k++; sx += a; sy += b; }
+  return k ? [i + sx / k + X - m + Y.x0, j + sy / k + Yc - m + Y.y0] : [i + X - m + Y.x0, j + Yc - m + Y.y0];
+}
+function pairContact(tracks, hip, wr, c0, Hpx, yel) {
+  const dist = (p, q) => Math.hypot(p[1] - q[0], p[2] - q[1]);
+  const reach = (t) => { const ds = t.filter(p => fin(wr[p[0]][0]) && fin(wr[p[0]][1])).map(p => dist(p, wr[p[0]])); return ds.length >= 3 ? Math.max(...ds) : Infinity; };
+  const ins = [], outs = [];
+  for (const t0 of tracks) {
+    const t = cleanEnd(t0, Hpx); if (t.length < 4) continue;
+    const e = t[t.length - 1];
+    if (reach(t) >= 0.45 * Hpx) ins.push([dist(t[0], hip[t[0][0]]) - dist(e, hip[e[0]]) >= 0.3 * Hpx ? 1 : 2, t]);
+    if (slowBall(t, Hpx)) ins.push([3, t]);
+  }
+  for (const t0 of tracks) for (let s = 0; s < t0.length - 3; s++) {
+    const t = t0.slice(s); if (cleanStart(t, Hpx).length !== t.length) continue;
+    const v = []; for (let i = 0; i < Math.min(t.length, 8) - 1; i++) v.push(Math.hypot(...step(t, i)));
+    if (med(v) < 0.08 * Hpx || reach(t) < 0.45 * Hpx) continue;
+    const d0 = dist(t[0], hip[t[0][0]]);
+    if (Math.max(...t.slice(3, 21).map(q => dist(q, hip[q[0]]))) > d0 + 0.15 * Hpx && d0 < 1.8 * Hpx) outs.push(t);
+  }
+  const meet = (t, u) => {
+    let best = null; const T = t.slice(-3), U = u.slice(0, 3);
+    for (let k = t[t.length - 1][0]; k <= u[0][0]; k += 0.25) {
+      const pi = lin3(T, k), po = lin3(U, k), d = Math.hypot(pi[0] - po[0], pi[1] - po[1]);
+      if (best === null || d < best[0] - 1e-9) best = [d, k, [(pi[0] + po[0]) / 2, (pi[1] + po[1]) / 2]];
+    }
+    return best;
+  };
+  const dir = (p) => { const a = lin3(p, 0), b = lin3(p, 1); return [b[0] - a[0], b[1] - a[1]]; };
+  let best = null;
+  for (let tier = 1; tier <= 3 && best === null; tier++) for (const [g, t] of ins) {
+    if (g !== tier) continue;
+    const vi = dir(t.slice(-3));
+    for (const u of outs) {
+      const gap = u[0][0] - t[t.length - 1][0]; if (!(gap > 0 && gap <= 12)) continue;
+      const vo = dir(u.slice(0, 3)); if (vi[0] * vo[0] + vi[1] * vo[1] > 0.5 * Math.hypot(...vi) * Math.hypot(...vo)) continue;
+      const c = meet(t, u); if (c[0] > 0.12 * Hpx) continue;
+      const sc = c[0] / Hpx + 0.01 * gap + 0.004 * Math.abs(c[1] - c0);
+      if (best === null || sc < best[0]) best = [sc, t, u];
+    }
+  }
+  if (best === null) return null;
+  const t = [...best[1]], u = [...best[2]];
+  const extend = (pts, f) => { const y = yel(f); if (!y) return null; const q = lin3(pts, f), b = findBall(y, q, Hpx); return b && Math.hypot(b[0] - q[0], b[1] - q[1]) <= 0.06 * Hpx ? [f, b[0], b[1]] : null; };
+  let goO = true, goI = true; const last = () => t[t.length - 1][0];
+  while (u[0][0] - last() > 1 && (goO || goI)) {
+    if (goO) { const b = extend(u.slice(0, 3), u[0][0] - 1); if (b) u.unshift(b); else goO = false; }
+    if (goI && u[0][0] - last() > 1) { const b = extend(t.slice(-3), last() + 1); if (b) t.push(b); else goI = false; }
+  }
+  const c = meet(t, u);
+  return [Math.floor(c[1] + 0.5), c[2]];
+}
+
+// 접촉 프레임·공 위치 (ball_contact). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
+export function ballContact(blobs, hip, c0, Hpx, wr, yel, W, H) {
   const vmax = 0.35 * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
     for (const [x, y] of blobs[f]) {
@@ -93,6 +192,9 @@ export function ballContact(blobs, hip, c0, Hpx, wr) {
     return pieces;
   };
   const split = tracks.flatMap(splitTurns); tracks.length = 0; tracks.push(...split);
+  // 들어오는 공·나가는 공 짝 (2026-12-22). 짝이 없으면 아래 이전 방식
+  const pc = pairContact(tracks, hip, wr, c0, Hpx, yel);
+  if (pc) { const [x, y] = pc[1]; return [pc[0], x >= 0 && x < W && y >= 0 && y < H ? [x, y] : null]; }  // 화면 밖에서 맞았으면 거리는 못 잼
   const fit = (fs, vs) => {  // np.polyfit(…, 1)
     const n = fs.length, mf = fs.reduce((a, b) => a + b, 0) / n, mv = vs.reduce((a, b) => a + b, 0) / n;
     let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (fs[i] - mf) ** 2; sxy += (fs[i] - mf) * (vs[i] - mv); }

@@ -1,10 +1,10 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=6223c2ca";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=6223c2ca";
-import * as A from "./analysis.js?v=6223c2ca";
-import * as B from "./ball.js?v=6223c2ca";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=6223c2ca";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=8527d6e5";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=8527d6e5";
+import * as A from "./analysis.js?v=8527d6e5";
+import * as B from "./ball.js?v=8527d6e5";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=8527d6e5";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -28,7 +28,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=6223c2ca", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=8527d6e5", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -91,7 +91,9 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const net = netDir(linePts, medianY(P, [A.NI.nose]), medianY(P, [A.NI.l_an, A.NI.r_an]), W, H);
   // 2차 디코딩: 스윙마다 접촉 ±0.35초에서 공 찾기 (ball_contact). 프레임 f의 후보는 f-2, f, f+2가 필요 → 5프레임만 들고 있음
   const hip = A.hipTrack(P);
-  const BW = picked.map(c => A.serveTop(P, c, fps, Hpx, hand)).map(c0 => ({ c0, w: B.ballWindow(hip, c0, fps, Hpx, n, W, H), store: new Map(), blobs: {} }));
+  const BW = picked.map(c => A.serveTop(P, c, fps, Hpx, hand)).map(c0 => ({ c0, w: B.ballWindow(hip, c0, fps, Hpx, n, W, H), store: new Map(), blobs: {}, yel: new Map(), bc: null }));
+  const wrXY = P.map(fr => [fr[A.NI[hand + "_wr"]][0], fr[A.NI[hand + "_wr"]][1]]);
+  for (const x of BW) x.done = () => { if (x.bc === null && x.w) x.bc = B.ballContact(x.blobs, hip, x.c0, Hpx, wrXY, (f) => x.yel.get(f), W, H) || undefined; x.yel.clear(); x.store.clear(); };
   let colorPath = null;
   const inWin = (i) => BW.some(x => x.w && i >= x.w.a - 2 && i <= x.w.b + 2);
   if (BW.some(x => x.w)) {
@@ -103,25 +105,26 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
         const px = await roiRGBA(frame, V, ctx, x.w.roi);
         colorPath = px.how;
         x.store.set(i, B.grayAndYellow(px.data, rw, rh));
+        x.yel.set(i, B.yellowness(px.data, x.w.roi, B.ballArea(hip[x.c0], Hpx, W, H)));  // 라켓에 가려진 공 찾기용
         const f = i - 2;  // f+2 가 막 들어옴
         if (f >= x.w.a && f <= x.w.b && x.store.has(f - 2) && x.store.has(f)) {
           x.blobs[f] = B.ballBlobs(x.store.get(f - 2).gray, x.store.get(f).gray, x.store.get(i).gray, x.store.get(f).col, rw, rh, rx0, ry0, Hpx);
         }
         x.store.delete(i - 4);
+        if (i === x.w.b + 2) x.done();  // 창이 끝나면 바로 계산하고 메모리를 비움
       }
     }
   }
   const dbgBlobs = !debug ? null : (BW.map(x => ({ c0: x.c0, roi: x.w && x.w.roi, blobs: Object.fromEntries(Object.entries(x.blobs).map(([f, bs]) => [f, bs.map(b => [Math.round(b[0] * 10) / 10, Math.round(b[1] * 10) / 10, b[2]])])) })));
   const pre = Math.trunc(1.05 * fps), post = Math.trunc(0.2 * fps);
-  const wrXY = P.map(fr => [fr[A.NI[hand + "_wr"]][0], fr[A.NI[hand + "_wr"]][1]]);
-  const shots = BW.map(({ c0, w, blobs }) => {
-    const bc = w ? B.ballContact(blobs, hip, c0, Hpx, wrXY) : null;
+  const shots = BW.map((x) => {
+    x.done(); const { c0, bc } = x;
     let c = c0, ball = null;
     if (bc && Math.abs(bc[0] - c0) <= Math.trunc(0.3 * fps)) { c = bc[0]; ball = bc[1]; }
     [c, ball] = A.serveFix(P, c, ball, fps, Hpx, hand);
     const { top, hold } = A.setPosition(P, c, fps, Hpx, hand);
     const a = Math.max(0, c - pre), b = Math.min(n - 1, c + post);
-    return { contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind: A.classify(P, c, Hpx, hand, fps),
+    return { contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind: A.ballSide(A.classify(P, c, Hpx, hand, fps), P, c, ball, Hpx, view, hand),
       ball, ball_auto: ball != null, ball_frame: ball ? c : null, a, b, box: A.cropBox(P, a, b, Hpx, W, H), imgs: [] };
   });
   await photos(V, shots);

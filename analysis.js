@@ -180,6 +180,13 @@ export function findShots(P, fps, Hpx, hand) {
   return { picked: picked.sort((a, b) => a - b), v };
 }
 
+// 정면 영상에서 공이 비주력 쪽 0.2H 넘는 자리에서 맞았으면 백핸드 (analyze.py ball_side와 같음, 2026-12-22)
+export function ballSide(kind, P, c, ball, Hpx, view, hand) {
+  if (kind !== "포핸드" || !ball || !view || Math.abs(view.yaw) > 30) return kind;
+  const cx = ["l_sh", "r_sh", "l_hip", "r_hip"].reduce((a, k) => a + P[c][NI[k]][0], 0) / 4;
+  return (ball[0] - cx) * (hand === "r" ? 1 : -1) > 0.2 * Hpx ? "백핸드" : kind;
+}
+
 // 샷 종류 대분류 (classify) — 리포트 JS가 더 세분함
 export function classify(P, f, Hpx, hand, fps) {
   const wr = xy(P, f, hand + "_wr"), nose = xy(P, f, "nose");
