@@ -648,6 +648,15 @@ const clipName = (C) => C.D.meta && C.D.meta.rally != null ? `랠리 ${String(C.
 
 // ---------- 샷별 피드백 규칙 ----------
 // 기준에서 얼마나 벗어났는지 1(조금)·2(꽤)·3(많이) (2026-12-20, 사용자 요청 '측정값에 따라 다양한 코칭'). 경계값은 점수 0점 지점의 1/2·1 근처로 잡은 추정값.
+// 공과 몸 사이 거리 판정 (2026-12-22, 사용자 요청): 아래쪽 기준 ±0.05H(기본 0.30~0.40H)는 '애매함' = 코멘트 없음(고칠 점·칭찬), 거리 항목 점수는 평균(SP_MID_SCORE)만, 과제·달성률·훈련 순위에서 뺌.
+//  이유: 사용자가 판정을 가린 채 답한 새 20구가 이 구간에서 가까움 8·알맞음 11·멂 1로 갈림(CLAUDE.md '거리 기준 다시 보기')
+const SP_MID = 0.05, SP_MID_SCORE = 0.77;  // 0.77 = 애매하지 않은 정면 샷 133구의 거리 항목 평균 (포 0.76·백 0.80)
+const spOkLo = () => num("thLo") + SP_MID;
+function spJudge(m) {
+  if (m.sp == null || m.spHold) return null;
+  const lo = num("thLo"), e = 1e-9;
+  return m.sp < lo - SP_MID - e ? "close" : m.sp < lo + SP_MID - e ? "mid" : m.sp > num("thHi") ? "far" : "ok";
+}
 const lvOf = (gap, a, b) => gap <= a ? 1 : gap <= b ? 2 : 3;
 // 두 문제가 함께 나오면 원인을 이어서 설명 (cause). 문장은 why 뒤에도 붙임
 const fbItem = (o, cause) => cause ? { ...o, cause, why: o.why + " " + cause } : o;
@@ -680,12 +689,13 @@ function feedback(s, m, C) {
   const kneeBad = m.knee != null && m.kneeStd != null && m.knee > m.kneeStd, lowBall = m.ht != null && m.ht < 0.35;
   if (m.spHold) out.push({ id: "sp_hold", type: "n", title: "이 앵글에서는 공과 몸 사이 거리를 판정하지 않아요", why: `${Math.abs(C.VIEW.yaw) > 60 ? "옆에서" : "비스듬하게"} 찍힌 영상(골반 방향 ${C.VIEW.yaw > 0 ? "+" : ""}${Math.round(C.VIEW.yaw)}°)이라 좌우 거리가 실제보다 짧게 찍혀요. 공 치는 쪽 정면 대각에서 찍으면 판정해요.` });
   else if (m.sp != null) {
-    const lo = num("thLo"), hi = num("thHi");
-    if (m.sp < lo) {
-      const lv = lvOf(lo - m.sp, 0.05, 0.10);
+    const lo = spOkLo(), hi = num("thHi"), J = spJudge(m);
+    if (J === "mid") { /* 애매함: 아무 말도 안 함 */ }
+    else if (J === "close") {
+      const lv = lvOf(num("thLo") - m.sp, 0.05, 0.10);
       out.push({ id: "close", type: "r", lv, title: ["", "공이 몸에 조금 가까워요", "공이 몸에 너무 가까워요", "공에 몸이 붙어서 쳤어요"][lv],
         why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 공에서 떨어지면 돼요.", "팔이 몸에 끼여 힘을 싣기 어려워요.", "팔을 펼 공간이 없어서 몸통 회전도 막혀요."][lv]}` });
-    } else if (m.sp > hi) {
+    } else if (J === "far") {
       const lv = lvOf(m.sp - hi, 0.05, 0.10);
       out.push(fbItem({ id: "far", type: "r", lv, title: ["", "공이 몸에서 조금 멀어요", "공이 몸에서 너무 멀어요", "팔을 다 뻗어서 겨우 맞혔어요"][lv],
         why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 더 다가가면 돼요.", "발 대신 팔을 뻗어서 거리를 맞췄어요.", "균형이 무너지고 공에 힘이 실리지 않아요."][lv]}` },
@@ -1007,7 +1017,7 @@ function itemScores(s, m) {
   const it = {}, lo = num("thLo"), hi = num("thHi"), th = num("thEl");
   // 굽힘 판정이면 1, 폄 판정이면 각도로 줄되 최대 60% (2026-12-21: 손목 높이 규칙으로 '폄'인데 각도가 기준 근처면 4~8점만 잃던 문제 — 사용자 정답 '폄' 4구 평균이 '굽힘'보다 5점만 낮았음)
   if (s.kind === "포핸드" && m.el != null) it.elbow = elBent(m) ? 1 : clamp01(1 - (m.el - th) / 30);  // 기준+30°에서 0
-  if (!m.spHold && m.sp != null) it.space = m.sp < lo ? clamp01(1 - (lo - m.sp) / 0.15) : m.sp > hi ? clamp01(1 - (m.sp - hi) / 0.15) : 1;  // 기준 밖 0.15H에서 0
+  if (!m.spHold && m.sp != null) it.space = spJudge(m) === "close" ? clamp01(1 - (lo - m.sp) / 0.15) : m.sp > hi ? clamp01(1 - (m.sp - hi) / 0.15) : 1;  // 기준 밖 0.15H에서 0
   if (m.ht != null) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
   if (m.fin != null) it.finish = m.fin >= FIN_OK ? 1 : clamp01(1 - (FIN_OK - m.fin) / 0.15);                   // 어깨보다 0.15H 아래에서 0
   if (m.knee != null && m.kneeStd != null) it.knee = m.knee <= m.kneeStd ? 1 : clamp01(1 - (m.knee - m.kneeStd) / 0.1);  // 공 높이에 맞춘 기준 + 0.1에서 0, 높은 공은 안 봄
@@ -1026,6 +1036,7 @@ function itemScores(s, m) {
   }
   // 기준을 못 넘은 항목은 최대 절반 (2026-12-21, 위 WEIGHTS 설명. 이전: 팔꿈치 60%·서브 90%·나머지 제한 없음)
   for (const k in it) if (it[k] < 1) it[k] = Math.min(it[k], FAIL_MAX);
+  if (it.space != null && spJudge(m) === "mid") it.space = SP_MID_SCORE;  // 애매한 거리는 평균만 (못 넘은 것으로 보지 않음)
   // 서브 항목: 기준을 넘으면 85%, '아주 좋음'(SV_EX)까지 가면 100% (2026-12-21)
   if (v) {
     const ex = { reach: [v.reach, SV.reach, SV_EX.reach], ext: [v.ext, SV.ext, SV_EX.ext], toss: [v.toss, SV.toss, SV_EX.toss], trophy: [v.trophy, SV.trophy, SV_EX.trophy],
@@ -1048,7 +1059,8 @@ function score(s, m) {
   const add = (id, v, w) => { if (v > 0) { drill[id] = (drill[id] || 0) + v; if (w) weak[id] = (weak[id] || 0) + v; } };
   const armWeak = m.av != null && m.av < ARM_WARN;
   add("elbow", loss.elbow || 0, armWeak);
-  if (loss.space) add(m.sp > num("thHi") ? "far" : "close", loss.space, false);
+  const spMid = spJudge(m) === "mid";
+  if (loss.space && !spMid) add(m.sp > num("thHi") ? "far" : "close", loss.space, false);
   if (loss.height) add(m.ht > 0.8 ? "high" : "low", loss.height);
   if (loss.finish) add("finish", loss.finish); if (loss.knee) add("knee", loss.knee);
   if (loss.turn) add("turn", loss.turn); if (loss.head) add("head", loss.head);
@@ -1059,7 +1071,7 @@ function score(s, m) {
   if (avail < full) ref.push(`${full}점 중 ${avail}점어치 항목만 측정`);
   if (it.elbow != null && m.av != null && m.av < ARM_WARN) ref.push("팔꿈치 참고만");
   // 현재 과제 미달이면 점수가 높아도 등급은 '보통'까지. 과제마다: 팔꿈치 = 포핸드, 백핸드 거리 = 백핸드, 거리·피니시·무릎 = 포·백 모두
-  const fh = s.kind === "포핸드", bh = isBH(s.kind), miss = (k) => it[k] != null && it[k] < 1, has = (id) => CUR_TASKS.includes(id);
+  const fh = s.kind === "포핸드", bh = isBH(s.kind), miss = (k) => it[k] != null && it[k] < 1 && !(k === "space" && spMid), has = (id) => CUR_TASKS.includes(id);
   const taskFail = (fh && has("elbow") && miss("elbow")) || (bh && has("bhSpace") && miss("space"))
     || ((fh || bh) && ((has("space") && miss("space")) || (has("finish") && miss("finish")) || (has("knee") && miss("knee"))));
   return { s, score: Math.round(100 * got / avail), it, W, keys, avail, got, loss, drill, ref, partial: avail < full / 2 || (CORE[wkey(s)] && it[CORE[wkey(s)]] == null), noCore: !!(CORE[wkey(s)] && it[CORE[wkey(s)]] == null), taskFail, weak };
@@ -1133,9 +1145,10 @@ function priorities(rows) {
 function itemStats(rows) {
   const scored = rows.filter(x => x.sc);
   return Object.keys(ITEMS).map(k => {
-    const has = scored.filter(x => x.sc.it[k] != null);
+    const skip = (x) => k === "space" && spJudge(x.m) === "mid";  // 애매한 거리는 항목 평균·잃은 점수에서 뺌
+    const has = scored.filter(x => x.sc.it[k] != null && !skip(x));
     return { k, n: has.length, avg: has.length ? mean(has.map(x => x.sc.it[k])) : null,
-      loss: scored.length ? scored.reduce((a, x) => a + (x.sc.loss[k] || 0), 0) / scored.length : 0 };
+      loss: scored.length ? scored.reduce((a, x) => a + (skip(x) ? 0 : x.sc.loss[k] || 0), 0) / scored.length : 0 };
   }).filter(x => x.n);
 }
 
@@ -1152,8 +1165,8 @@ function renderSummary() {
   const nMiss = all.filter(x => x.s.kind === "포핸드" && x.m.setMiss).length;
   const nElOut = nMiss + all.filter(x => x.s.kind === "포핸드" && x.m.elAngle).length;
   const pct = fh.length ? Math.round(100 * bent / fh.length) : null;
-  const grounds = all.filter(x => isGround(x.s) && x.m.sp != null && !x.m.spHold);
-  const spOk = grounds.filter(x => x.m.sp >= num("thLo") && x.m.sp <= num("thHi")).length;
+  const spMid = all.filter(x => isGround(x.s) && spJudge(x.m) === "mid"), grounds = all.filter(x => isGround(x.s) && x.m.sp != null && !x.m.spHold && spJudge(x.m) !== "mid");
+  const spOk = grounds.filter(x => spJudge(x.m) === "ok").length;
   const scored = all.filter(x => x.sc);
   const avg = scored.length ? Math.round(mean(scored.map(x => x.sc.score))) : null;
   const cnt = {};
@@ -1181,7 +1194,7 @@ function renderSummary() {
     <div class="num"><div class="l">평균 샷 점수</div><div class="v ${gradeCls(avg)}">${avg == null ? "–" : avg + "점"}</div><div class="s">${avg == null ? "점수 낸 샷 없음" : `${grade(avg)} · 점수 낸 샷 ${scored.length}구`}</div></div>
     <div class="num"><div class="l">분석한 샷</div><div class="v">${all.length}</div><div class="s">포핸드 ${nF} · 백핸드 ${nB} · 그 밖 ${all.length - nF - nB}${MULTI ? ` · 랠리 ${CL.length}개` : ""}</div></div>
     <div class="num"><div class="l">포핸드 팔꿈치 굽힘</div><div class="v" style="color:${pct != null && pct >= num("thPct") ? "var(--good)" : "var(--red)"}">${pct == null ? "–" : pct + "%"}</div><div class="s">목표 ${num("thPct")}% 이상${nElOut ? ` · ${nElOut}구 판정 제외` : ""}</div></div>
-    <div class="num"><div class="l">거리 알맞은 샷</div><div class="v">${grounds.length ? Math.round(100 * spOk / grounds.length) + "%" : "–"}</div><div class="s">${grounds.length ? `${spOk}/${grounds.length}구` : "판정한 샷 없음"}</div></div>`;
+    <div class="num"><div class="l">거리 알맞은 샷</div><div class="v">${grounds.length ? Math.round(100 * spOk / grounds.length) + "%" : "–"}</div><div class="s">${grounds.length ? `${spOk}/${grounds.length}구` : "판정한 샷 없음"}${spMid.length ? ` · 애매한 ${spMid.length}구는 뺌` : ""}</div></div>`;
 
   const st = itemStats(all);
   $("items").innerHTML = st.length ? st.map(x => `<div class="item"><div class="lab"><b>${esc(ITEMS[x.k].label)}</b><span>평균 ${Math.round(100 * x.avg)}% · 샷당 −${x.loss.toFixed(1)}점 · ${x.n}구 측정</span></div>
@@ -1205,12 +1218,12 @@ function renderSummary() {
   if (MULTI) renderOverall(all, st, top, avg);
   renderKindAcc();
   if (EMBED) {
-    const bh = grounds.filter(x => isBH(x.s.kind)), bhOk = bh.filter(x => x.m.sp >= num("thLo") && x.m.sp <= num("thHi")).length;
+    const bh = grounds.filter(x => isBH(x.s.kind)), bhOk = bh.filter(x => spJudge(x.m) === "ok").length;
     parent.postMessage({ type: "summary", data: {
       avg, grade: grade(avg), nShots: all.length, nF, nB, nScored: scored.length, nClips: CL.length,
       task1: { pct, bent, n: fh.length, excl: nElOut, goal: num("thPct"), th: num("thEl") },
-      spacing: { ok: spOk, n: grounds.length, pct: grounds.length ? Math.round(100 * spOk / grounds.length) : null, hold: all.filter(x => isGround(x.s) && x.m.spHold).length },
-      bhSpacing: { ok: bhOk, n: bh.length, pct: bh.length ? Math.round(100 * bhOk / bh.length) : null, total: nB },
+      spacing: { ok: spOk, n: grounds.length, pct: grounds.length ? Math.round(100 * spOk / grounds.length) : null, mid: spMid.length, hold: all.filter(x => isGround(x.s) && x.m.spHold).length },
+      bhSpacing: { ok: bhOk, n: bh.length, pct: bh.length ? Math.round(100 * bhOk / bh.length) : null, total: nB, mid: spMid.filter(x => isBH(x.s.kind)).length },
       // 코칭 항목별 달성률 (과제 졸업·다음 과제 고르기용, 2026-12-19)
       kinds: kindStats(all),
       checks: (() => {
@@ -1234,7 +1247,7 @@ function renderSummary() {
         grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "" })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
-        m: { el: x.m.el, wh: x.m.wh, elBent: elBent(x.m), elRaw: x.m.elRaw, sp: x.m.sp, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, bh: x.m.bh, kneeZone: x.m.knee == null ? null : kneeZone(x.m), head: x.m.head, headF: x.m.headF, turn: x.m.turn, turnF: x.m.turnF, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
+        m: { el: x.m.el, wh: x.m.wh, elBent: elBent(x.m), elRaw: x.m.elRaw, sp: x.m.sp, spJ: spJudge(x.m), ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, bh: x.m.bh, kneeZone: x.m.knee == null ? null : kneeZone(x.m), head: x.m.head, headF: x.m.headF, turn: x.m.turn, turnF: x.m.turnF, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
       th: { el: num("thEl"), spLo: num("thLo"), spHi: num("thHi"), armWarn: ARM_WARN },
       cues: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, d.cue])),
       yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),
@@ -1291,7 +1304,7 @@ function renderOverall(all, st, top, avg) {
 // ---------- 샷 카드 ----------
 function scoreLine(sc, m) {
   if (!sc) return "";
-  const parts = Object.keys(sc.W).map(k => sc.it[k] != null ? `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}`
+  const parts = Object.keys(sc.W).map(k => sc.it[k] != null ? `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}${k === "space" && spJudge(m) === "mid" ? "(애매해서 평균만)" : ""}`
     : `${ITEMS[k].short} –/${sc.W[k]}(${k === "elbow" && m.setMiss ? "준비 자세 못 찾음" : k === "elbow" && m.elAngle ? "앵글 때문에 못 잼" : k === "space" && m.spHold ? "앵글 때문에 판정 안 함" : k === "elbow" ? "측정 못 함" : "공 못 찾음"})`);
   const full = Object.values(sc.W).reduce((a, b) => a + b, 0);
   const sum = `${Math.round(sc.got)}/${sc.avail}` + (sc.partial ? (sc.noCore ? ` → 핵심 항목(${ITEMS[CORE[wkey(sc.s)]].short})을 못 재서 점수를 내지 않고 집계에서 뺐어요` : ` → 잰 항목이 배점 ${full}점의 절반 미만이라 점수를 내지 않고 집계에서 뺐어요`) : sc.avail < 100 ? ` → 100점 환산 ${sc.score}점` : "");
@@ -1311,7 +1324,7 @@ function renderShot(s) {
     g += gauge("맞힐 때 팔꿈치", m.sv.ext, f0(m.sv.ext), 90, 180, SV.ext, 180, "굽힘", "쭉 폄", m.sv.ext != null && m.sv.ext < SV.ext);
   }
   if (isGround(s) || SLICE_LIKE.includes(s.kind)) {
-    g += gauge("공과 몸 사이 거리", m.spHold ? null : m.sp, m.sp == null ? "–" : "키의 " + pc(m.sp) + cmTxt(m.sp), 0, 1, num("thLo"), num("thHi"), "몸에 붙음", "멂", m.sp != null && (m.sp < num("thLo") || m.sp > num("thHi")));
+    g += gauge("공과 몸 사이 거리", m.spHold ? null : m.sp, m.sp == null ? "–" : "키의 " + pc(m.sp) + cmTxt(m.sp), 0, 1, spOkLo(), num("thHi"), "몸에 붙음", "멂", ["close", "far"].includes(spJudge(m)));
     g += gauge("타점 높이", m.ht, f2(m.ht), 0, 1.1, 0.4, 0.8, "발", "머리 위", m.ht != null && (m.ht > 0.85 || m.ht < 0.35));
   }
   el.querySelector(".gauges").innerHTML = g + scoreLine(sc || scRef, m);

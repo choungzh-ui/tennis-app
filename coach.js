@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=8527d6e5";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=8527d6e5";
+import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=6fd5bda1";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=6fd5bda1";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -463,8 +463,9 @@ export function openCoach(sess, clip, start = null) {
     if (!isGround(x.kind) && !isSliceLike(x.kind)) return null;
     if (x.m.spHold) return { c: "n", t: "이 각도에선 공과의 거리를 못 재요" };
     if (x.m.sp == null) return { c: "n", t: "공 위치를 못 찾았어요" };
-    const p = Math.round(100 * x.m.sp), ok = x.m.sp >= th.spLo && x.m.sp <= th.spHi, d = distTxt(x.m.sp);
-    return { c: ok ? "g" : "r", t: ok ? `공과의 거리 ${d} ✓ 알맞아요` : `공과의 거리 ${d} ! ${x.m.sp < th.spLo ? "너무 가까워요" : "너무 멀어요"}` };
+    const j = x.m.spJ, ok = j === "ok", d = distTxt(x.m.sp);  // 판정은 리포트 그대로
+    if (j === "mid") return null;  // 애매한 거리는 아무 말도 안 함
+    return { c: ok ? "g" : "r", t: ok ? `공과의 거리 ${d} ✓ 알맞아요` : `공과의 거리 ${d} ! ${j === "close" ? "너무 가까워요" : "너무 멀어요"}` };
   }
   const COL = { g: "#22c55e", r: "#ef4444", n: "#cbd5d1" };
 
@@ -551,7 +552,7 @@ export function openCoach(sess, clip, start = null) {
     if ((phase === "hit" || phase === "res") && rel >= x.tc - 0.05 && rel <= x.tc + 0.9 && x.ball) {
       const col = COL[vs ? vs.c : "n"], B = X(x.ball), r = Math.max(9, 0.035 * C.D.Hpx * sc * Z.z);
       ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(B[0], B[1], r, 0, 7); ctx.stroke();
-      if (x.cx != null && !x.m.spHold) {
+      if (x.cx != null && !x.m.spHold && x.m.spJ !== "mid") {
         const Cx = X([x.cx, 0])[0], half = 0.25 * C.D.Hpx * sc * Z.z;
         ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff";
         ctx.beginPath(); ctx.moveTo(Cx, B[1] - half); ctx.lineTo(Cx, B[1] + half); ctx.stroke(); ctx.setLineDash([]);

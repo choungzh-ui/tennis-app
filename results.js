@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=8527d6e5";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=6fd5bda1";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -351,8 +351,8 @@ export function renderSession(sess, hooks) {
   const RANK = ["🎓", "🎯", "⭐", "🌿", "🌱"], rk = (m) => (RANK.indexOf(m.icon) + 1) || 9, fresh = achievements(H).filter(m => m.key === sess.key).sort((a, b) => rk(a) - rk(b));  // 큰 성취부터
   const vs = P ? cmpAvg(P, H[H.length - 1]) : "none";
   const t1sub = `포핸드 ${S.task1.n}구 중 ${S.task1.bent}구가 팔꿈치를 굽혀 준비${S.task1.excl ? ` · ${S.task1.excl}구는 찍힌 각도 때문에 못 봤어요` : ""}`;
-  const bh = S.bhSpacing;
-  const t2na = bh.total ? `이번 영상에서는 백핸드 거리를 못 봤어요 (옆에서 찍혔거나 공이 안 보였어요)` : "이번 영상에는 백핸드가 없었어요";
+  const bh = S.bhSpacing, midN = (id) => (id === "bhSpace" ? bh.mid : id === "space" ? S.spacing.mid : 0) || 0;  // '애매함'이라 뺀 샷
+  const t2na = bh.mid && !bh.n ? `백핸드 ${bh.mid}구의 거리가 가까움과 알맞음 사이라 이번에는 정하지 않았어요` : bh.total ? `이번 영상에서는 백핸드 거리를 못 봤어요 (옆에서 찍혔거나 공이 안 보였어요)` : "이번 영상에는 백핸드가 없었어요";
   const scored = S.shots.filter(x => x.score != null).sort((a, b) => b.score - a.score);
   const best = scored[0], worst = scored.length > 1 ? scored[scored.length - 1] : null;
   const card = (x, cap) => `<button class="shotc" data-shot="${x.ci}:${x.i}">${img(hooks.shotImg(x.ci, x.i), x.kind)}<div>${cap ? `<div class="cap">${cap}</div>` : ""}<b class="${clsOf(x.score)}">${x.score == null ? "–" : x.score + "점"}</b> ${esc(x.kind)}<br><span class="s">${esc((x.fb.find(f => f.type === "r") || x.fb.find(f => f.type === "g") || x.fb[0] || {}).title || "")}</span></div></button>`;
@@ -381,7 +381,7 @@ export function renderSession(sess, hooks) {
     ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">첫 영상 결과로 연습 과제를 정했어요. 이번 영상에서 달성률이 가장 낮은 항목이에요. 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
     ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 이번 영상에는 판정할 수 있는 포핸드·백핸드가 부족했어요. 다음 영상을 분석하면 정해 드리거나, 아래에서 직접 골라요.</p>`}
     <div class="tasks">
-      ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], id === "elbow" ? t1sub : `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}`, P ? ckOf(P)[id] : null,
+      ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], id === "elbow" ? t1sub : `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}${midN(id) ? ` · ${midN(id)}구는 거리가 애매해서 뺐어요` : ""}`, P ? ckOf(P)[id] : null,
         id === "elbow" ? "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)" : id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", progTxt(gradProgress(id, H)), skillOf(id, H))).join("")}
     </div>
     ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>연습한 날 ${GRAD_N}번 이상 연속, 합쳐 ${GRAD_SUM}구 넘게 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
@@ -455,8 +455,8 @@ const loadL = () => { const v = load(L_KEY); return v && !Array.isArray(v) ? v :
 const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "서브", "스매시", "발리", "드롭샷"];
 let sessNow = null;
 const elAuto = (x, th) => x.kind !== "포핸드" || x.m.el == null || x.m.setMiss || x.m.elAngle ? null : (x.m.elBent != null ? x.m.elBent : x.m.el <= th.el) ? "bent" : "straight";
-const spAuto = (x, th) => x.m.sp == null || x.m.spHold ? null : x.m.sp < th.spLo ? "close" : x.m.sp > th.spHi ? "far" : "ok";
-const EL_TXT = { bent: "굽힘", straight: "폄" }, SP_TXT = { close: "가까움", ok: "알맞음", far: "멂" };
+const spAuto = (x) => x.m.spJ ?? null;  // 리포트 판정 그대로 (mid = 애매함)
+const EL_TXT = { bent: "굽힘", straight: "폄" }, SP_TXT = { close: "가까움", mid: "가까움과 알맞음 사이", ok: "알맞음", far: "멂" };
 function labelHTML(x, sess) {
   if (!sess || !x.video) return "";
   const th = sess.summary.th, L = loadL()[`${x.video}|${x.i}`] || {}, ea = elAuto(x, th), sa = spAuto(x, th);
@@ -499,7 +499,7 @@ export function labelStats() {
     let f = {}; try { f = JSON.parse(localStorage.getItem(k) || "{}"); } catch (e) {}
     Object.values(f).forEach(d => { if (d.kindLabel != null) { kN++; if (!d.kind) kOk++; } });  // 정답이 자동과 같으면 kind를 안 바꿔 둠
   }
-  const L = Object.values(loadL()), acc = (g) => { const a = L.filter(x => x[g] && x[g].auto); return { n: a.length, ok: a.filter(x => x[g].auto === x[g].truth).length }; };
+  const L = Object.values(loadL()), acc = (g) => { const a = L.filter(x => x[g] && x[g].auto && x[g].auto !== "mid"); return { n: a.length, ok: a.filter(x => x[g].auto === x[g].truth).length }; };
   return { kind: { n: kN, ok: kOk }, el: acc("el"), sp: acc("sp") };
 }
 // 정답 파일 보내기 (2026-12-20, 사용자 '폰에서 답하면 너한테 가나?'): 답은 이 폰 브라우저에만 있음 → 파일로 만들어 공유 창(카톡 나에게·구글 드라이브·메일)으로 보냄.
