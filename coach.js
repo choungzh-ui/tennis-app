@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=ea0de220";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=ea0de220";
+import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=0e7516ef";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=0e7516ef";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -451,7 +451,7 @@ export function openCoach(sess, clip, start = null) {
     if (x.m.setMiss || x.m.elAngle) return { c: "n", t: "이 장면에선 팔꿈치를 못 재요" };
     if (x.m.el == null) return { c: "n", t: "팔꿈치가 잘 안 보였어요" };
     const ok = x.m.elBent != null ? x.m.elBent : x.m.el <= th.el, lv = (x.fb.find(f => f.id === "elbow") || {}).lv || 0;
-    if (ok && x.m.el > th.el) return { c: "g", t: "손 어깨 높이 ✓ 라켓 세워 짧게 준비" };  // 정면 촬영: 각도는 펴져 보여도 손이 어깨 높이면 굽힘 (템플릿 wristTop)
+    if (ok && x.m.el > th.el) return { c: "g", t: "손이 어깨 가까이 ✓ 라켓 세워 짧게 준비" };  // 정면 촬영: 각도는 펴져 보여도 손이 어깨 높이면 굽힘 (템플릿 wristTop)
     return { c: ok ? "g" : "r", t: ok ? `팔꿈치 ${Math.round(x.m.el)}° ✓ ${x.m.el <= th.el - 20 ? "확실히 굽혀서 준비" : "굽혀서 준비"}` : `팔꿈치 ${Math.round(x.m.el)}° ! ${["팔이 펴졌어요", "조금 펴졌어요", "많이 펴졌어요", "쭉 펴졌어요"][lv]} (기준 ${th.el}° 이하)` };
   }
   function verdictSv(x) {
