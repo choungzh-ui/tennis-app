@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=45d8da57";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=6223c2ca";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -88,7 +88,7 @@ export const TASKS = {
   elbow: { label: "포핸드 컴팩트 테이크백", unit: "포핸드", okTxt: "팔꿈치를 굽혀 준비", desc: "준비 자세에서 팔꿈치를 굽힌 샷이 70% 이상 · 큐 \"달릴 때 라켓은 허리 옆, 팔꿈치 굽힘\"" },
   bhSpace: { label: "백핸드 공과 몸 사이 거리", unit: "백핸드", okTxt: "알맞은 거리", desc: "백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
   finish: { label: "어깨 위까지 끝까지 휘두르기", unit: "그라운드 샷", okTxt: "어깨 위까지 마무리", desc: "공을 친 뒤 라켓이 어깨 위까지 올라간 샷이 70% 이상" },
-  knee: { label: "무릎 굽혀 낮게 치기", unit: "그라운드 샷", okTxt: "무릎을 굽혀서 침", desc: "칠 때 무릎을 굽혀 낮게 친 샷이 70% 이상" },
+  knee: { label: "공 높이에 맞게 무릎 굽히기", unit: "그라운드 샷", okTxt: "공 높이에 맞게 굽힘", desc: "낮은 공은 깊이, 허리 높이 공은 살짝 무릎을 굽힌 샷이 70% 이상 (가슴 높이로 온 공은 빼고 세요)" },
   space: { label: "공과 몸 사이 거리 (포·백)", unit: "그라운드 샷", okTxt: "알맞은 거리", desc: "포핸드·백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
   head: { label: "치는 순간 머리 고정", unit: "그라운드 샷", okTxt: "머리를 고정", desc: "공을 친 뒤 0.2초 동안 머리가 거의 안 움직인 샷이 70% 이상 · 큐 \"맞는 자리를 끝까지 본다\"" },
   serve: { label: "서브 기본 자세", unit: "서브", okTxt: "고칠 점 없음", desc: "토스 팔·트로피 자세·무릎·타점 높이·팔 펴짐·마무리에서 고칠 점이 없는 서브가 70% 이상" },
