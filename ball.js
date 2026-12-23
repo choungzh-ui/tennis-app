@@ -160,7 +160,7 @@ function pairContact(tracks, hip, wr, c0, Hpx, yel) {
 }
 
 // 접촉 프레임·공 위치 (ball_contact). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
-export function ballContact(blobs, hip, c0, Hpx, wr, yel, W, H) {
+export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
   const vmax = 0.35 * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
     for (const [x, y] of blobs[f]) {
@@ -243,9 +243,10 @@ export function ballContact(blobs, hip, c0, Hpx, wr, yel, W, H) {
   const near = cands.filter(c => c[1] >= 0.3 * Hpx), pool = near.length ? near : cands;
   let best = null;
   for (const c of pool) if (best === null || (near.length ? c[1] > best[1] : c[0][0] < best[0][0])) best = c;
-  if (best) return [best[0][1], best[0][2]];
-  const k = fs - 2;  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
-  return [k, lin(out, k, true)];
+  const k = best ? best[0][1] : fs - 2;  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
+  // 어림한 접촉은 스윙 0.11초 전 ~ 0.06초 뒤일 때만 (analyze.py와 같음, 2026-12-23)
+  if (!((k - c0) / fps >= -0.11 && (k - c0) / fps <= 0.06)) return null;
+  return [k, best ? best[0][2] : lin(out, k, true)];
 }
 
 // 샷 하나의 공 탐색 창과 ROI (ball_contact 앞부분)

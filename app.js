@@ -1,9 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=cb3ad142";
-import { findRallies, clock } from "./rally.js?v=cb3ad142";
-import { findByVideo } from "./rally_vision.js?v=cb3ad142";
-import { openCoach } from "./coach.js?v=cb3ad142";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=cb3ad142";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=2308d266";
+import { findRallies, clock } from "./rally.js?v=2308d266";
+import { findByVideo, combine } from "./rally_vision.js?v=2308d266";
+import { openCoach } from "./coach.js?v=2308d266";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=2308d266";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -149,8 +149,8 @@ async function checkAngle(input, el, ranges = null) {
     const y = r.view ? Math.abs(r.view.yaw) : null;
     if (Q.get("src") || Q.get("match")) console.log("quickView", r);
     if (y == null) { el.className = "angle warn"; el.innerHTML = "<b>! 선수가 잘 안 보여요</b><span>머리부터 발끝까지 크게 나오게 찍으면 더 정확해요.</span>"; }
-    else if (y <= 30) { el.className = "angle ok"; el.innerHTML = "<b>✓ 좋은 각도예요</b><span>과제 ①② 모두 채점할 수 있어요.</span>"; }
-    else { el.className = "angle warn"; el.innerHTML = "<b>! 옆에서 찍혔어요</b><span>백핸드 거리(과제 ②)는 채점하지 못해요. 다음엔 선수 앞쪽 대각선에서 찍어 보세요.</span>"; }
+    else if (y <= 30) { el.className = "angle ok"; el.innerHTML = "<b>✓ 좋은 각도예요</b><span>모든 항목을 채점할 수 있어요.</span>"; }
+    else { el.className = "angle warn"; el.innerHTML = "<b>! 옆에서 찍혔어요</b><span>공과 몸 사이 거리와 어깨 돌리기는 채점하지 못할 수 있어요. 다음엔 선수 앞쪽 대각선에서 찍어 보세요.</span>"; }
   } catch (e) { if (my === angleRun) el.hidden = true; console.error(e); }
 }
 
@@ -364,7 +364,7 @@ async function findMatch(f, by = "auto") {
       }
       if (snd && snd.segs.length) r = snd;
     }
-    if (!r) r = await findOnScreen(V, mk + ":v", (snd && snd.hits) || []);
+    if (!r) r = await findOnScreen(V, mk + ":v", snd);
     match = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), hasSound: !!(snd && snd.segs.length), ...r };
     endWork(match.by === "video"); showRallies();  // 화면으로 찾기는 오래 걸려서 화면을 꺼 뒀으면 딩동
     // 랠리 6개를 고르게 골라 각도 확인 (20분 전체를 다 읽지 않음)
@@ -376,9 +376,12 @@ async function findMatch(f, by = "auto") {
     if (e.message !== STOPPED) { console.error(e); alert("랠리를 찾지 못했어요: " + e.message); }
   }
 }
-// 화면만 보고 찾기. 영상을 끝까지 봐야 해서 오래 걸림 → 남은 시간 표시, 결과 저장. hits = 소리로 찾은 타구음(있으면 서브 리턴 찾기에 씀)
-async function findOnScreen(V, key, hits) {
+// 화면에서 내 스윙 찾기. 영상을 끝까지 봐야 해서 오래 걸림 → 남은 시간 표시, 결과 저장.
+// snd = 소리로 찾은 결과(있으면). 소리로 찾은 랠리에 화면에서 찾은 스윙을 더함(2026-12-23), 타구음은 서브 리턴 찾기에도 씀
+async function findOnScreen(V, key, snd) {
+  const hits = (snd && snd.hits) || [];
   let r = await libGet("clips", key).catch(() => null);
+  if (r && !r.ev) r = null;  // 스윙 시각이 없는 옛 결과는 다시 찾음
   if (!r) {
     const run = (delegate) => {
       const t0 = performance.now(); let last = 0;
@@ -398,7 +401,7 @@ async function findOnScreen(V, key, hits) {
     }
     libPut("clips", key, { ...r, savedAt: Date.now() }).catch(e => console.warn(e));
   }
-  return { ...r, segs: r.segs.map(s => ({ ...s, hs: hits.filter(h => h >= s.a && h <= s.b) })) };
+  return { ...r, serves: r.ev.filter(e => e.kind === "serve").length, segs: combine(snd ? snd.segs : [], r.ev, r.dur).map(s => ({ ...s, hs: hits.filter(h => h >= s.a && h <= s.b) })) };
 }
 function showRallies() {
   const { segs, dur } = match;
@@ -406,11 +409,12 @@ function showRallies() {
   const ral = segs.filter(s => !s.serveOnly), tot = ral.reduce((a, s) => a + s.b - s.a, 0);
   $("rallySum").textContent = `${ral.length}개 · ${(tot / 60).toFixed(1)}분 (전체의 ${Math.round(tot / dur * 100)}%)`;
   $("rallyNote").textContent = !segs.length ? "랠리를 못 찾았어요. 선수가 너무 작거나 화면 밖에 있을 수 있어요."
-    : (match.by === "video" ? "내 스윙을 보고 찾은 랠리예요. 서브만 넣고 끝난 장면은 체크를 빼 뒀어요. " : "공 치는 소리로 찾은 랠리예요. ") + "▶로 보고 랠리가 아닌 것(공 줍기·걸어오기)은 체크를 빼 주세요.";
+    : (match.by === "video" ? "내 스윙이 나온 장면을 모두 찾았어요. 서브만 넣고 끝난 장면은 체크를 빼 뒀어요. " : "공 치는 소리로 찾은 랠리예요. ") + "▶로 보고 랠리가 아닌 것(공 줍기·걸어오기)은 체크를 빼 주세요.";
   const vid = match.by === "video";
   $("byOther").hidden = vid && !match.hasSound;
-  $("byOther").textContent = vid ? "소리로 찾은 목록 보기" : "빠진 랠리가 있나요? 화면으로 다시 찾기";
+  $("byOther").textContent = vid ? "소리로 찾은 목록 보기" : "빠진 랠리가 있나요? 영상을 보면서 더 찾기";
   $("byOther").onclick = () => { if (!busy) findMatch(match.file, vid ? "auto" : "video"); };
+  $("isMatch").checked = !vid || match.serves >= 3;  // 영상을 다 봤는데 내 서브가 거의 없으면 연습·레슨 → 서브 리턴 코칭을 꺼 둠 (2026-12-23)
   $("isMatch").closest("label").hidden = vid && !segs.some(s => s.hs.length);  // 서브 리턴은 타구음이 있어야 찾음
   $("rallyList").innerHTML = segs.map((s, i) => `<li><input type="checkbox" id="rs${i}"${s.serveOnly ? "" : " checked"}>
     <label class="grow" for="rs${i}"><div class="t">랠리 ${String(i + 1).padStart(2, "0")} <span class="s">${clock(s.a)} ~ ${clock(s.b)}</span></div>

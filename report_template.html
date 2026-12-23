@@ -204,7 +204,7 @@ const MULTI = Array.isArray(RAW.clips);
 const CUR_TASKS = Array.isArray(RAW.tasks) ? RAW.tasks : ["space"];
 const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "발리", "드롭샷", "서브", "스매시", "기타"];
 // 점수·피드백은 현재 과제인 포핸드·백핸드(양손·한손)만. 나머지 종류는 분류만 하고 채점에서 뺀다 (2026-12-19).
-const SP_YAW = 30;  // 공과 몸 사이 거리는 골반 방향 ±30° 안에서만 판정 (추정 기준)
+const SP_YAW = 30, SP_YAW_NET = 45;  // 공과 몸 사이 거리는 골반 방향 ±30° 안에서만 판정 (추정 기준)
 const FIN_OK = 0, FIN_MIN = -0.2, KNEE_OK = 0.92;
 // 공 높이에 맞춘 무릎 기준 (2026-12-22, 사용자 '공이 높이 오는데 무릎을 더 굽히라고 함'): 공 높이 = 접촉 때 공이 발목에서 올라간 높이 ÷ 섰을 때 골반~발목(kneeLow와 같은 기준, 1 = 골반 높이).
 //  골반 높이 이하 = 0.92 그대로, 1.0→1.5배(가슴 쪽)로 갈수록 0.92→1.00으로 느슨하게, 1.5배부터는 무릎을 보지 않음(피드백·점수·달성률 모두).
@@ -213,7 +213,7 @@ const FIN_OK = 0, FIN_MIN = -0.2, KNEE_OK = 0.92;
 const KNEE_BALL = [1.0, 1.5], KNEE_TOP = 1.0;
 const kneeStd = (b) => b == null || b <= KNEE_BALL[0] ? KNEE_OK : b >= KNEE_BALL[1] ? null : KNEE_OK + (KNEE_TOP - KNEE_OK) * (b - KNEE_BALL[0]) / (KNEE_BALL[1] - KNEE_BALL[0]);
 const RET_WAIT_OK = 0.92, RET_GAP = [0.6, 2.0];  // 서브 리턴 (2026-12-21): 기다릴 때 낮은 자세 기준(추정, 접촉 때 무릎 기준과 같은 값), 상대 서브 소리 → 리턴 접촉 간격(경기 12구 1.1~1.5초)
-const HEAD_OK = 0.06, FRONT_OK = 0.10, FRONT_YAW = 65;  // 머리 고정·앞에서 맞히기 기준 (2026-12-20, 추정. 머리 고정은 2026-12-21부터 점수에 넣음 — 아래 WEIGHTS 위 설명)
+const HEAD_OK = 0.05, HEAD_BAD = 0.08, FRONT_OK = 0.10, FRONT_YAW = 65;  // 머리 고정·앞에서 맞히기 기준 (2026-12-20, 추정. 머리 고정은 2026-12-21부터 점수에 넣음 — 아래 WEIGHTS 위 설명)
 // 어깨 돌리기 (유닛 턴, 2026-12-21 사용자 요청 '점수 카테고리 늘리기'): 두 어깨 화면 가로 폭 ÷ 그 영상 어깨 폭 90백분위(정면을 볼 때).
 // 재는 순간 바꿈 (2026-12-21 밤, 사용자 '측정 타이밍이 안 맞음'): 처음엔 테이크백 정점(손목 최고점) ±0.05초였는데, 어깨가 가장 많이 돈 순간은
 //  포핸드 접촉 약 0.40초 전(정점보다 중앙값 0.13초 뒤), 백핸드 약 0.32초 전(0.41초 뒤). 손목 최고점은 준비 자세에서 라켓을 든 순간이 잡히는 경우가 많았음(눈 확인).
@@ -293,7 +293,7 @@ function median(a) { a = a.filter(v => v != null).sort((x, y) => x - y); if (!a.
 const VIEW = D.view || null;  // analyze.py camera_view(): yaw 0°=정면, ±90°=측면
 // 좌우 간격은 화면 가로 거리라 비스듬하거나 옆에서 찍으면 짧아짐: |yaw| ≤30° 판정, 넘으면 판정 제외 (2026-12-19).
 // 예전엔 30~60°도 경고와 함께 판정했지만 12/18 연습(+47°) 간격 중앙값이 경기(+13°)의 0.4배라 앵글 영향이 더 컸음.
-const spState = () => { if (!VIEW) return "ok"; return Math.abs(VIEW.yaw) <= SP_YAW ? "ok" : "hold"; };
+const spState = () => { if (!VIEW) return "ok"; return Math.abs(VIEW.yaw) <= (D.net ? SP_YAW_NET : SP_YAW) ? "ok" : "hold"; };  // 네트 방향을 찾은 영상은 45°까지 (analyze.py is_front와 같음, 2026-12-23)
 // 팔이 카메라 쪽(깊이 방향)을 향하면 화면 속 팔이 짧아지고 2D 팔꿈치 각도가 부정확해짐. 기준 길이 = 이 영상에서의 95% 백분위 길이
 const segLen = (f, a, b) => { const p = pt(f, h + "_" + a), q = pt(f, h + "_" + b); return p && q && p[2] >= 0.5 && q[2] >= 0.5 ? Math.hypot(p[0] - q[0], p[1] - q[1]) : null; };
 const ARM_REF = (() => {
@@ -335,7 +335,7 @@ const EL_MIN = 60;
 //  - 낮은 자세(무릎): 접촉 때 골반~발목 세로 거리 ÷ 그 샷 ±1초 안 90백분위(곧게 선 높이). 0.92 이하 = 무릎을 굽혀 낮춤.
 //    선수가 카메라 앞뒤로 움직이면 화면 속 크기가 변해서 영상 전체가 아니라 ±1초 안을 기준으로 씀. 0.67(런지) / 1.03(곧게 섬) 눈 확인.
 //  안 넣은 것: 두 발 착지(앞뒤 이동 때문에 발목 높이가 들린 것처럼 보임), 접촉 전 손목 상승(접촉 시점 몇 프레임 차이에 민감).
-//  - 머리 고정 (2026-12-20, 피드백만·점수 제외): 접촉 0.1초 전 → 0.2초 후 코의 위치(두 어깨 가운데 기준) 이동 ÷ H. 0.06(키 170cm면 약 10cm) 이하 = 고정.
+//  - 머리 고정 (2026-12-20, 피드백만·점수 제외): 접촉 0.1초 전 → 0.2초 후 코의 위치(두 어깨 가운데 기준) 이동 ÷ H. 기준은 2026-12-23에 바꿈(아래 headJ).
 //    눈 확인(랠리 66개 포핸드, 가장 작은 3구·큰 3구): 작은 쪽은 친 뒤에도 머리가 맞는 자리를 봄, 큰 쪽은 치자마자 고개를 들어 공을 따라감. 분포 중앙값 0.04, 90백분위 0.06~0.08.
 //    한계(추정): 몸통 회전으로 어깨 가운데가 움직이는 것과 머리를 돌리는 것을 완전히 구분하지 못함. 기준값은 정답 라벨 없음.
 //  - 앞에서 맞히기 (2026-12-20, 측면 전용, 피드백만): 영상 골반 방향 |yaw| ≥ 65°(옆에서 찍음)일 때만. 공(접촉점)이 골반 가운데보다 치는 방향으로 몇 H 앞인지, 0.10(약 17cm) 이상 = 앞에서 맞힘.
@@ -657,6 +657,11 @@ function spJudge(m) {
   const lo = num("thLo"), e = 1e-9;
   return m.sp < lo - SP_MID - e ? "close" : m.sp < lo + SP_MID - e ? "mid" : m.sp > num("thHi") ? "far" : "ok";
 }
+// 머리 고정 판정 (2026-12-23): 0.05H 이하 고정, 0.08H 이상 움직임, 그 사이는 '애매함' = 거리와 같이 코멘트 없음·점수는 평균(HEAD_MID_SCORE)만·달성률과 훈련 순위에서 뺌.
+//  이유: 코를 두 어깨 가운데와 비교하는 값이라 스윙을 끝까지 해 어깨가 도는 것도 섞임. 12/22 연습 포핸드 74구에서 얼굴 방향(귀·코)을 따로 재 보니
+//  얼굴이 15° 넘게 돌아간 비율이 0.05H 이하 10%, 0.05~0.08H 51%, 0.08H 이상 100%. 이전 기준 0.06H 하나로는 40/76 랠리에서 머리가 1순위로 나왔음.
+const HEAD_MID_SCORE = 0.9;  // 애매하지 않은 376구의 머리 항목 평균 (12/15·12/18 218구 0.96, 12/22 연습 158구 0.80)
+const headJ = (v) => v == null ? null : v <= HEAD_OK ? "ok" : v >= HEAD_BAD ? "bad" : "mid";
 const lvOf = (gap, a, b) => gap <= a ? 1 : gap <= b ? 2 : 3;
 // 두 문제가 함께 나오면 원인을 이어서 설명 (cause). 문장은 why 뒤에도 붙임
 const fbItem = (o, cause) => cause ? { ...o, cause, why: o.why + " " + cause } : o;
@@ -715,11 +720,11 @@ function feedback(s, m, C) {
     }
   }
   if (m.head != null) {
-    if (m.head <= HEAD_OK) out.push({ id: "head_ok", type: "g", title: "공 맞는 순간 머리를 고정했어요", why: `친 뒤 0.2초 동안 머리가 키의 ${pc(m.head)}만 움직였어요. 맞는 자리를 끝까지 보고 있어서 라켓면이 흔들리지 않아요.` });
-    else {
-      const lv = lvOf(m.head - HEAD_OK, 0.02, 0.04);
+    if (headJ(m.head) === "ok") out.push({ id: "head_ok", type: "g", title: "공 맞는 순간 머리를 고정했어요", why: `친 뒤 0.2초 동안 머리가 키의 ${pc(m.head)}만 움직였어요. 맞는 자리를 끝까지 보고 있어서 라켓면이 흔들리지 않아요.` });
+    else if (headJ(m.head) === "bad") {
+      const lv = lvOf(m.head - HEAD_BAD, 0.02, 0.04);
       out.push({ id: "head", type: "r", lv, title: ["", "치자마자 고개가 조금 들려요", "치자마자 머리가 공을 따라가요", "치는 순간 머리가 크게 움직여요"][lv],
-        why: `공을 친 뒤 0.2초 동안 머리가 키의 ${pc(m.head)} 움직였어요(기준 ${pc(HEAD_OK)} 이하). ${["", "맞는 자리를 0.2초만 더 보고 있으면 돼요.", "공이 어디로 가는지 먼저 보려고 하면 어깨가 같이 열려 라켓면이 흔들려요.", "머리가 움직이면 몸 전체가 따라 돌아 타점이 매번 달라져요."][lv]}` });
+        why: `공을 친 뒤 0.2초 동안 머리가 키의 ${pc(m.head)} 움직였어요(좋은 샷은 ${pc(HEAD_OK)} 이하). ${["", "맞는 자리를 0.2초만 더 보고 있으면 돼요.", "공이 어디로 가는지 먼저 보려고 하면 어깨가 같이 열려 라켓면이 흔들려요.", "머리가 움직이면 몸 전체가 따라 돌아 타점이 매번 달라져요."][lv]}` });
     }
   }
   if (m.ret && m.ret.wait != null) {
@@ -989,7 +994,7 @@ function itemScores(s, m) {
   if (m.fin != null) it.finish = m.fin >= FIN_OK ? 1 : clamp01(1 - (FIN_OK - m.fin) / 0.15);                   // 어깨보다 0.15H 아래에서 0
   if (m.knee != null && m.kneeStd != null) it.knee = m.knee <= m.kneeStd ? 1 : clamp01(1 - (m.knee - m.kneeStd) / 0.1);  // 공 높이에 맞춘 기준 + 0.1에서 0, 높은 공은 안 봄
   if (m.turn != null) it.turn = m.turn >= TURN_OK ? 1 : clamp01((m.turn - TURN_ZERO) / (TURN_OK - TURN_ZERO));   // 네트에서 40°만 돎 = 0
-  if (m.head != null) it.head = m.head <= HEAD_OK ? 1 : clamp01(1 - (m.head - HEAD_OK) / 0.08);  // 0.14H에서 0
+  if (m.head != null) it.head = headJ(m.head) !== "bad" ? 1 : clamp01(1 - (m.head - 0.06) / 0.08);  // 0.14H에서 0 (애매함은 아래에서 평균)
   const v = m.sv;  // 서브·스매시: 기준 안 1, 아래 '0점 지점'까지 선형 (추정)
   if (v) {
     if (v.reach != null) it.reach = v.reach >= SV.reach ? 1 : clamp01((v.reach - 0.10) / (SV.reach - 0.10));  // 코 위 0.10H에서 0
@@ -1004,6 +1009,7 @@ function itemScores(s, m) {
   // 기준을 못 넘은 항목은 최대 절반 (2026-12-21, 위 WEIGHTS 설명. 이전: 팔꿈치 60%·서브 90%·나머지 제한 없음)
   for (const k in it) if (it[k] < 1) it[k] = Math.min(it[k], FAIL_MAX);
   if (it.space != null && spJudge(m) === "mid") it.space = SP_MID_SCORE;  // 애매한 거리는 평균만 (못 넘은 것으로 보지 않음)
+  if (it.head != null && headJ(m.head) === "mid") it.head = HEAD_MID_SCORE;
   // 서브 항목: 기준을 넘으면 85%, '아주 좋음'(SV_EX)까지 가면 100% (2026-12-21)
   if (v) {
     const ex = { reach: [v.reach, SV.reach, SV_EX.reach], ext: [v.ext, SV.ext, SV_EX.ext], toss: [v.toss, SV.toss, SV_EX.toss], trophy: [v.trophy, SV.trophy, SV_EX.trophy],
@@ -1027,7 +1033,7 @@ function score(s, m) {
   if (loss.space && !spMid) add(m.sp > num("thHi") ? "far" : "close", loss.space);
   if (loss.height) add(m.ht > 0.8 ? "high" : "low", loss.height);
   if (loss.finish) add("finish", loss.finish); if (loss.knee) add("knee", loss.knee);
-  if (loss.turn) add("turn", loss.turn); if (loss.head) add("head", loss.head);
+  if (loss.turn) add("turn", loss.turn); if (loss.head && headJ(m.head) === "bad") add("head", loss.head);
   // 서브 항목은 기준을 못 넘은 경우만 훈련 순위에 (기준은 넘고 '아주 좋음'에 못 미친 15%는 점수에만, 2026-12-21)
   const svL = (k) => it[k] != null && it[k] < SV_PASS ? loss[k] || 0 : 0;
   add("reach", svL("reach") + svL("ext")); for (const k of ["toss", "trophy", "sknee", "follow", "tilt", "leap"]) add(k, svL(k));
@@ -1108,7 +1114,7 @@ function priorities(rows) {
 function itemStats(rows) {
   const scored = rows.filter(x => x.sc);
   return Object.keys(ITEMS).map(k => {
-    const skip = (x) => k === "space" && spJudge(x.m) === "mid";  // 애매한 거리는 항목 평균·잃은 점수에서 뺌
+    const skip = (x) => k === "space" && spJudge(x.m) === "mid" || k === "head" && headJ(x.m.head) === "mid";  // 애매한 거리·머리는 항목 평균·잃은 점수에서 뺌
     const has = scored.filter(x => x.sc.it[k] != null && !skip(x));
     return { k, n: has.length, avg: has.length ? mean(has.map(x => x.sc.it[k])) : null,
       loss: scored.length ? scored.reduce((a, x) => a + (skip(x) ? 0 : x.sc.loss[k] || 0), 0) / scored.length : 0 };
@@ -1253,7 +1259,7 @@ function renderOverall(all, st, top, avg) {
 // ---------- 샷 카드 ----------
 function scoreLine(sc, m) {
   if (!sc) return "";
-  const parts = Object.keys(sc.W).map(k => sc.it[k] != null ? `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}${k === "space" && spJudge(m) === "mid" ? "(애매해서 평균만)" : ""}`
+  const parts = Object.keys(sc.W).map(k => sc.it[k] != null ? `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}${k === "space" && spJudge(m) === "mid" || k === "head" && headJ(m.head) === "mid" ? "(애매해서 평균만)" : ""}`
     : `${ITEMS[k].short} –/${sc.W[k]}(${k === "space" && m.spHold ? "앵글 때문에 판정 안 함" : ["space", "height"].includes(k) ? "공 못 찾음" : "못 잼"})`);
   const full = Object.values(sc.W).reduce((a, b) => a + b, 0);
   const sum = `${Math.round(sc.got)}/${sc.avail}` + (sc.partial ? (sc.noCore ? ` → 핵심 항목(${ITEMS[CORE[wkey(sc.s)]].short})을 못 재서 점수를 내지 않고 집계에서 뺐어요` : ` → 잰 항목이 배점 ${full}점의 절반 미만이라 점수를 내지 않고 집계에서 뺐어요`) : sc.avail < 100 ? ` → 100점 환산 ${sc.score}점` : "");

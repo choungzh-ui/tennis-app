@@ -1,8 +1,8 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=cb3ad142";
-import { frames } from "./video.js?v=cb3ad142";
-import { getLandmarker } from "./pipeline.js?v=cb3ad142";
+import * as A from "./analysis.js?v=2308d266";
+import { frames } from "./video.js?v=2308d266";
+import { getLandmarker } from "./pipeline.js?v=2308d266";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
@@ -81,6 +81,34 @@ export function group(ev, dur) {
   return segs;
 }
 
+// 소리로 찾은 랠리 + 화면으로 찾은 스윙 (2026-12-23, rally_vision.py combine과 같음 — 바꾸면 같이). sound = [{a, b}] (여유 pre·post 포함)
+const LONG = 30.0, LONG_GAP = 4.5;
+export function combine(sound, ev, dur, pre = 2.5, post = 2.0) {
+  const core = sound.map(s => [s.a + pre, s.b - post, pre, post, false]);
+  for (const s of group(ev, dur)) {
+    const t0 = ev.find(e => e.t >= s.a && e.kind !== "weak").t;
+    core.push([t0, s.b < dur ? s.b - POST : Math.max(...ev.filter(e => e.t <= s.b).map(e => e.t)), t0 - s.a, POST, s.serveOnly]);
+  }
+  const out = [];
+  for (const c of core.sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
+    const o = out[out.length - 1];
+    if (o && c[0] <= o[1]) { if (c[1] > o[1]) { o[1] = c[1]; o[3] = c[3]; } o[4] = o[4] && c[4]; } else out.push([...c]);
+  }
+  const parts = [], todo = out.reverse();
+  while (todo.length) {  // 30초 넘는 랠리는 가장 오래 쉰 곳에서 나눔
+    const c = todo.pop(), ts = [c[0], ...ev.filter(e => c[0] < e.t && e.t < c[1]).map(e => e.t), c[1]];
+    let g = 0, at = 0;
+    for (let i = 1; i < ts.length - 2; i++) if (ts[i + 1] - ts[i] > g) { g = ts[i + 1] - ts[i]; at = i; }
+    if (c[1] - c[0] + c[2] + c[3] > LONG && g >= LONG_GAP) todo.push([ts[at + 1], c[1], PRE_STROKE, c[3], c[4]], [c[0], ts[at], c[2], POST, c[4]]);
+    else parts.push(c);
+  }
+  return parts.map(([a, b, p0, p1, only], i) => {  // 옆 랠리와 여유가 겹치면 가운데에서 나눔
+    const lo = i ? (parts[i - 1][1] + a) / 2 : 0, hi = i + 1 < parts.length ? (b + parts[i + 1][0]) / 2 : dur;
+    const x = Math.max(lo, a - p0, 0), y = Math.min(hi, b + p1, dur);
+    return { a: x, b: y, swings: ev.filter(e => x <= e.t && e.t < y).length, serveOnly: only, hs: [] };
+  }).filter(s => s.swings);  // 소리는 났지만 내 스윙이 없는 구간은 뺌
+}
+
 // 영상 전체에서 1초 5장 자세 추적 (track_chunk와 같음: 60초마다 새로 시작, 10초마다 전체를 다시 봐서 더 큰 사람이 있으면 옮겨 감)
 export async function trackVideo(V, { delegate = "GPU", onProgress = () => {} } = {}) {
   const L = await getLandmarker(delegate), detect = (cv) => L.detect(cv), tmp = document.createElement("canvas");
@@ -108,5 +136,6 @@ export async function trackVideo(V, { delegate = "GPU", onProgress = () => {} } 
 }
 
 export async function findByVideo(V, { hand = "r", ...opt } = {}) {
-  return { segs: group(swings(await trackVideo(V, opt), hand), V.dur), dropped: 0, dur: V.dur, by: "video" };
+  const ev = swings(await trackVideo(V, opt), hand);
+  return { segs: combine([], ev, V.dur), ev, dropped: 0, dur: V.dur, by: "video" };
 }

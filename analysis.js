@@ -181,8 +181,9 @@ export function findShots(P, fps, Hpx, hand) {
 }
 
 // 정면 영상에서 공이 비주력 쪽 0.2H 넘는 자리에서 맞았으면 백핸드 (analyze.py ball_side와 같음, 2026-12-22)
-export function ballSide(kind, P, c, ball, Hpx, view, hand) {
-  if (kind !== "포핸드" || !ball || !view || Math.abs(view.yaw) > 30) return kind;
+export const isFront = (view, net) => !!view && Math.abs(view.yaw) <= (net ? 45 : 30);  // analyze.py is_front와 같음 (2026-12-23)
+export function ballSide(kind, P, c, ball, Hpx, front, hand) {
+  if (kind !== "포핸드" || !ball || !front) return kind;
   const cx = ["l_sh", "r_sh", "l_hip", "r_hip"].reduce((a, k) => a + P[c][NI[k]][0], 0) / 4;
   return (ball[0] - cx) * (hand === "r" ? 1 : -1) > 0.2 * Hpx ? "백핸드" : kind;
 }
