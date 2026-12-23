@@ -1,9 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=0e7516ef";
-import { findRallies, clock } from "./rally.js?v=0e7516ef";
-import { findByVideo } from "./rally_vision.js?v=0e7516ef";
-import { openCoach } from "./coach.js?v=0e7516ef";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=0e7516ef";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=cb3ad142";
+import { findRallies, clock } from "./rally.js?v=cb3ad142";
+import { findByVideo } from "./rally_vision.js?v=cb3ad142";
+import { openCoach } from "./coach.js?v=cb3ad142";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=cb3ad142";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -45,7 +45,7 @@ function bindSettings() {
   show();
   $("speedInfo").textContent = speedText();
   const ls = labelStats(), pctTxt = (a) => a.n ? `${a.ok}/${a.n}구 맞음 (${Math.round(100 * a.ok / a.n)}%)` : "아직 없음";
-  $("labInfo").textContent = `샷 종류 ${pctTxt(ls.kind)} · 팔꿈치 ${pctTxt(ls.el)} · 공과 몸 사이 거리 ${pctTxt(ls.sp)}`;
+  $("labInfo").textContent = `샷 종류 ${pctTxt(ls.kind)} · 공과 몸 사이 거리 ${pctTxt(ls.sp)}`;
   $("labCsv").disabled = !(ls.kind.n + ls.el.n + ls.sp.n); $("labCsv").onclick = labelCSV;
 }
 
@@ -718,9 +718,9 @@ async function showHistory() {
   renderHistory(() => {}, {
     has: (k) => byKey.has(k) || (lastRec && !lastRec.partial && lastRec.sessKey === k),
     open: (k) => { if (byKey.has(k)) openStored(byKey.get(k)); else $("lastOpen").click(); },
-    photo: async (ref, back) => {  // 그때와 지금: 저장된 결과에서 사진 1장 (back = 준비 자세 쪽 사진)
+    photo: async (ref) => {  // 그때와 지금: 저장된 결과에서 공 맞힌 순간 사진 1장
       const r = await libGet("clips", ref.ck).catch(() => null), s = r && r.D.shots[ref.i]; if (!s) return null;
-      const im = s.imgs || {}, v = (back && (im[s.backswing] || im[s.backswing_auto])) || im[s.contact] || im[s.contact_auto] || Object.values(im)[0];
+      const im = s.imgs || {}, v = im[s.contact] || im[s.contact_auto] || Object.values(im)[0];
       return v ? "data:image/jpeg;base64," + v : null;
     },
     del: (k) => { const s = byKey.get(k); if (s) libDel("sessions", [k]).catch(() => {}); },  // 영상별 결과는 남김(같은 영상을 고르면 바로 열림)

@@ -5,7 +5,7 @@
 export const GOAL = 70, MIN_N = 5, STAGE_N = 10, WIN = 30;  // WIN = 성공률을 믿을 만한 샷 수 (30구면 오차 ±11%p, 10구는 ±19%p, 80% 구간)
 // 과제(결과 화면 TASKS) → 그 과제의 판정 id. ok = 통과, bad = 고칠 점(= 훈련 id)
 export const TASK_FB = {
-  elbow: { ok: ["elbow_ok"], bad: ["elbow"], pose: "back" }, bhSpace: { ok: ["space_ok"], bad: ["close", "far"] }, space: { ok: ["space_ok"], bad: ["close", "far"] },
+  bhSpace: { ok: ["space_ok"], bad: ["close", "far"] }, space: { ok: ["space_ok"], bad: ["close", "far"] },
   finish: { ok: ["finish_ok"], bad: ["finish"] }, knee: { ok: ["knee_ok"], bad: ["knee"] }, head: { ok: ["head_ok"], bad: ["head"] },
   serve: { ok: [], bad: ["toss", "reach", "trophy", "sknee", "follow", "ext"] },
 };
@@ -54,15 +54,13 @@ export function skill(id, H0, ck, graduated = false) {
     stage = Math.max(stage, k);
   });
   // 지금 = 뒤에서부터 30구 이상, 처음 = 그 앞 기록을 앞에서부터 30구까지 '날' 단위로 모음(겹치지 않게)
-  const days = []; for (const x of E) { const d = days[days.length - 1]; if (d && d.date === x.e.date) { d.n += x.n; d.ok += x.ok; d.yaw.push(x.e.yaw); } else days.push({ date: x.e.date, n: x.n, ok: x.ok, yaw: [x.e.yaw] }); }
-  const take = (D) => { const r = { n: 0, ok: 0, k: 0, date: null, yaw: [] }; for (const d of D) { if (r.n >= WIN) break; r.n += d.n; r.ok += d.ok; r.k++; r.date = r.date || d.date; r.yaw.push(...d.yaw); } return r.n ? { ...r, pct: pctOf(r) } : null; };
+  const days = []; for (const x of E) { const d = days[days.length - 1]; if (d && d.date === x.e.date) { d.n += x.n; d.ok += x.ok; } else days.push({ date: x.e.date, n: x.n, ok: x.ok }); }
+  const take = (D) => { const r = { n: 0, ok: 0, k: 0, date: null }; for (const d of D) { if (r.n >= WIN) break; r.n += d.n; r.ok += d.ok; r.k++; r.date = r.date || d.date; } return r.n ? { ...r, pct: pctOf(r) } : null; };
   const now = take([...days].reverse()), first = now ? take(days.slice(0, days.length - now.k)) : null;
   const enough = first && first.n >= STAGE_N && now.n >= WIN;
-  const my = (r) => { const y = r.yaw.filter(Number.isFinite); return y.length ? y.reduce((a, b) => a + b, 0) / y.length : null; };
-  const angle = enough && id === "elbow" && my(first) != null && my(now) != null && Math.abs(my(first) - my(now)) > 25;  // 팔꿈치 각도는 찍은 방향에 따라 다르게 보임
   if (graduated) stage = 4;
   const nx = stage < 0 ? 9 : stage + 1, below = stage > 0 && stage < 4 && now && now.pct < STAGES[stage].min;  // below = 지금은 최고 단계보다 낮음
-  return { id, n, stage, ups, below, need: stage < 0 ? STAGE_N - n : 0, firstNeed: enough ? 0 : Math.max(1, WIN + STAGE_N - n), first: enough ? first : null, now, cmp: enough ? cmpRate(first, now) : "none", angle, next: nx <= 3 ? { k: nx, pct: reach(STAGES[nx].min), name: STAGES[nx].name, need: Math.max(0, GATE[nx] - n) } : nx === 4 ? { k: 4, pct: GOAL, name: STAGES[4].name } : null };
+  return { id, n, stage, ups, below, need: stage < 0 ? STAGE_N - n : 0, firstNeed: enough ? 0 : Math.max(1, WIN + STAGE_N - n), first: enough ? first : null, now, cmp: enough ? cmpRate(first, now) : "none", next: nx <= 3 ? { k: nx, pct: reach(STAGES[nx].min), name: STAGES[nx].name, need: Math.max(0, GATE[nx] - n) } : nx === 4 ? { k: 4, pct: GOAL, name: STAGES[4].name } : null };
 }
 
 // ---------- 주간 리듬 ----------
@@ -86,7 +84,7 @@ export function milestones(H, P, skills, done, labelOf) {
   let n = 0; const marks = [100, 300, 500, 1000, 2000, 5000];
   for (const e of H) { const b = n; n += e.shots || 0; const m = marks.filter(v => b < v && n >= v).pop(); if (m) add(e.date, e.key, "🎾", `샷 ${m}구 돌파`, "지금까지 분석한 샷"); }
   for (const s of skills) for (const u of s.ups) add(u.date, u.key, ["", "🌱", "🌿", "🎯"][u.k], `${labelOf(s.id)} · ${STAGES[u.k].name}`, u.k === 3 ? `최근 ${u.n}구 성공률 ${u.pct}%, 목표 ${GOAL}%를 넘었어요` : `최근 ${u.n}구 성공률 ${u.pct}%`);
-  for (const d of done) add(d.date, d.key || null, "🎓", `${labelOf(d.id)} 졸업`, "연습한 날 3번 연속 목표 달성");
+  for (const d of done) add(d.date, d.key || null, "🎓", `${labelOf(d.id)} 졸업`, d.note || "연습한 날 3번 연속 목표 달성");
   // 최고 점수: 5구 이상 점수 낸 기록끼리, 앞 기록이 2개 이상 있을 때 3점 넘게 새로 쓴 것
   let best = null, cnt = 0;
   for (const e of comparable(H)) { if (e.avg == null || (e.scored || 0) < MIN_N) continue; if (cnt >= 2 && e.avg >= best + 3) add(e.date, e.key, "⭐", `최고 점수 ${e.avg}점`, `이전 최고 ${best}점`); best = best == null ? e.avg : Math.max(best, e.avg); cnt++; }

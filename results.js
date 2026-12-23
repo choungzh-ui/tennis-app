@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=0e7516ef";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=cb3ad142";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -53,7 +53,6 @@ export function makeEntry(sess) {
     // saved = 처음 분석한 때(결과를 다시 열거나 다시 채점해도 순서가 안 바뀌게). rule = 채점 기준(리포트 양식), sd = 샷 점수 흩어짐, bad = 고칠 점 수, pics = 항목별 못 한·잘한 장면
     key: sess.key, date: sess.date, saved: old ? old.saved : new Date().toISOString(), rule: sess.rule || "", sd: sc.length > 2 ? +Math.sqrt(sc.reduce((a, b) => a + (b - mean) ** 2, 0) / (sc.length - 1)).toFixed(1) : null, bad, pics: picsOf(sess), title: sess.title, clips: S.nClips, shots: S.nShots, scored: S.nScored,
     avg: S.avg, grade: S.grade,
-    t1: { pct: S.task1.pct, n: S.task1.n, bent: S.task1.bent, excl: S.task1.excl },
     bh: { pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok, total: S.bhSpacing.total },
     sp: { pct: S.spacing.pct, n: S.spacing.n },
     top: S.top.map(x => ({ id: x.id, title: x.title, avg: x.avg })),
@@ -68,7 +67,7 @@ function picsOf(sess) {
   const out = {};
   for (const [id, m] of Object.entries(TASK_FB)) {
     if (!m.ok.length) continue;
-    const X = sess.summary.shots.filter(x => (id !== "elbow" || x.kind === "포핸드") && (id !== "bhSpace" || /백핸드/.test(x.kind)) && sess.items[x.ci] && sess.items[x.ci].ck);
+    const X = sess.summary.shots.filter(x => (id !== "bhSpace" || /백핸드/.test(x.kind)) && sess.items[x.ci] && sess.items[x.ci].ck);
     const ref = (x) => x && { ck: sess.items[x.ci].ck, i: x.i, kind: x.kind };
     const b = X.filter(x => x.fb.some(f => m.bad.includes(f.id))).sort((p, q) => Math.max(...q.fb.filter(f => m.bad.includes(f.id)).map(f => f.lv)) - Math.max(...p.fb.filter(f => m.bad.includes(f.id)).map(f => f.lv)))[0];
     const g = X.filter(x => x.fb.some(f => m.ok.includes(f.id))).sort((p, q) => (q.score || 0) - (p.score || 0))[0];
@@ -81,11 +80,10 @@ function picsOf(sess) {
 // 과제 = 지금 집중해서 고치는 1~2가지. 연습한 날 3번(그 과제를 5구 이상 판정한 날만) 연속 70% 이상 + 합쳐 25구면 '졸업' → 다음 과제를 추천.
 // 다음 과제 = 아직 안 해 본 항목 중 이번 영상 달성률이 가장 낮은 것. 직접 고를 수도 있음. 저장 = localStorage `tennis-tasks`.
 // 처음 쓰는 사람(저장된 과제·기록 없음)은 과제 없이 시작 → 첫 분석 결과로 달성률이 낮은 1~2개를 과제로 정함 (2026-12-19, 친구에게 공유).
-// 기록은 있는데 과제를 저장한 적 없는 사람(이전 버전 사용자)은 처음 과제(팔꿈치·백핸드 거리)를 그대로 저장.
+// 기록은 있는데 과제를 저장한 적 없는 사람(이전 버전 사용자)은 거리(포·백)로 시작.
 // 리포트의 '과제 미달' 등급은 앱이 넘긴 현재 과제(RAW.tasks)로 매김. 우선순위 동점 순서(PRIORITY)는 그대로.
 const T_KEY = "tennis-tasks", GRAD_N = 3, GRAD_MIN = MIN_N, GRAD_SUM = 25;
 export const TASKS = {
-  elbow: { label: "포핸드 컴팩트 테이크백", unit: "포핸드", okTxt: "팔꿈치를 굽혀 준비", desc: "준비 자세에서 팔꿈치를 굽힌 샷이 70% 이상 · 큐 \"달릴 때 라켓은 허리 옆, 팔꿈치 굽힘\"" },
   bhSpace: { label: "백핸드 공과 몸 사이 거리", unit: "백핸드", okTxt: "알맞은 거리", desc: "백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
   finish: { label: "어깨 위까지 끝까지 휘두르기", unit: "그라운드 샷", okTxt: "어깨 위까지 마무리", desc: "공을 친 뒤 라켓이 어깨 위까지 올라간 샷이 70% 이상" },
   knee: { label: "공 높이에 맞게 무릎 굽히기", unit: "그라운드 샷", okTxt: "공 높이에 맞게 굽힘", desc: "낮은 공은 깊이, 허리 높이 공은 살짝 무릎을 굽힌 샷이 70% 이상 (가슴 높이로 온 공은 빼고 세요)" },
@@ -93,18 +91,20 @@ export const TASKS = {
   head: { label: "치는 순간 머리 고정", unit: "그라운드 샷", okTxt: "머리를 고정", desc: "공을 친 뒤 0.2초 동안 머리가 거의 안 움직인 샷이 70% 이상 · 큐 \"맞는 자리를 끝까지 본다\"" },
   serve: { label: "서브 기본 자세", unit: "서브", okTxt: "고칠 점 없음", desc: "토스 팔·트로피 자세·무릎·타점 높이·팔 펴짐·마무리에서 고칠 점이 없는 서브가 70% 이상" },
 };
+// 팔꿈치 과제 끝냄 (2026-12-23): 각도로는 테이크백 크기를 알 수 없어(리포트 elbow2d 참고 숫자 설명) 채점을 그만둠. 지금 과제였으면 졸업으로 남기고 다음 과제로.
+const RETIRED = { elbow: { label: "포핸드 컴팩트 테이크백", note: "프로 선수도 굽히거나 펴서 치기 때문에 이제 채점하지 않아요" } };
 const NO = ["①", "②"];
 
 // ---------- 실력 단계별 코칭 순서 (2026-12-20, 사용자 요청 '실력 수준에 따라 집중할 코칭을 나눠 차례대로 하나씩') ----------
 // 설정의 '테니스 시작한 달'로 구력 → 단계. 단계를 정하면 과제는 한 번에 1개, 아래 순서대로(졸업하면 다음 것).
-// 순서 근거(코칭 관례, 추정): 준비(테이크백)와 공까지 거리(발)가 모든 스윙의 바탕 → 스윙 마무리 → 하체(낮은 자세) → 움직이며 치기(백핸드 이동).
+// 순서 근거(코칭 관례, 추정): 공까지 거리(발)가 모든 스윙의 바탕 → 스윙 마무리 → 하체(낮은 자세) → 움직이며 치기(백핸드 이동).
 // 중급(머리 고정·서브)은 2026-12-20 사용자 요청('상급 코칭도 추가')으로 자동 채점 과제가 됨(기준은 추정, 검증 전).
 // 단계 다시 나눔 (2026-12-20 밤, 사용자 '스플릿 스텝은 상급 전에 연습해야 하지 않나?'): 기초 동작은 앞 단계로, 세기·구질은 뒤로(코칭 관례, 추정).
 //  스플릿 스텝 상급 → 초급(움직이며 치기의 바탕), 서브 기본 자세 중급 → 초급(경기마다 필요, 버릇이 굳기 전에), 몸통 회전과 체중 이동 상급 → 중급. 상급 = 래깅·서브 구질.
 // 🔒 항목 = 아직 자동으로 못 재는 것: 코칭 내용(큐·이유·훈련·스스로 확인하는 법)만 보여 주고 과제로는 안 씀. '앱:' = 못 재는 이유·필요한 것.
 const G = (name, cue, why, drill, self, app) => ({ name, cue, why, drill, self, app });
 export const LEVELS = [
-  { name: "입문", from: 0, desc: "시작 ~ 6개월: 준비 자세·공까지 거리·끝까지 휘두르기", steps: ["elbow", "space", "finish"] },
+  { name: "입문", from: 0, desc: "시작 ~ 6개월: 공까지 거리·끝까지 휘두르기", steps: ["space", "finish"] },
   { name: "초급", from: 6, desc: "6개월 ~ 2년: 낮은 자세·발(스플릿 스텝, 움직이며 치기)·서브 기본", steps: ["knee", "bhSpace", "serve"],
     soon: [G("스플릿 스텝", "상대가 치는 순간 살짝 점프", "두 발로 가볍게 착지하면서 공 방향을 보면 첫발이 0.2초쯤 빨라져요. 좌우로 뛰어가야 하는 공을 따라가려면 첫발이 빨라야 해서, 움직이며 치기(백핸드 거리)보다 먼저 익혀요.",
         ["제자리에서 '탁' 소리에 맞춰 스플릿 → 좌우로 한 발 10회 × 3세트", "랠리 중 상대 타구음과 내 착지를 맞추기 20번"],
@@ -154,15 +154,22 @@ const roadOn = () => !!levelInfo() && taskState().road;
 // 앱을 열 때 한 번만 봄: 분석하면 기록이 먼저 저장되므로 나중에 보면 처음 쓰는 사람도 기록이 있는 것처럼 보임
 const OLD_USER = (() => { try { return !localStorage.getItem("tennis-tasks") && JSON.parse(localStorage.getItem("tennis-history") || "[]").length > 0; } catch (e) { return false; } })();
 export function taskState() {
-  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur) && s.cur.length) return { cur: s.cur.filter(id => TASKS[id]), done: s.done || [], road: !!s.road, keep: s.keep || [] }; } catch (e) {}
-  if (OLD_USER) { const s = { cur: ["elbow", "bhSpace"], done: [] }; setTaskState(s); return s; }  // 이전 버전 사용자
+  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur)) { const st = { cur: s.cur.filter(id => TASKS[id]), done: s.done || [], road: !!s.road, keep: s.keep || [] }; return s.cur.some(id => RETIRED[id]) ? retire(st, s.cur) : st; } } catch (e) {}
+  if (OLD_USER) { const s = { cur: ["space"], done: [] }; setTaskState(s); return s; }  // 이전 버전 사용자
   return { cur: [], done: [] };  // 처음 쓰는 사람: 첫 분석 뒤 정함
+}
+// 끝낸 과제가 지금 과제면: 졸업으로 옮기고 다음 과제(내 단계 순서, 없으면 거리 → 피니시 → 무릎 …)로
+function retire(st, old) {
+  for (const id of old.filter(id => RETIRED[id])) st.done = st.done.filter(d => d.id !== id).concat([{ id, date: today(), key: "-", auto: true, note: RETIRED[id].note }]);
+  const H = loadHistory(), nx = (st.road && nextRoad(st, H, st.cur)) || ["space", "finish", "knee", ...ROAD].find(id => !st.cur.includes(id) && !st.done.some(d => d.id === id) && !isGrad(id, H));
+  if (nx) st.cur = nx === "space" ? ["space", ...st.cur.filter(id => id !== "bhSpace")] : [nx, ...st.cur];  // 거리(포·백)에 백핸드 거리가 들어 있음
+  setTaskState(st); return st;
 }
 export const curTasks = () => taskState().cur;
 // 첫 과제: 이번 영상에서 3구 이상 판정한 항목 중 목표 미만을 달성률 낮은 순으로 2개 (모두 목표 이상이면 가장 낮은 1개)
 function firstTasks(ck) {
   if (levelInfo()) { const nx = nextRoad({ cur: [], done: [] }); if (nx) return [nx]; }  // 단계를 정했으면 로드맵 첫 과제 1개
-  const meas = ["elbow", "bhSpace", "finish", "knee"].filter(id => ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
+  const meas = ["space", "finish", "knee"].filter(id => ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
   const low = meas.filter(id => ck[id].pct < GOAL).slice(0, 2);
   return low.length ? low : meas.slice(0, 1);
 }
@@ -170,7 +177,7 @@ function firstTasks(ck) {
 const isDone = (id, st = taskState()) => st.done.some(d => d.id === id);
 const skillOf = (id, H = loadHistory()) => skill(id, H, ckOf, isDone(id));
 const allSkills = (H = loadHistory()) => Object.keys(TASKS).map(id => skillOf(id, H)).filter(s => s.n);
-const labelOf = (id) => (TASKS[id] || {}).label || id;
+const labelOf = (id) => (TASKS[id] || RETIRED[id] || {}).label || id;
 // 졸업 기록에는 어느 분석에서 졸업했는지(key)가 없던 때가 있음 → 그날 마지막 기록으로
 const doneKeys = (H) => taskState().done.map(d => ({ ...d, key: d.key || (H.filter(e => e.date === d.date).pop() || {}).key }));
 export const achievements = (H = loadHistory()) => milestones(H, practice(), allSkills(H), doneKeys(H), labelOf);
@@ -181,7 +188,6 @@ function stageBar(s) {
 }
 const nowTxt = (s) => s.now ? `<b>지금 ${s.now.pct}%</b>${s.need > 0 ? ` · ${s.need}구 더 모이면 단계가 정해져요` : s.below ? ` · 최고 단계 ${STAGES[s.stage].name}. 다시 ${STAGES[s.stage].min}%로 올려 봐요` : s.next ? ` · 다음 단계 ${s.next.name}${s.next.k === 4 ? "" : s.next.need ? ` (${s.next.need}구 더 모이면 확인)` : `은 ${s.next.pct}%부터`}` : ""}` : "";
 function growTxt(s, short = false) {
-  if (s.angle) return `<span class="gr">처음과 찍은 방향이 달라서 비교하지 않아요</span>`;
   if (s.cmp === "none") return `<span class="gr">${s.firstNeed}구 더 모이면 처음과 비교해 드려요</span>`;
   const t = `처음 ${s.first.pct}% → 지금 ${s.now.pct}%`;
   return s.cmp === "up" ? `<span class="gr up">▲ ${t} · 확실히 늘었어요</span>` : s.cmp === "down" ? `<span class="gr down">▼ ${t} · 요즘 잠깐 흔들려요. 훈련 1단계로 돌아가 봐요</span>` : s.cmp === "up?" ? `<span class="gr up">↗ ${t} · 늘고 있는 것 같아요</span>` : s.cmp === "down?" ? `<span class="gr">↘ ${t} · 조금 내려간 것 같아요</span>` : `<span class="gr">${t} · 아직 비슷해요${short ? "" : ". 샷이 더 모이면 분명해져요"}</span>`;
@@ -192,10 +198,11 @@ export const saveDrills = (d) => { if (d) store(D_KEY, d); };
 // 집중할 것 하나: 그 분석에서 과제가 목표 미만이면 그 과제의 훈련, 넘었으면 점수를 가장 많이 잃는 것. 결과 화면 '고칠 1가지'와 홈 '오늘의 훈련'이 같이 씀
 function focusOf(e, cur) {
   const ck = ckOf(e), task = cur.find(id => ck[id].pct != null && ck[id].pct < GOAL);
-  return task ? { task, id: drillOf(task, [e]) } : { task: null, id: e.top.length ? e.top[0].id : cur.length ? drillOf(cur[0], [e]) : null };
+  const tp = e.top.find(x => !RETIRED[x.id]);  // 옛 기록에는 끝낸 훈련이 1순위일 수 있음
+  return task ? { task, id: drillOf(task, [e]) } : { task: null, id: tp ? tp.id : cur.length ? drillOf(cur[0], [e]) : null };
 }
 // 이번 훈련 단계. 그 과제가 확실히 떨어졌으면(cmp down) 1단계로 — 화면의 '1단계로 돌아가 봐요'와 같게
-const stepNow = (id, nSteps, task, H) => task && skillOf(task, H).cmp === "down" && !skillOf(task, H).angle ? 0 : stepOf(id, nSteps, practice(), today());
+const stepNow = (id, nSteps, task, H) => task && skillOf(task, H).cmp === "down" ? 0 : stepOf(id, nSteps, practice(), today());
 // 오늘의 훈련: 집중할 훈련의 이번 단계 하나만
 function todayDrill(H = loadHistory()) {
   const st = taskState(); if (!st.cur.length || !H.length) return null;
@@ -210,7 +217,7 @@ export function renderHomeTasks() {
   const H = loadHistory(), last = st.done.length ? st.done[st.done.length - 1] : null;
   const goal = (id, k) => { const s = skillOf(id, H);
     return `<div class="goal"><div class="no">${k + 1}</div><div class="grow"><b>${esc(TASKS[id].label)}</b>${s.n ? `${k ? "" : stageBar(s)}<small class="gp">${nowTxt(s)}</small><small>${growTxt(s)}</small>` : `<small>${esc(TASKS[id].desc)}</small>`}<small>${esc(progTxt(gradProgress(id, H)))}</small></div></div>`; };
-  box.innerHTML = (last && last.auto && H.length && last.date >= H[H.length - 1].date ? `<p class="hint" style="margin:0 0 6px">🎓 ${esc(labelOf(last.id))} 졸업! 다음 과제로 바꿨어요.</p>` : "")
+  box.innerHTML = (last && last.auto && H.length && last.date >= H[H.length - 1].date ? `<p class="hint" style="margin:0 0 6px">🎓 ${esc(labelOf(last.id))} 졸업! 다음 과제로 바꿨어요.${last.note ? " " + esc(last.note) + "." : ""}</p>` : "")
     + (cur.length ? cur.map(goal).join("")
     : `<p class="hint" style="margin:0">아직 과제가 없어요. 첫 영상을 분석하면 가장 먼저 고칠 ${levelInfo() ? "1가지" : "1~2가지"}를 연습 과제로 정해 드려요.</p>`) + roadHTML(st);
   renderToday(H);
@@ -246,11 +253,11 @@ const setTaskState = (s) => { try { localStorage.setItem(T_KEY, JSON.stringify(s
 const ckOne = (c) => c ? { pct: c.pct ?? null, n: c.n || 0, ok: c.ok || 0 } : { pct: null, n: 0, ok: 0 };
 export function checksOf(S) {
   const c = S.checks || {};
-  return { elbow: ckOne(c.elbow || { pct: S.task1.pct, n: S.task1.n, ok: S.task1.bent }), bhSpace: ckOne({ pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok }),
+  return { bhSpace: ckOne({ pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok }),
     finish: ckOne(c.finish), knee: ckOne(c.knee), space: ckOne(c.space || { pct: S.spacing.pct, n: S.spacing.n, ok: S.spacing.ok }), head: ckOne(c.head), serve: ckOne(c.serve) };
 }
 // 예전 기록(ck 없음)은 있는 값만
-const ckOf = (e) => ({ ...Object.fromEntries(Object.keys(TASKS).map(id => [id, ckOne(null)])), ...(e.ck || { elbow: ckOne({ pct: e.t1.pct, n: e.t1.n, ok: e.t1.bent }), bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }) }) });
+const ckOf = (e) => ({ ...Object.fromEntries(Object.keys(TASKS).map(id => [id, ckOne(null)])), ...(e.ck || { bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }) }) });
 // 졸업 판정은 '연습한 날' 단위 (2026-12-21, 사용자 '과제를 달성했는데 연습 과제가 안 바뀜'):
 //  예전엔 기록 하나(분석 한 번)마다 5구 이상이어야 셌음 → 랠리 하나씩 분석하면 포핸드가 1~4구라 영원히 안 셈.
 //  지금 = 같은 날 기록을 합쳐(맞은 수·판정 수 합) 그날 5구 이상이면 1번으로 셈. 최근 3번(날) 이상 연속 70% 이상 + 합 25구면 졸업.
@@ -350,7 +357,6 @@ export function renderSession(sess, hooks) {
   const badOf = (id) => (S.bads.find(b => b.id === id) || { t: [] }).t[0], skNow = ft ? skillOf(ft, H) : null;
   const RANK = ["🎓", "🎯", "⭐", "🌿", "🌱"], rk = (m) => (RANK.indexOf(m.icon) + 1) || 9, fresh = achievements(H).filter(m => m.key === sess.key).sort((a, b) => rk(a) - rk(b));  // 큰 성취부터
   const vs = P ? cmpAvg(P, H[H.length - 1]) : "none";
-  const t1sub = `포핸드 ${S.task1.n}구 중 ${S.task1.bent}구가 팔꿈치를 굽혀 준비${S.task1.excl ? ` · ${S.task1.excl}구는 찍힌 각도 때문에 못 봤어요` : ""}`;
   const bh = S.bhSpacing, midN = (id) => (id === "bhSpace" ? bh.mid : id === "space" ? S.spacing.mid : 0) || 0;  // '애매함'이라 뺀 샷
   const t2na = bh.mid && !bh.n ? `백핸드 ${bh.mid}구의 거리가 가까움과 알맞음 사이라 이번에는 정하지 않았어요` : bh.total ? `이번 영상에서는 백핸드 거리를 못 봤어요 (옆에서 찍혔거나 공이 안 보였어요)` : "이번 영상에는 백핸드가 없었어요";
   const scored = S.shots.filter(x => x.score != null).sort((a, b) => b.score - a.score);
@@ -375,14 +381,14 @@ export function renderSession(sess, hooks) {
     ${fresh.length ? `<div class="card won"><div class="eyebrow">이번에 새로 이룬 것</div>${fresh.map(mileHTML).join("")}</div>` : ""}
     <button class="btn pri coachbtn" id="sCoach">▶ 코칭 받으며 영상 보기</button>
     ${brag ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들에게 공유해 볼까요?</span></div><button class="btn" id="sBrag">공유하기</button></div>` : ""}
-    ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `${GOAL}%를 세 번 연속, 합쳐 ${GRAD_SUM}구 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}${top.weak >= 0.5 ? " (찍힌 각도 때문에 실제보다 낮게 나왔을 수 있어요)" : ""}</p></div>`
+    ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `${GOAL}%를 세 번 연속, 합쳐 ${GRAD_SUM}구 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}</p></div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
     <div class="card"><div class="eyebrow">과제 체크</div>
     ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">첫 영상 결과로 연습 과제를 정했어요. 이번 영상에서 달성률이 가장 낮은 항목이에요. 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
     ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 이번 영상에는 판정할 수 있는 포핸드·백핸드가 부족했어요. 다음 영상을 분석하면 정해 드리거나, 아래에서 직접 골라요.</p>`}
     <div class="tasks">
-      ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], id === "elbow" ? t1sub : `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}${midN(id) ? ` · ${midN(id)}구는 거리가 애매해서 뺐어요` : ""}`, P ? ckOf(P)[id] : null,
-        id === "elbow" ? "판정한 포핸드가 없어요 (포핸드가 없거나 앵글 때문에 모두 제외)" : id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", progTxt(gradProgress(id, H)), skillOf(id, H))).join("")}
+      ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}${midN(id) ? ` · ${midN(id)}구는 거리가 애매해서 뺐어요` : ""}`, P ? ckOf(P)[id] : null,
+        id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", progTxt(gradProgress(id, H)), skillOf(id, H))).join("")}
     </div>
     ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>연습한 날 ${GRAD_N}번 이상 연속, 합쳐 ${GRAD_SUM}구 넘게 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
       <span>${g.to ? `다음 과제를 <b>${esc(TASKS[g.to].label)}</b>(으)로 바꿨어요${ck[g.to].pct != null ? ` · 이번 ${ck[g.to].pct}%` : ""}. 홈 '지금 연습 과제'도 바뀌었어요.` : "남은 과제가 없어요. 지금 실력을 유지해요!"}</span></div>`).join("")}
@@ -449,29 +455,27 @@ function openShot(x, hooks) {
 }
 // ---------- 판정이 맞나요? (2026-12-20, 정답 모으기) ----------
 // 샷 종류 = 리포트와 같은 저장(tennis-fix-<영상> kindLabel, 틀리면 kind도 바꿔서 점수에 반영) → 리포트 '샷 종류 확인'과 같은 수치.
-// 팔꿈치(굽힘/폄)·거리(가까움/알맞음/멂) = tennis-labels { "영상|샷번호": { el: {auto, v, truth}, sp: {auto, v, truth}, contact } }. 판정 기준 확인용(점수에는 안 씀).
+// 거리(가까움/알맞음/멂) = tennis-labels { "영상|샷번호": { sp: {auto, v, truth}, contact } }. 판정 기준 확인용(점수에는 안 씀). 팔꿈치 답(el)은 12/23부터 안 받음(전에 답한 것은 파일에 남음).
 const L_KEY = "tennis-labels";
 const loadL = () => { const v = load(L_KEY); return v && !Array.isArray(v) ? v : {}; };  // load()의 기본값은 배열이라 객체로
 const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "서브", "스매시", "발리", "드롭샷"];
 let sessNow = null;
-const elAuto = (x, th) => x.kind !== "포핸드" || x.m.el == null || x.m.setMiss || x.m.elAngle ? null : (x.m.elBent != null ? x.m.elBent : x.m.el <= th.el) ? "bent" : "straight";
 const spAuto = (x) => x.m.spJ ?? null;  // 리포트 판정 그대로 (mid = 애매함)
-const EL_TXT = { bent: "굽힘", straight: "폄" }, SP_TXT = { close: "가까움", mid: "가까움과 알맞음 사이", ok: "알맞음", far: "멂" };
+const SP_TXT = { close: "가까움", mid: "가까움과 알맞음 사이", ok: "알맞음", far: "멂" };
 function labelHTML(x, sess) {
   if (!sess || !x.video) return "";
-  const th = sess.summary.th, L = loadL()[`${x.video}|${x.i}`] || {}, ea = elAuto(x, th), sa = spAuto(x, th);
+  const L = loadL()[`${x.video}|${x.i}`] || {}, sa = spAuto(x);
   const kOk = x.kindLabel != null, row = (t, inner) => `<div class="lab-row"><span class="lab-t">${t}</span><div class="lab-b">${inner}</div></div>`;
   const pick = (grp, val, cur, txt, auto) => `<button class="btn sm${cur === val ? " pri" : ""}" data-lab="${grp}:${val}">${txt}${auto === val ? " (자동)" : ""}</button>`;
   return `<div class="labels"><div class="eyebrow">판정이 맞나요? · 눌러 주면 정확도를 재는 데 써요</div>
     ${row(`샷 종류 <em>자동: ${esc(x.kindAuto || x.kind)}</em>`, `<button class="btn sm${kOk && x.kindLabel === x.kindAuto ? " pri" : ""}" data-lab="kind:ok">맞아요</button>
       <select class="lab-sel" data-labsel="kind"><option value="">틀려요 → 정답 고르기</option>${KINDS.filter(k => k !== x.kindAuto).map(k => `<option${x.kindLabel === k ? " selected" : ""}>${k}</option>`).join("")}</select>`)}
-    ${ea ? row(`팔꿈치 <em>자동: ${EL_TXT[ea]} ${Math.round(x.m.el)}°</em>`, ["bent", "straight"].map(v => pick("el", v, L.el && L.el.truth, EL_TXT[v], ea)).join("")) : ""}
     ${sa ? row(`공과 몸 사이 거리 <em>자동: ${SP_TXT[sa]}</em>`, ["close", "ok", "far"].map(v => pick("sp", v, L.sp && L.sp.truth, SP_TXT[v], sa)).join("")) : ""}
     <p class="hint lab-ok" style="margin:4px 0 0"></p></div>`;
 }
 function bindLabels(el, x, hooks) {
   if (!sessNow || !x.video) return;
-  const th = sessNow.summary.th, key = `${x.video}|${x.i}`, said = (t) => { const p = el.querySelector(".lab-ok"); if (p) p.textContent = t; };
+  const key = `${x.video}|${x.i}`, said = (t) => { const p = el.querySelector(".lab-ok"); if (p) p.textContent = t; };
   const setKind = (label) => {  // 리포트와 같은 저장 형식
     const K = "tennis-fix-" + x.video; let fix = {}; try { fix = JSON.parse(localStorage.getItem(K) || "{}"); } catch (e) {}
     const d = fix[x.i] || {}; d.kindLabel = label; if (label === x.kindAuto) delete d.kind; else d.kind = label; fix[x.i] = d;
@@ -484,7 +488,7 @@ function bindLabels(el, x, hooks) {
     if (g === "kind") { setKind(x.kindAuto); x.kindLabel = x.kindAuto; said("저장했어요. 고마워요!"); }
     else {
       const all = loadL(), L = all[key] || { contact: x.contact };
-      L[g] = g === "el" ? { auto: elAuto(x, th), v: Math.round(x.m.el * 10) / 10, truth: v } : { auto: spAuto(x, th), v: Math.round(x.m.sp * 1000) / 1000, truth: v };
+      L[g] = { auto: spAuto(x), v: Math.round(x.m.sp * 1000) / 1000, truth: v };
       all[key] = L; store(L_KEY, all); said("저장했어요. 고마워요!"); devSave();
     }
     el.querySelectorAll(`[data-lab^="${g}:"]`).forEach(o => o.classList.toggle("pri", o === b));
@@ -666,7 +670,7 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
   const byDay = (get) => { const m = new Map(); for (const e of HC) { const c = get(e); const d = m.get(e.date) || { date: e.date, n: 0, sum: 0 }; if (c && c.n) { d.n += c.n; d.sum += c.sum; } m.set(e.date, d); } return [...m.values()].map(d => ({ date: d.date, n: d.n, ok: d.sum, v: d.n ? d.sum / d.n : null })); };
   const series = st.cur.map(id => byDay(e => { const c = ckOf(e)[id]; return { n: c.n, sum: okOf(c) }; }).map(p => ({ ...p, v: p.v == null ? null : Math.round(100 * p.v) })));
   const sc = byDay(e => ({ n: e.avg == null ? 0 : e.scored, sum: (e.avg || 0) * e.scored })).map(p => ({ ...p, v: p.v == null ? null : Math.round(p.v) }));
-  const SK = allSkills(H).sort((a, b) => (st.cur.includes(b.id) - st.cur.includes(a.id)) || b.stage - a.stage), W = week(H, P), ach = achievements(H).reverse(), ups = SK.filter(s => s.cmp === "up" && !s.angle);
+  const SK = allSkills(H).sort((a, b) => (st.cur.includes(b.id) - st.cur.includes(a.id)) || b.stage - a.stage), W = week(H, P), ach = achievements(H).reverse(), ups = SK.filter(s => s.cmp === "up");
   const cut = ach.length > 6 ? 5 : 6;
   box.innerHTML = `
     <div class="tiles">
@@ -675,7 +679,7 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
       <div class="tile"><div class="l">이어 온 주</div><div class="v">${W.streak}주</div><div class="s">${W.on ? "이번 주도 이어 가는 중" : W.streak ? "이번 주에 훈련하면 이어져요" : "이번 주부터 시작해요"}</div></div>
     </div>
     <div class="card"><div class="eyebrow">내 성장 · 처음과 지금</div>
-      <p class="grsum">${ups.length ? `<b>${ups.map(s => esc(TASKS[s.id].label)).join(", ")}</b> 확실히 늘었어요!` : SK.some(s => s.cmp === "up?" && !s.angle) ? `<b>${SK.filter(s => s.cmp === "up?" && !s.angle).map(s => esc(TASKS[s.id].label)).join(", ")}</b> 늘고 있는 것 같아요. 샷이 더 모이면 확실해져요.` : SK.some(s => s.cmp !== "none") ? "꾸준히 쌓는 중이에요. 우연이 아니라고 볼 만큼 달라지면 여기에 알려 드려요." : "다른 날 찍은 영상을 하나 더 분석하면 처음과 지금을 비교해 드려요."}</p>
+      <p class="grsum">${ups.length ? `<b>${ups.map(s => esc(TASKS[s.id].label)).join(", ")}</b> 확실히 늘었어요!` : SK.some(s => s.cmp === "up?") ? `<b>${SK.filter(s => s.cmp === "up?").map(s => esc(TASKS[s.id].label)).join(", ")}</b> 늘고 있는 것 같아요. 샷이 더 모이면 확실해져요.` : SK.some(s => s.cmp !== "none") ? "꾸준히 쌓는 중이에요. 우연이 아니라고 볼 만큼 달라지면 여기에 알려 드려요." : "다른 날 찍은 영상을 하나 더 분석하면 처음과 지금을 비교해 드려요."}</p>
       ${SK.map(s => `<div class="sk"><div class="head"><span class="lab">${st.cur.includes(s.id) ? "▶ " : ""}${esc(TASKS[s.id].label)}</span><span class="v">${s.now.pct}%</span></div>${stageBar(s)}<div class="sub"><b>${s.need > 0 ? `단계까지 ${s.need}구` : (s.below ? "최고 기록: " : "") + STAGES[s.stage].name}</b> · ${growTxt(s, true)}</div></div>`).join("")}
       <p class="hint" style="margin:8px 0 0">%는 최근 약 30구를 모은 성공률이에요. 30구보다 적으면 운에 따라 크게 달라져요. 막대는 지금까지 오른 최고 단계예요.${nOld ? ` 저장된 결과가 없는 예전 기록 ${nOld}개는 채점 기준이 달라서 비교에서 뺐어요.` : ""}</p></div>
     <div id="thenNow"></div>
@@ -702,8 +706,8 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
   $("bkSave").onclick = backupSave;
   $("bkLoad").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const n = await backupLoad(f); renderHomeTasks(); renderHistory(onChange, lib); $("bkMsg").textContent = `불러왔어요. 기록 ${n}개가 있어요. 설정은 앱을 다시 열면 바뀌어요.`; } catch (err) { $("bkMsg").textContent = "백업 파일을 읽지 못했어요: " + err.message; } };
   $("hCsv").onclick = () => {
-    const rows = [["date", "title", "clips", "shots", "scored", "avg_score", "task1_bent_pct", "task1_n", "task2_bh_ok_pct", "task2_n", "spacing_all_pct", "spacing_n", "finish_pct", "finish_n", "knee_pct", "knee_n", "top_drill", "yaw_median"]]
-      .concat(H.map(e => { const c = ckOf(e); return [e.date, `"${e.title}"`, e.clips, e.shots, e.scored, e.avg ?? "", e.t1.pct ?? "", e.t1.n, e.bh.pct ?? "", e.bh.n, e.sp.pct ?? "", e.sp.n, c.finish.pct ?? "", c.finish.n, c.knee.pct ?? "", c.knee.n, `"${e.top[0] ? e.top[0].title : ""}"`, e.yaw ?? ""]; }));
+    const rows = [["date", "title", "clips", "shots", "scored", "avg_score", "bh_ok_pct", "bh_n", "spacing_all_pct", "spacing_n", "finish_pct", "finish_n", "knee_pct", "knee_n", "top_drill", "yaw_median"]]
+      .concat(H.map(e => { const c = ckOf(e); return [e.date, `"${e.title}"`, e.clips, e.shots, e.scored, e.avg ?? "", e.bh.pct ?? "", e.bh.n, e.sp.pct ?? "", e.sp.n, c.finish.pct ?? "", c.finish.n, c.knee.pct ?? "", c.knee.n, `"${e.top[0] ? e.top[0].title : ""}"`, e.yaw ?? ""]; }));
     download(new File(["﻿" + rows.map(r => r.join(",")).join("\n")], "테니스_과제기록.csv", { type: "text/csv" }));
   };
 }
@@ -714,7 +718,7 @@ async function thenNow(H, ups, lib) {
   for (const s of ups) {
     const E = H.filter(e => e.pics && e.pics[s.id]), a = E.find(e => e.pics[s.id].b), b = [...E].reverse().find(e => e.pics[s.id].g);
     if (!a || !b || a.date >= b.date) continue;
-    const back = TASK_FB[s.id].pose === "back", [pa, pb] = await Promise.all([lib.photo(a.pics[s.id].b, back), lib.photo(b.pics[s.id].g, back)]);
+    const [pa, pb] = await Promise.all([lib.photo(a.pics[s.id].b), lib.photo(b.pics[s.id].g)]);
     if (!pa || !pb || !box.isConnected) continue;
     box.innerHTML = `<div class="card"><div class="eyebrow">그때와 지금 · ${esc(TASKS[s.id].label)}</div><div class="duo"><figure>${img(pa, "처음 무렵")}<figcaption>${md(a.date)} 고칠 점이 있던 샷</figcaption></figure><figure>${img(pb, "최근")}<figcaption>${md(b.date)} 잘한 샷</figcaption></figure></div>
       <p class="hint" style="margin:8px 0 0">성공률 ${s.first.pct}% → ${s.now.pct}%</p></div>`;
@@ -732,7 +736,7 @@ async function backupSave() {
 async function backupLoad(file) {
   let b = null; try { b = JSON.parse(await file.text()); } catch (e) {} if (!b || b.app !== "tennis-coach" || !b.data) throw new Error("이 앱의 백업 파일이 아니에요");
   const arr = (s) => { const v = JSON.parse(s); if (!Array.isArray(v)) throw new Error("기록 형식이 달라요"); return v; };
-  const H = b.data[H_KEY] ? arr(b.data[H_KEY]).filter(e => e && e.key && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.saved && e.t1 && e.bh && e.sp && Array.isArray(e.top) && Array.isArray(e.goods) && Array.isArray(e.bads)) : [], P = b.data[P_KEY] ? arr(b.data[P_KEY]).filter(p => p && p.id && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) : [];
+  const H = b.data[H_KEY] ? arr(b.data[H_KEY]).filter(e => e && e.key && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.saved && e.bh && e.sp && Array.isArray(e.top) && Array.isArray(e.goods) && Array.isArray(e.bads)) : [], P = b.data[P_KEY] ? arr(b.data[P_KEY]).filter(p => p && p.id && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) : [];
   const mine = load(H_KEY), has = new Set(mine.map(e => e.key)), mp = practice(), hp = new Set(mp.map(p => p.date + p.id));
   store(H_KEY, mine.concat(H.filter(e => !has.has(e.key)))); store(P_KEY, mp.concat(P.filter(p => !hp.has(p.date + p.id))));
   for (const [k, v] of Object.entries(b.data)) if (k.startsWith("tennis-") && k !== H_KEY && k !== P_KEY && !BK_SKIP.includes(k) && typeof v === "string" && localStorage.getItem(k) == null) localStorage.setItem(k, v);
