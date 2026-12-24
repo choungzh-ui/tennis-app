@@ -25,18 +25,54 @@ export function grayAndYellow(rgba, w, h) {
   return { gray, col };
 }
 
-// 프레임 f의 공 후보 [(x, y, area)] (ball_blobs). g0,g1,g2 = f-2, f, f+2 회색, col = f의 노란색
+// ---- 필요한 점만 계산 (2026-12-24, 분석 속도): P = video.js roiPix. 노란 점은 화면의 1%도 안 되고, 회색은 그 둘레에서만 필요함. 값은 위 grayAndYellow를 네모 전체에 한 것과 같음.
+const sat = (x) => x < 0 ? 0 : x > 255 ? 255 : x;
+const isYel = (r, g, b) => {
+  const v = Math.max(r, g, b); if (v < 100) return false;
+  const d = v - Math.min(r, g, b); if (((d * SDIV[v] + 2048) >> 12) < 60) return false;
+  let hh = v === r ? g - b : v === g ? b - r + 2 * d : r - g + 4 * d;
+  hh = (hh * HDIV[d] + 2048) >> 12; if (hh < 0) hh += 180;
+  return hh >= 22 && hh <= 50;
+};
+const rgbOf = (T, y, u, v) => { const f = T.fy[y]; return [sat(f + T.rv[v]), sat(f + T.gu[u] + T.gv[v]), sat(f + T.bu[u])]; };
+// 네모 안 노란 점의 번호(y·w + x) 목록, 작은 번호부터
+export function yellowIdx(P) {
+  const { w, h } = P, out = [];
+  if (P.rgba) { const c = P.rgba; for (let p = 0, q = 0; p < w * h; p++, q += 4) if (isYel(c[q], c[q + 1], c[q + 2])) out.push(p); return out; }
+  const { T, b, ox, oy, cs, L: [A, B, C] } = P, tab = T.yel;  // tab[u<<8|v]: 0 아직 모름, 1 어떤 밝기여도 노랑 아님, 2 노랑일 수 있음
+  for (let y = 0; y < h; y++) {
+    const ry = A.offset + (y + oy) * A.stride + ox, cy = (y + oy) >> 1, ru = B.offset + cy * B.stride, rv = C.offset + cy * C.stride;
+    for (let x = 0; x < w;) {
+      const cx = (x + ox) >> 1, u = b[ru + cx * cs], v = b[rv + cx * cs], k = u << 8 | v, end = Math.min(w, (cx + 1) * 2 - ox);
+      if (!tab[k]) { tab[k] = 1; for (let l = 0; l < 256; l++) if (isYel(...rgbOf(T, l, u, v))) { tab[k] = 2; break; } }
+      if (tab[k] === 2) for (; x < end; x++) if (isYel(...rgbOf(T, b[ry + x], u, v))) out.push(y * w + x);
+      x = end;
+    }
+  }
+  return out;
+}
+function grayAt(P, x, y) {
+  if (P.rgba) { const q = (y * P.w + x) * 4, c = P.rgba; return (c[q] * 9798 + c[q + 1] * 19235 + c[q + 2] * 3735 + 16384) >> 15; }
+  const { T, b, cs, L } = P, X = x + P.ox, Y = y + P.oy, cx = (X >> 1) * cs, cy = Y >> 1;
+  const f = T.fy[b[L[0].offset + Y * L[0].stride + X]], u = b[L[1].offset + cy * L[1].stride + cx], v = b[L[2].offset + cy * L[2].stride + cx];
+  return (sat(f + T.rv[v]) * 9798 + sat(f + T.gu[u] + T.gv[v]) * 19235 + sat(f + T.bu[u]) * 3735 + 16384) >> 15;
+}
+
+// 프레임 f의 공 후보 [(x, y, area)] (ball_blobs). P0,P1,P2 = f-2, f, f+2 (roiPix), 네모가 (x0, y0)에서 시작
 // big = 공 크기 위쪽 한계(px², 카메라로 다가오는 공용, 2026-12-24)
-export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx, big = 0) {
-  const n = w * h, mo = new Uint8Array(n);
-  for (let p = 0; p < n; p++) mo[p] = Math.abs(g1[p] - g0[p]) > 15 && Math.abs(g1[p] - g2[p]) > 15 ? 1 : 0;
-  // 3×3 팽창 후 노란색과 AND
-  const m = new Uint8Array(n);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+export function ballBlobs(P0, P1, P2, x0, y0, Hpx, big = 0) {
+  const { w, h } = P1, n = w * h, col = yellowIdx(P1), mo = new Uint8Array(n);  // mo: 0 아직 모름, 1 안 움직임, 2 움직임
+  const moved = (x, y) => {
     const p = y * w + x;
-    if (!col[p]) continue;
+    if (!mo[p]) { const g = grayAt(P1, x, y); mo[p] = Math.abs(g - grayAt(P0, x, y)) > 15 && Math.abs(g - grayAt(P2, x, y)) > 15 ? 2 : 1; }
+    return mo[p] === 2;
+  };
+  // 움직임을 3×3 팽창한 뒤 노란색과 AND
+  const m = new Uint8Array(n);
+  for (const p of col) {
+    const x = p % w, y = (p - x) / w;
     let hit = 0;
-    for (let dy = -1; dy <= 1 && !hit; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && mo[yy * w + xx]) { hit = 1; break; } } }
+    for (let dy = -1; dy <= 1 && !hit; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && moved(xx, yy)) { hit = 1; break; } } }
     m[p] = hit;
   }
   // 8방향 연결 덩어리. 순서는 OpenCV connectedComponents와 같게 = 덩어리가 처음 나오는 2×2 블록 순서(두 줄씩 훑음).
@@ -45,7 +81,7 @@ export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx, big = 0) {
   const amin = (0.02 * Hpx) ** 2, amax = big || (0.11 * Hpx) ** 2;
   let L = 0;
   const bw2 = (w + 1) >> 1;
-  for (let p0 = 0; p0 < n; p0++) {
+  for (const p0 of col) {
     if (!m[p0] || lab[p0]) continue;
     L++; lab[p0] = L; stack.push(p0);
     let area = 0, sx = 0, sy = 0, xmin = w, xmax = -1, ymin = h, ymax = -1, key = Infinity;
@@ -96,10 +132,18 @@ const splitHits = (t, Hpx, r = 1) => {
 };
 // 라켓 줄 위의 공을 찾을 때 보는 범위 [x0, y0, x1, y1] (ball_area)
 export const ballArea = ([cx, cy], Hpx, W, H) => [Math.max(0, cx - 1.3 * Hpx), Math.max(0, cy - 1.3 * Hpx), Math.min(W, cx + 1.3 * Hpx), Math.min(H, cy + 0.8 * Hpx)].map(Math.trunc);
-// RGBA(ROI)에서 area 부분의 노란 정도 = min(R, G) − B, 0 미만은 0 (yellowness). area는 ROI 안에 있음
-export function yellowness(rgba, [rx0, ry0, rx1], [x0, y0, x1, y1]) {
-  const w = x1 - x0, h = y1 - y0, rw = rx1 - rx0, d = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0, q = ((y + y0 - ry0) * rw + x0 - rx0) * 4; x < w; x++, q += 4) { const v = Math.min(rgba[q], rgba[q + 1]) - rgba[q + 2]; d[y * w + x] = v > 0 ? v : 0; }
+// area 부분의 노란 정도 = min(R, G) − B, 0 미만은 0 (yellowness). P = roiPix, area는 그 네모(rx0, ry0에서 시작) 안에 있음
+export function yellowness(P, [rx0, ry0], [x0, y0, x1, y1]) {
+  const w = x1 - x0, h = y1 - y0, d = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = x + x0 - rx0, Y = y + y0 - ry0; let r, g, b;
+    if (P.rgba) { const q = (Y * P.w + X) * 4; r = P.rgba[q]; g = P.rgba[q + 1]; b = P.rgba[q + 2]; }
+    else {
+      const T = P.T, L = P.L, cx = ((X + P.ox) >> 1) * P.cs, cy = (Y + P.oy) >> 1, f = T.fy[P.b[L[0].offset + (Y + P.oy) * L[0].stride + X + P.ox]], u = P.b[L[1].offset + cy * L[1].stride + cx], v = P.b[L[2].offset + cy * L[2].stride + cx];
+      r = sat(f + T.rv[v]); g = sat(f + T.gu[u] + T.gv[v]); b = sat(f + T.bu[u]);
+    }
+    const k = Math.min(r, g) - b; d[y * w + x] = k > 0 ? k : 0;
+  }
   return { d, w, h, x0, y0 };
 }
 const RING = Array.from({ length: 12 }, (_, k) => [Math.cos(k * Math.PI / 6), Math.sin(k * Math.PI / 6)]);

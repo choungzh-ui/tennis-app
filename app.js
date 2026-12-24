@@ -1,10 +1,10 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=50743155";
-import { findRallies, clock } from "./rally.js?v=50743155";
-import { findByVideo, combine } from "./rally_vision.js?v=50743155";
-import { openCoach } from "./coach.js?v=50743155";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=50743155";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=50743155";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=7f39f447";
+import { findRallies, clock } from "./rally.js?v=7f39f447";
+import { findByVideo, combine } from "./rally_vision.js?v=7f39f447";
+import { openCoach } from "./coach.js?v=7f39f447";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=7f39f447";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=7f39f447";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -360,6 +360,7 @@ async function analyzeOnce(V, name, i, N, extra, delegate) {
     },
   });
   Object.assign(D.meta, extra);
+  ran.vid += D.n / D.fps; D.meta.st.forEach((x, k) => ran.st[k] += x);
   setBar(base + span);
   return D;
 }
@@ -371,7 +372,7 @@ function keep(D, V, url, label, sub, vfile = null, seg = null) {
 async function runClips(files, force = false) {
   working = files;
   await startWork("분석 준비 중");
-  analyzed = 0;
+  analyzed = 0; ran.vid = 0; ran.st = [0, 0, 0];
   items = []; match = null; title = files.length > 1 ? `${new Date().toISOString().slice(0, 10)} 영상 ${files.length}개` : "";
   sessDate = videoDate(files[0].name, files[0].lastModified);  // 영상을 열면 찍은 날로 다시 (아래)
   sessKey = "clips:" + files.map(f => f.name).sort().join("|");
@@ -398,22 +399,24 @@ async function runClips(files, force = false) {
   if (Q.get("cmp") && items[0] && items[0].full) devCompare(items[0].full);
   openSession();
 }
+const ran = { vid: 0, st: [0, 0, 0] };  // 이번에 분석한 영상 길이(초)와 단계별 시간. 시작할 때 0으로
 let analyzed = 0;  // 이번에 실제로 분석한 영상 수 (저장된 결과만 연 경우 0 → 속도 기록·딩동 안 함)
 function finish() { stopped = stop; lastSec = (performance.now() - workT0) / 1000; endWork(analyzed > 0); showResults(); if (analyzed) saveSpeed(); }
 // 폰 분석 속도 기록 (2026-12-19): 실제 폰 속도를 아직 못 쟀음 → 분석할 때마다 '영상 길이 대비 걸린 시간'을 쌓아 설정 화면에 보여 줌
 const SPEED_KEY = "tennis-speed";
 function saveSpeed() {
-  const vid = okItems().reduce((a, x) => a + x.D.n / x.D.fps, 0);
+  const vid = ran.vid;  // 저장된 결과를 연 영상은 빼고 (전에는 같이 세서 실제보다 빠르게 나왔음, 2026-12-24)
   if (stopped || vid < 3) return;
   let L = []; try { L = JSON.parse(localStorage.getItem(SPEED_KEY) || "[]"); } catch (e) {}
-  L.push({ at: new Date().toISOString(), vid: +vid.toFixed(1), sec: +lastSec.toFixed(1), n: okItems().length, gpu: settings.delegate === "GPU" && !Q.get("cpu") });
+  L.push({ at: new Date().toISOString(), vid: +vid.toFixed(1), sec: +lastSec.toFixed(1), n: okItems().length, gpu: settings.delegate === "GPU" && !gpuLost && !Q.get("cpu"), st: ran.st.map(x => +x.toFixed(1)) });
   try { localStorage.setItem(SPEED_KEY, JSON.stringify(L.slice(-20))); } catch (e) {}
 }
 function speedText() {
   let L = []; try { L = JSON.parse(localStorage.getItem(SPEED_KEY) || "[]"); } catch (e) {}
   if (!L.length) return "아직 기록이 없어요. 한 번 분석하면 이 폰의 속도가 나와요.";
   const R = L.slice(-5), vid = R.reduce((a, x) => a + x.vid, 0), sec = R.reduce((a, x) => a + x.sec, 0), r = sec / vid;
-  return `영상 1분을 채점하는 데 약 ${fmtSec(60 * r)} (최근 ${R.length}번 평균) · 20분 경기에서 랠리만 고르면(보통 7분 안팎) 약 ${fmtSec(7 * 60 * r)}`;
+  const S = R.filter(x => x.st), t = [0, 1, 2].map(k => S.reduce((a, x) => a + x.st[k], 0)), all = t[0] + t[1] + t[2];  // 어디가 오래 걸리는지 (빠르게 할 곳을 찾으려고)
+  return `영상 1분을 채점하는 데 약 ${fmtSec(60 * r)} (최근 ${R.length}번 평균) · 20분 경기에서 랠리만 고르면(보통 7분 안팎) 약 ${fmtSec(7 * 60 * r)}${all ? ` · 단계별 ${t.map(x => Math.round(100 * x / all)).join("/")}%` : ""}${R.some(x => !x.gpu) ? " · 느린 방식으로 계산한 적 있음" : ""}`;
 }
 
 // ---------- 경기 전체 영상: 랠리 찾기 ----------
@@ -522,7 +525,7 @@ $("goRally").onclick = async () => {
   $("prev").pause();
   const redo = !!($("redoAll") && $("redoAll").checked);  // 옛 결과를 새로 (checkDupe)
   await startWork("분석 준비 중");
-  analyzed = 0;
+  analyzed = 0; ran.vid = 0; ran.st = [0, 0, 0];
   items = []; title = match.stem;
   sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
   sessKey = "match:" + match.stem + (match.by === "video" ? ":v" : ":") + sel.map(s => s.no).join(",");

@@ -137,7 +137,7 @@ export function segment(V, a, b) {
   return seg;
 }
 
-// ROI의 RGBA를 PC(OpenCV)와 비트 단위로 같은 색 변환으로 (2026-12-19).
+// ROI의 색을 PC(OpenCV)와 비트 단위로 같은 색 변환으로 (2026-12-19).
 // OpenCV(FFmpeg swscale)의 YUV→BGR은 16비트 정수 곱 (a*c)>>16을 더하고 0~255로 자르는 구조:
 //   fY = ((8Y−128)·9539)>>16, u = 8U−1024, v = 8V−1024, 색차는 2×2 그대로(최근접)
 //   R = fY + (v·14684)>>16, G = fY + (u·−1755)>>16 + (v·−4369)>>16, B = fY + (u·17295)>>16   (BT.709 제한 범위)
@@ -145,28 +145,24 @@ export function segment(V, a, b) {
 // 이전 시도(실수 계산 + 반올림 보정)는 채널마다 30% 픽셀이 ±1 달라, 공 덩어리가 쪼개지거나 순서가 바뀌어 다른 공 궤적을 골랐음.
 // BT.601 영상 계수는 FFmpeg 표 비율로 환산한 근사값(검증 영상 없음). 회전 영상·원본 픽셀을 못 받는 경우는 캔버스 값(근사).
 const MAT = { bt709: [9539, 14684, -1755, -4369, 17295], bt601: [9539, 13073, -3224, -6665, 16516] };
-export async function roiRGBA(f, V, ctx, roi) {
-  const [x0, y0, x1, y1] = roi, w = x1 - x0, h = y1 - y0;
+// 8비트 값마다 미리 계산한 표: fy, R+=rv[V], G+=gu[U]+gv[V], B+=bu[U]
+const TAB = Object.fromEntries(Object.entries(MAT).map(([k, [cy, crv, cgu, cgv, cbu]]) => {
+  const T = (f) => Int32Array.from({ length: 256 }, (_, x) => f(x));
+  return [k, { fy: T(y => ((y * 8 - 128) * cy) >> 16), rv: T(v => ((v * 8 - 1024) * crv) >> 16), gu: T(u => ((u * 8 - 1024) * cgu) >> 16), gv: T(v => ((v * 8 - 1024) * cgv) >> 16), bu: T(u => ((u * 8 - 1024) * cbu) >> 16), yel: new Uint8Array(65536) }];
+}));
+// item = frames(…, true)가 준 것. 원본 밝기·색차를 필요한 네모만 읽어 그대로 돌려줌(색차가 2×2라 짝수 자리로 넓힘). RGB로 바꾸는 건 ball.js가 필요한 점만 (2026-12-24, 분석 속도 — 전에는 화면 전체를 읽고 네모 안을 모두 바꿨음. 값은 같음)
+//  {w, h, how, T, b, ox, oy = 네모 시작이 버퍼에서 어디인지, L = [밝기, U, V]의 {offset, stride}, cs = 색차 간격}. 원본을 못 읽으면 {w, h, how, rgba}
+export async function roiPix(item, V, roi) {
+  const f = item.frame, [x0, y0, x1, y1] = roi, w = x1 - x0, h = y1 - y0;
   if (f && !V.rot && (f.format === "I420" || f.format === "NV12")) {
-    const vr = f.visibleRect, buf = new Uint8Array(f.allocationSize({ rect: vr }));
-    const L = await f.copyTo(buf, { rect: vr });
-    const out = new Uint8ClampedArray(w * h * 4), nv = f.format === "NV12";
+    const vr = f.visibleRect, ax = x0 & ~1, ay = y0 & ~1;
+    const rect = { x: vr.x + ax, y: vr.y + ay, width: Math.min(vr.width - ax, (x1 - ax + 1) & ~1), height: Math.min(vr.height - ay, (y1 - ay + 1) & ~1) };
+    const b = new Uint8Array(f.allocationSize({ rect })), P = await f.copyTo(b, { rect }), nv = f.format === "NV12";
     const mname = f.colorSpace && ["smpte170m", "bt470bg"].includes(f.colorSpace.matrix) ? "bt601" : "bt709";
-    const [cy_, crv, cgu, cgv, cbu] = MAT[mname];
-    for (let y = 0; y < h; y++) {
-      const Y = y0 + y, cy = Y >> 1;
-      for (let x = 0; x < w; x++) {
-        const X = x0 + x, cx = X >> 1;
-        const fy = ((buf[L[0].offset + Y * L[0].stride + X] * 8 - 128) * cy_) >> 16;
-        const u = (nv ? buf[L[1].offset + cy * L[1].stride + 2 * cx] : buf[L[1].offset + cy * L[1].stride + cx]) * 8 - 1024;
-        const v = (nv ? buf[L[1].offset + cy * L[1].stride + 2 * cx + 1] : buf[L[2].offset + cy * L[2].stride + cx]) * 8 - 1024;
-        const q = (y * w + x) * 4;  // Uint8ClampedArray가 0~255로 자름 (정수라 반올림 없음)
-        out[q] = fy + ((v * crv) >> 16); out[q + 1] = fy + ((u * cgu) >> 16) + ((v * cgv) >> 16); out[q + 2] = fy + ((u * cbu) >> 16); out[q + 3] = 255;
-      }
-    }
-    return { data: out, how: "yuv-" + mname + (mname === "bt601" ? "-approx" : "") + (f.colorSpace && f.colorSpace.fullRange ? "-full?" : "") };
+    return { w, h, T: TAB[mname], b, ox: x0 - ax, oy: y0 - ay, cs: nv ? 2 : 1, L: [P[0], P[1], nv ? { offset: P[1].offset + 1, stride: P[1].stride } : P[2]],
+      how: "yuv-" + mname + (mname === "bt601" ? "-approx" : "") + (f.colorSpace && f.colorSpace.fullRange ? "-full?" : "") };
   }
-  return { data: ctx.getImageData(x0, y0, w, h).data, how: "canvas" };
+  return { w, h, rgba: item.ctx.getImageData(x0, y0, w, h).data, how: "canvas" };
 }
 
 // HDR 영상(아이폰 기본 설정)은 브라우저가 캔버스에 어둡게 그림(보통 영상의 약 0.7배) → 노란 공·흰 선 기준에 못 미쳐 공을 놓침 (2026-12-24).
@@ -186,49 +182,80 @@ function hdrGain(V, f, ctx) {
   ctx.save(); ctx.globalCompositeOperation = "color-dodge"; ctx.fillStyle = `rgb(${c},${c},${c})`; ctx.fillRect(0, 0, V.W, V.H); ctx.restore();
 }
 
-// 프레임 반복자: 각 프레임을 (회전 적용한) 전체 크기 캔버스에 그려서 돌려줌. want(i)가 false인 프레임은 그리지 않음.
-// raw = true면 원본 VideoFrame(frame)도 함께 넘기고, 다음 프레임으로 넘어갈 때 닫음.
+// 필요한 프레임이 있는 묶음만 고름 (2026-12-24, 분석 속도): 기준 프레임(키, 갤럭시는 1초마다)에서 다음 키 전까지가 한 묶음이고, 묶음끼리는 서로 없어도 풀림.
+// 돌려주는 값 = 디코딩 순서의 [시작, 끝) 목록. 시작 = 필요한 프레임 바로 앞의 키, 끝 = 그 묶음에서 마지막으로 필요한 프레임. 떨어진 묶음 사이에서는 디코더를 비움(flush).
+//  키보다 먼저 보이는 프레임(앞 묶음을 참조할 수 있음)이 필요하면 앞 묶음부터 풂.
+function runs(V, S, want) {
+  const us = (s) => Math.round(s.cts * 1e6 / V.tr.timescale), keys = [];
+  S.forEach((s, j) => { if (s.is_sync || !j) keys.push(j); });
+  const out = [];
+  let g = 0;
+  for (let j = 0; j < S.length; j++) {
+    while (g + 1 < keys.length && keys[g + 1] <= j) g++;
+    const i = V.idxOf.get(us(S[j]));
+    if (i == null || !want(i)) continue;
+    let q = g;
+    while (q > 0 && S[j].cts < S[keys[q]].cts) q--;
+    const a = keys[q], last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], j + 1); else out.push([a, j + 1]);
+  }
+  return out;
+}
+
+// 프레임 반복자: want(i)가 true인 프레임을 화면 표시 순서대로 하나씩. want는 시작할 때 모든 번호로 한 번 물어봄(도중에 바뀌면 안 됨).
+// 돌려주는 값: canvas·ctx = (회전 적용한) 전체 크기 캔버스. raw = true면 원본 VideoFrame(frame)도 넘기고, 캔버스는 읽을 때만 그림(그리는 데 시간이 걸려서). frame은 다음 프레임으로 넘어갈 때 닫음.
 export async function* frames(V, want = () => true, raw = false) {
+  const S = [...V.dec].sort((a, b) => a.dts - b.dts), R = runs(V, S, want);
+  if (!R.length) return;
   const cv = document.createElement("canvas");
   cv.width = V.W; cv.height = V.H;
   const ctx = cv.getContext("2d", { willReadFrequently: true });
+  const draw = (f) => {
+    if (!V.rot) ctx.drawImage(f, 0, 0, V.W, V.H);
+    else {
+      ctx.save(); ctx.translate(V.W / 2, V.H / 2); ctx.rotate(V.rot * Math.PI / 180);
+      const fw = V.rot % 180 ? V.H : V.W, fh = V.rot % 180 ? V.W : V.H;
+      ctx.drawImage(f, -fw / 2, -fh / 2, fw, fh); ctx.restore();
+    }
+    hdrGain(V, f, ctx);
+  };
   const queue = [];
   let wake = null, decErr = null;
+  const ring = () => { if (wake) { wake(); wake = null; } };
   const dec = new VideoDecoder({
-    output: (f) => { queue.push(f); if (wake) { wake(); wake = null; } },
-    error: (e) => { decErr = e; if (wake) { wake(); wake = null; } },
+    output: (f) => { queue.push(f); ring(); },
+    error: (e) => { decErr = e; ring(); },
   });
   dec.configure(V.config);
-  const S = [...V.dec].sort((a, b) => a.dts - b.dts);
-  let k = 0, flushing = null;
+  let r = 0, k = R[0][0], flushing = false;
   try {
     while (true) {
-      while (k < S.length && dec.decodeQueueSize < 4 && queue.length < 4) {
+      while (!flushing && r < R.length && k < R[r][1] && dec.decodeQueueSize < 4 && queue.length < 4) {
         const s = S[k++];
         dec.decode(new EncodedVideoChunk({ type: s.is_sync ? "key" : "delta", timestamp: Math.round(s.cts * 1e6 / V.tr.timescale), duration: Math.round(s.duration * 1e6 / V.tr.timescale), data: await V.data(s) }));
       }
-      if (k >= S.length && !flushing) flushing = dec.flush().then(() => { flushing = "done"; if (wake) { wake(); wake = null; } });
+      if (!flushing && r < R.length && k >= R[r][1]) {  // 이 묶음 끝 → 남은 프레임을 다 받고 다음 묶음으로
+        flushing = true;
+        dec.flush().then(() => { r++; if (r < R.length) k = R[r][0]; flushing = false; ring(); }, (e) => { decErr = decErr || e; ring(); });
+      }
       if (decErr) throw new Error("영상 디코딩 실패: " + decErr.message);
       if (queue.length) {
         const f = queue.shift();
         const i = V.idxOf.get(f.timestamp);
         try {
           if (i != null && want(i)) {
-            if (!V.rot) ctx.drawImage(f, 0, 0, V.W, V.H);
-            else {
-              ctx.save(); ctx.translate(V.W / 2, V.H / 2); ctx.rotate(V.rot * Math.PI / 180);
-              const fw = V.rot % 180 ? V.H : V.W, fh = V.rot % 180 ? V.W : V.H;
-              ctx.drawImage(f, -fw / 2, -fh / 2, fw, fh); ctx.restore();
-            }
-            hdrGain(V, f, ctx);
-            if (raw) { try { yield { i, canvas: cv, ctx, frame: f }; } finally { f.close(); } }
-            else { f.close(); yield { i, canvas: cv, ctx }; }
+            if (raw) {
+              let drawn = false;
+              const get = (x) => { if (!drawn) { draw(f); drawn = true; } return x; };
+              yield { i, frame: f, get canvas() { return get(cv); }, get ctx() { return get(ctx); } };
+              f.close();
+            } else { draw(f); f.close(); yield { i, canvas: cv, ctx }; }
           } else f.close();
         } catch (e) { try { f.close(); } catch (_) {} throw e; }
         continue;
       }
-      if (flushing === "done") break;
-      await new Promise(r => { wake = r; setTimeout(r, 50); });
+      if (r >= R.length) break;
+      await new Promise(done => { wake = done; setTimeout(done, 50); });
     }
   } finally {
     queue.forEach(f => f.close());

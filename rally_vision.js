@@ -1,8 +1,8 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=50743155";
-import { frames } from "./video.js?v=50743155";
-import { getLandmarker } from "./pipeline.js?v=50743155";
+import * as A from "./analysis.js?v=7f39f447";
+import { frames } from "./video.js?v=7f39f447";
+import { getLandmarker } from "./pipeline.js?v=7f39f447";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
