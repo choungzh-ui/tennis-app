@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=f976bc94";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=1694d343";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -401,6 +401,7 @@ export function renderSession(sess, hooks) {
     ${S.kinds && S.kinds.length ? `<div class="card"><div class="eyebrow">샷 종류별 점수</div><ul class="kinds">${S.kinds.map(k => `<li><span>${esc(k.kind)}</span><span class="bar"><i class="${clsOf(k.avg)}" style="width:${k.avg || 0}%"></i></span><b class="${clsOf(k.avg)}">${k.avg == null ? "–" : k.avg + "점"}</b><em>${k.scored}/${k.n}구</em></li>`).join("")}</ul>
       <p class="hint" style="margin:6px 0 0">종류마다 보는 항목이 달라요. 서브는 토스 팔·트로피 자세·타점 높이·무릎·마무리, 슬라이스는 거리·높이·무릎을 봐요.</p></div>` : ""}
     <div class="card"><div class="eyebrow">잘한 점</div>${ptList(S.goods, "g", "✓")}<div class="eyebrow" style="margin-top:12px">고칠 점</div>${ptList(S.bads, "r", "!")}</div>
+    ${proHTML(S)}
     ${plan.map(drillHTML).join("")}
     ${best ? `<div class="card"><div class="eyebrow">샷 하이라이트 · 눌러서 자세히</div><div class="duo">${card(best, "가장 잘한 샷")}${worst ? card(worst, "가장 아쉬운 샷") : ""}</div></div>` : ""}
     ${S.shots.length ? `<div class="card"><div class="spread"><div class="eyebrow">모든 샷 (${S.shots.length})</div></div><div class="hscroll">${S.shots.map(x => card(x)).join("")}</div></div>` : ""}
@@ -427,6 +428,21 @@ export function renderSession(sess, hooks) {
   };
 }
 
+// 선수와 비교 (2026-12-24): 값·선수 숫자는 리포트가 준 S.pro 그대로. 초록 띠 = 선수들 값, 점 = 나(중간값)
+function proHTML(S) {
+  const R = S.pro || []; if (!R.length && !S.basis) return "";
+  const row = (r) => {
+    const p = (v) => Math.max(0, Math.min(100, (v - r.lo) / (r.hi - r.lo) * 100)), P = r.pros.map(x => x[1]), a = p(Math.min(...P)), b = p(Math.max(...P)), ok = r.me >= Math.min(...P), w = Math.max(3, b - a);
+    return `<li><div class="spread"><b>${esc(r.label)}</b><span class="${ok ? "sc-g" : ""}">나 <b>${esc(r.meT)}</b>${ok ? " · 선수 수준" : ""}</span></div>
+      <div class="ptrack" role="img" aria-label="나 ${esc(r.meT)}, ${esc(r.pros.map(x => x[0] + " " + x[2]).join(", "))}"><i style="left:${Math.min(97, Math.max(0, (a + b) / 2 - w / 2))}%;width:${w}%"></i><u style="left:${p(r.me)}%"></u></div>
+      <div class="pnames">${r.pros.map(x => `${esc(x[0])} ${esc(x[2])}`).join(" · ")}</div></li>`;
+  };
+  const by = [...new Set(R.map(r => r.kind))];
+  return `<div class="card pro"><div class="eyebrow">선수와 비교</div>
+    ${by.map(k => `<h3>${esc(k)} <em>${Math.max(...R.filter(r => r.kind === k).map(r => r.n))}구의 중간값</em></h3><ul>${R.filter(r => r.kind === k).map(row).join("")}</ul>`).join("")}
+    ${R.length ? `<p class="hint" style="margin:8px 0 0">점 = 나, 초록 = 선수들. 선수만큼 해야 합격인 건 아니에요. 합격선은 더 낮고, 선수 값까지 가면 그 항목이 만점이에요.</p>` : `<p class="hint">이번 영상에는 선수 값과 견줄 샷이 없었어요.</p>`}
+    ${S.basis ? `<details><summary>평가 기준은 어디서 왔나요?</summary>${S.basis.map(([t, L]) => `<h3>${esc(t)}</h3><ul class="basis">${L.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ul>`).join("")}<p class="hint">선수 이름은 자료를 밝히려고 적었어요. 선수나 대회와 관계가 있는 앱은 아니에요.</p></details>` : ""}</div>`;
+}
 const mileHTML = (m) => `<div class="mile"><i>${m.icon}</i><div><b>${esc(m.t)}</b><span>${esc(m.s)}</span></div></div>`;
 // 자랑할 거리 (없으면 null): 새로 이룬 것 > 과제 목표 넘음 > 지난번보다 오름 > 높은 점수
 function bragLine(S, fresh, vs, P, st, ck) {
@@ -445,7 +461,7 @@ function openShot(x, hooks) {
     ${src ? `<img class="big" src="${src}" alt="공 맞힌 순간">` : ""}
     <video id="shotVid" playsinline muted controls hidden></video>
     <div class="row" style="margin:10px 0"><button class="btn" id="shotCoach" style="flex:1">▶ 코칭 보며 재생</button><button class="btn" id="shotPlay" style="flex:1">0.5배속만</button><button class="btn" id="shotFix" style="flex:1">자세히 · 고치기</button></div>
-    <ul class="pts">${x.fb.map(f => `<li><span class="ic ${f.type}">${ic[f.type] || "·"}</span><div><b>${esc(f.title)}</b><span>${esc(f.why)}</span></div></li>`).join("")}</ul>
+    <ul class="pts">${x.fb.map(f => `<li><span class="ic ${f.type}">${ic[f.type] || "·"}</span><div><b>${esc(f.title)}</b><span>${esc(f.why)}</span>${f.ref ? `<span class="pref"><em>선수 ${esc(f.ref.b)}</em>${esc(f.ref.t)}</span>` : ""}</div></li>`).join("")}</ul>
     ${labelHTML(x, sessNow)}`;
   sheet(el, true);
   bindLabels(el, x, hooks);

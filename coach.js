@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=f976bc94";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=f976bc94";
+import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=1694d343";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=1694d343";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -172,9 +172,10 @@ function goodText(pick, id, lv, kind, zone) {
   return pick(id, GOOD[id] || [""]);
 }
 const SV_EX_TXT = {  // 서브 '아주 좋음' 수준 칭찬 (리포트 serveFb lv 2)
-  reach_ok: ["와, 타점이 정말 높아요. 하늘 끝에서 맞혔어요!", "이 높이면 공을 위에서 꽂을 수 있어요. 최고예요."], ext_ok: ["팔이 끝까지 쭉 펴졌어요. 완벽해요."],
-  toss_ok: ["토스 팔이 하늘을 찔렀어요. 아주 좋아요!"], trophy_ok: ["트로피 자세가 아주 높아요. 교과서예요."], sknee_ok: ["무릎을 깊게 굽혀 힘을 꽉 모았어요."],
+  reach_ok: ["타점이 선수들 서브만큼 높아요!", "이 높이면 공을 위에서 꽂을 수 있어요. 아주 좋아요."], ext_ok: ["선수들처럼 팔을 잘 펴서 쳤어요."],
+  toss_ok: ["토스 팔이 하늘을 찔렀어요. 아주 좋아요!", "토스 팔이 선수들만큼 높이 올라갔어요."], trophy_ok: ["트로피 자세가 아주 높아요. 교과서예요."], sknee_ok: ["무릎을 깊게 굽혀 힘을 꽉 모았어요.", "무릎을 선수들만큼 깊게 굽혔어요. 대단해요!"],
   follow_ok: ["끝까지 깊게 휘둘러 내려왔어요. 시원해요."], tilt_ok: ["어깨가 크게 기울어 몸이 하늘을 봤어요. 아주 좋아요!"], leap_ok: ["높이 뛰어오르면서 쳤어요. 다리 힘이 다 실렸어요!"] };
+SV_EX_TXT.turn_ok = ["어깨를 선수들만큼 돌렸어요. 아주 좋아요!", "어깨가 끝까지 돌았어요. 선수들도 이만큼 돌아요."];  // 선수 평균 이상 (리포트 TURN_PRO)
 const GOOD_LV = Object.fromEntries(Object.entries(SV_EX_TXT).map(([k, v]) => [k, { 2: v }]));
 const GOOD_ORDER = ["retlow_ok", "turn_ok", "space_ok", "front_ok", "finish_ok", "knee_ok", "head_ok", "early", "height_ok", "reach_ok", "toss_ok", "trophy_ok", "tilt_ok", "sknee_ok", "leap_ok", "ext_ok", "follow_ok"],
   FIX_ORDER = ["retlow", "turn", "close", "far", "front", "finish", "knee", "head", "high", "low", "toss", "trophy", "tilt", "sknee", "leap", "reach", "ext", "follow"];
@@ -202,7 +203,8 @@ function planCoaching(shots, top) {
     const ids = Object.keys(w).sort((a, b) => rankTop(a) - rankTop(b) || w[b] - w[a] || FIX_ORDER.indexOf(a) - FIX_ORDER.indexOf(b)), big = ids.filter(id => w[id] >= 2);
     need[g] = (big.length ? big : ids.slice(0, 1)).slice(0, NEED_MAX);
   }
-  const told = {}, last = {}, shortN = {}, goodN = {}, run = {};
+  const told = {}, last = {}, shortN = {}, goodN = {}, run = {}, cited = {};
+  const cite = (f) => { const t = f.ref && f.ref.say; if (!t || cited[t]) return ""; cited[t] = 1; return " " + t; };  // 선수 이야기는 같은 말을 한 번만 (2026-12-24)
   for (const x of shots) {
     const s = { talks: [], bad: [], ok: [], fixed: "", short: "", good: "", praise: "", note: "" }; out.set(x, s);
     if (!isScoredK(x.kind)) { s.note = `${x.kind}는 코칭하지 않아요`; continue; }
@@ -212,7 +214,7 @@ function planCoaching(shots, top) {
     const fresh = s.bad.filter(id => n(id) < EXPLAIN_MAX).sort((a, b) => n(a) - n(b)).filter((id, i) => i < PER_SHOT || lastOne && !n(id));
     for (const id of fresh) {
       const f = fbOf(id), first = !n(id); told[k(id)] = n(id) + 1;
-      s.talks.push({ id, text: fixText(pick, id, f.lv, x.kind, x.m.kneeZone) + (first && f.cause ? " " + f.cause : "") });
+      s.talks.push({ id, text: fixText(pick, id, f.lv, x.kind, x.m.kneeZone) + (first && f.cause ? " " + f.cause : "") + (first ? cite(f) : "") });
     }
     if (s.bad.length && !fresh.length) { const id = s.bad[0]; shortN[k(id)] = (shortN[k(id)] || 0) + 1; if (shortN[k(id)] % 2) s.short = pick("sh" + k(id), G.short[id]); }
     const fx = s.ok.find(id => last[k(id)] === "bad" && n(id)); if (fx) s.fixed = G.fixed[fx];
