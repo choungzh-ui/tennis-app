@@ -206,6 +206,20 @@ export function ballSide(kind, P, c, ball, Hpx, front, hand) {
   return (ball[0] - cx) * (hand === "r" ? 1 : -1) > 0.2 * Hpx ? "백핸드" : kind;
 }
 
+// 치기 전 0.7~0.05초에 몸이 어느 쪽으로 돌아 있었나 (analyze.py turned_side와 같음, 2026-12-24 한 손 백핸드를 포핸드로 보던 문제)
+export function turnedSide(P, Wd, c, prev, view, fps, Hpx, hand) {
+  if (!view) return null;
+  const r = (s) => Math.floor(s * fps + 0.5), a = Math.max(0, c - r(0.7), prev == null ? -1 : prev + r(0.5)), ang = [], off = [];
+  for (let f = a; f <= c - r(0.05); f++) {
+    const p = Wd[f][NI.l_sh], q = Wd[f][NI.r_sh], dx = p[0] - q[0], dz = p[2] - q[2];
+    const w = ["l_sh", "r_sh", "l_hip", "r_hip"].reduce((s, k) => s + P[f][NI[k]][0], 0) / 4 - P[f][NI[hand + "_wr"]][0];
+    if (fin(dx) && fin(dz) && fin(w)) { ang.push((Math.atan2(dz, dx) * 180 / Math.PI - view.yaw + 540) % 360 - 180); off.push(w / Hpx); }
+  }
+  if (ang.length < 5) return null;
+  const m = hand === "r" ? 1 : -1, s = median(ang) * m, w = median(off) * m;
+  return s > 30 && w < 0.05 ? "백핸드" : s < -30 && w > 0.1 ? "포핸드" : null;
+}
+
 // 샷 종류 대분류 (classify) — 리포트 JS가 더 세분함
 export function classify(P, f, Hpx, hand, fps) {
   const wr = xy(P, f, hand + "_wr"), nose = xy(P, f, "nose");

@@ -1,10 +1,10 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=1694d343";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=1694d343";
-import * as A from "./analysis.js?v=1694d343";
-import * as B from "./ball.js?v=1694d343";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=1694d343";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=80795cd3";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=80795cd3";
+import * as A from "./analysis.js?v=80795cd3";
+import * as B from "./ball.js?v=80795cd3";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=80795cd3";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -28,7 +28,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=1694d343", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=80795cd3", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -55,7 +55,7 @@ export async function quickView(V, ranges, { delegate = "GPU", hand = "r", maxN 
 }
 
 // input = File 또는 이미 연 영상(openVideo / segment 결과). name = 리포트에 쓸 이름(기본: 파일 이름)
-export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = () => {}, onProgress = () => {}, debug = false, pose = null, view: pcView = null, name = null } = {}) {
+export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = () => {}, onProgress = () => {}, debug = false, pose = null, world = null, view: pcView = null, name = null } = {}) {
   // pose (개발용): PC 리포트의 포즈를 그대로 써서 공·접촉 계산만 비교 → 차이가 포즈 때문인지 이식 오류인지 가름
   log = onStatus;
   const t0 = performance.now();
@@ -70,7 +70,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   let done = 0;
   const netAt = sampleFrames(n), linePts = [];  // 코트 선 → 네트 방향(어깨 각도의 0°), 프레임 5장
   const grab = (i, ctx) => { if (netAt.has(i)) linePts.push(linePoints(ctx.getImageData(0, 0, W, H).data, W, H)); };
-  if (pose) { pose.forEach((fr, i) => { P[i] = fr; Wd[i] = nanRow(); }); for await (const { i, ctx } of frames(V, (i) => netAt.has(i))) grab(i, ctx); }
+  if (pose) { pose.forEach((fr, i) => { P[i] = fr; Wd[i] = world ? world[i] : nanRow(); }); for await (const { i, ctx } of frames(V, (i) => netAt.has(i))) grab(i, ctx); }
   else for await (const { i, canvas, ctx } of frames(V)) {
     grab(i, ctx);
     const got = A.trackFrame(detect, canvas, W, H, state, tmp);
@@ -94,7 +94,8 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const hip = A.hipTrack(P);
   // 샷마다 그 순간 키 h로 찾음(measure_shots와 같음, 2026-12-24)
   const mk = (c0, h) => ({ c0, h, w: B.ballWindow(hip, c0, fps, h, n, W, H), store: new Map(), blobs: {}, yel: new Map(), bc: null });
-  const BW = picked.map(c => ({ ...mk(A.serveTop(P, c, fps, Hs[c], hand), Hs[c]), peak: c, vp: v[c] }));
+  const side = (c, prev, h) => A.turnedSide(P, Wd, c, prev, view, fps, h, hand);  // 백핸드 쪽으로 돌아 있었으면 서브가 아님 (measure_shots와 같음)
+  const BW = picked.map((c, i) => ({ ...mk(side(c, i ? picked[i - 1] : null, Hs[c]) === "백핸드" ? c : A.serveTop(P, c, fps, Hs[c], hand), Hs[c]), peak: c, vp: v[c] }));
   const wrXY = P.map(fr => [fr[A.NI[hand + "_wr"]][0], fr[A.NI[hand + "_wr"]][1]]);
   const finish = (x) => { if (x.bc === null && x.w) x.bc = B.ballContact(x.blobs, hip, x.c0, fps, x.h, wrXY, (f) => x.yel.get(f), W, H) || undefined; x.yel.clear(); x.store.clear(); };
   let colorPath = null;
@@ -142,10 +143,14 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   for (const { c0, h, bc, peak } of BW.filter(x => x.bc || x.seen || !(x.vp > 5 || anyBall && x.vp < 2.5))) {
     if (!bc && c0 !== peak && shots.length && c0 - shots[shots.length - 1].contact < 1.5 * fps) continue;  // 머리 위로 넘긴 라켓을 내리는 동작이 서브로 보임
     let [c, ball, pair] = bc || [c0, null, false];
-    [c, ball] = A.serveFix(P, c, ball, fps, h, hand, pair);
+    const prev = shots.length ? shots[shots.length - 1].contact : null;
+    if (side(c, prev, h) !== "백핸드") [c, ball] = A.serveFix(P, c, ball, fps, h, hand, pair);
+    let kind = A.ballSide(A.classify(P, c, h, hand, fps), P, c, ball, h, A.isFront(view, net), hand);
+    const turned = side(c, prev, h);
+    if (turned === "백핸드" || turned && kind === "백핸드") kind = turned;
     const { top, hold } = A.setPosition(P, c, fps, h, hand);
     const a = Math.max(0, c - pre), b = Math.min(n - 1, c + post);
-    shots.push({ contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind: A.ballSide(A.classify(P, c, h, hand, fps), P, c, ball, h, A.isFront(view, net), hand),
+    shots.push({ contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind,
       ball, ball_auto: ball != null, ball_frame: ball ? c : null, a, b, box: A.cropBox(P, a, b, Hs[c], W, H), imgs: [] });
   }
   await photos(V, shots);
