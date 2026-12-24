@@ -1,8 +1,8 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=2308d266";
-import { frames } from "./video.js?v=2308d266";
-import { getLandmarker } from "./pipeline.js?v=2308d266";
+import * as A from "./analysis.js?v=ef0d9435";
+import { frames } from "./video.js?v=ef0d9435";
+import { getLandmarker } from "./pipeline.js?v=ef0d9435";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
@@ -82,7 +82,7 @@ export function group(ev, dur) {
 }
 
 // 소리로 찾은 랠리 + 화면으로 찾은 스윙 (2026-12-23, rally_vision.py combine과 같음 — 바꾸면 같이). sound = [{a, b}] (여유 pre·post 포함)
-const LONG = 30.0, LONG_GAP = 4.5;
+const LONG = 30.0, LONG_GAP = 4.5, JOIN = 1.0;  // JOIN: 이 초 안에서 맞닿은 구간은 같은 랠리(같은 샷의 소리와 스윙 시각이 조금 다름)
 export function combine(sound, ev, dur, pre = 2.5, post = 2.0) {
   const core = sound.map(s => [s.a + pre, s.b - post, pre, post, false]);
   for (const s of group(ev, dur)) {
@@ -92,7 +92,7 @@ export function combine(sound, ev, dur, pre = 2.5, post = 2.0) {
   const out = [];
   for (const c of core.sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
     const o = out[out.length - 1];
-    if (o && c[0] <= o[1]) { if (c[1] > o[1]) { o[1] = c[1]; o[3] = c[3]; } o[4] = o[4] && c[4]; } else out.push([...c]);
+    if (o && c[0] <= o[1] + JOIN) { if (c[1] > o[1]) { o[1] = c[1]; o[3] = c[3]; } o[4] = o[4] && c[4]; } else out.push([...c]);
   }
   const parts = [], todo = out.reverse();
   while (todo.length) {  // 30초 넘는 랠리는 가장 오래 쉰 곳에서 나눔
