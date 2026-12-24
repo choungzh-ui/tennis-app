@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=f69ec3e0";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=58422ebf";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
