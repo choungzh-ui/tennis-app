@@ -72,9 +72,9 @@ const addWeek = (w, k) => { const [y, m, d] = w.split("-").map(Number); return d
 export const WEEK_GOAL = 3;  // 한 주 훈련 목표(날). 추정
 export function week(H, P, today = dkey(new Date())) {
   const w = weekOf(today), days = new Set(P.filter(p => weekOf(p.date) === w).map(p => p.date));
-  const act = new Set([...P.map(p => p.date), ...H.map(e => e.date), ...H.map(e => localDay(e.saved))].filter(Boolean).map(weekOf));
+  const act = new Set([...P.map(p => p.date), ...H.map(e => e.date)].filter(Boolean).map(weekOf));  // 영상은 찍은 날로만 셈 (2026-12-24, 올린 날도 세서 영상 하나로 '2주 연속'이 나오던 것)
   let k = act.has(w) ? w : addWeek(w, -1), streak = 0; while (act.has(k)) { streak++; k = addWeek(k, -1); }
-  return { train: days.size, video: H.some(e => weekOf(e.date) === w || weekOf(localDay(e.saved) || e.date) === w), streak, on: act.has(w), weeks: [...act].sort() };
+  return { train: days.size, video: H.some(e => weekOf(e.date) === w), streak, on: act.has(w), weeks: [...act].sort() };
 }
 
 // ---------- 성취 (기록에서 계산) ----------

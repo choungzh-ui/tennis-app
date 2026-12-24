@@ -264,7 +264,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .hist li{flex-wrap:wrap}
 .hist details{width:100%;font-size:13px;color:#33413a}
 .hist summary{cursor:pointer;color:var(--brand2);font-weight:600}
-@media (max-width:380px){.modes{grid-template-columns:1fr}.cycle{grid-template-columns:1fr 1fr}}
+@media (max-width:380px){.modes{gap:8px}.mode{padding:10px}.cycle{grid-template-columns:1fr 1fr}}
 .check{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-weight:600}.check input{width:20px;height:20px;margin-top:2px;flex:none}.check .hint{display:block;font-weight:400}
 </style>
 </head>
@@ -284,18 +284,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 <main>
 <!-- ───────── 분석 ───────── -->
 <section id="tab-home">
-  <div class="install" id="installBar" hidden>
-    <img src="icon-192.png" alt="" width="40" height="40">
-    <div><b>홈 화면에 추가</b><span>앱처럼 아이콘으로 바로 열어요</span></div>
-    <button class="btn" data-install>추가</button>
-    <button class="x" id="installX" aria-label="닫기">✕</button>
-  </div>
-  <div class="card">
-    <div class="eyebrow">지금 연습 과제</div>
-    <div class="goals" id="homeGoals"></div>
-  </div>
-  <div class="card drill" id="homeToday" hidden></div>
-
+  <!-- 순서 (2026-12-24): 영상 고르기가 늘 맨 위 → 결과 → 찍는 법(첫 분석 전) → 홈 화면에 추가 → 과제 → 오늘의 훈련 -->
   <div class="card" id="pick">
     <h2>무엇을 분석할까요?</h2>
     <div class="modes">
@@ -347,6 +336,18 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <div class="dont">옆이나 뒤에서 찍으면 일부 항목은 채점하지 못해요</div>
     <button class="btn" id="toGuide" style="margin-top:8px">사용법 보기 →</button>
   </div>
+
+  <div class="install" id="installBar" hidden>
+    <img src="icon-192.png" alt="" width="40" height="40">
+    <div><b>홈 화면에 추가</b><span>앱처럼 아이콘으로 바로 열어요</span></div>
+    <button class="btn" data-install>추가</button>
+    <button class="x" id="installX" aria-label="닫기">✕</button>
+  </div>
+  <div class="card">
+    <div class="eyebrow">지금 연습 과제</div>
+    <div class="goals" id="homeGoals"></div>
+  </div>
+  <div class="card drill" id="homeToday" hidden></div>
   <pre id="cmpout" hidden></pre>
 </section>
 
@@ -441,7 +442,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 81ae8fbe</span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 e5699c84</span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -505,6 +506,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=81ae8fbe"></script>
+<script type="module" src="app.js?v=e5699c84"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=81ae8fbe";
-import { findRallies, clock } from "./rally.js?v=81ae8fbe";
-import { findByVideo, combine } from "./rally_vision.js?v=81ae8fbe";
-import { openCoach } from "./coach.js?v=81ae8fbe";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=81ae8fbe";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=e5699c84";
+import { findRallies, clock } from "./rally.js?v=e5699c84";
+import { findByVideo, combine } from "./rally_vision.js?v=e5699c84";
+import { openCoach } from "./coach.js?v=e5699c84";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=e5699c84";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -118,7 +118,7 @@ $("file").onchange = $("file2").onchange = async (ev) => {
   if (picked.length) checkDupe(picked, mode());
   if (picked.length && mode() === "clips") checkAngle(picked[0], $("angle"));
 };
-$("go").onclick = () => { if (!picked.length) return; angleRun++; mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
+$("go").onclick = () => { if (!picked.length) return; stopAngle(); mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
 
 // 같은 영상도 고르는 창에 따라 이름이 다르게 올 수 있음(추정) → 분석한 적 있는 영상과 크기가 바이트까지 같으면 그때 이름으로 바꿔 같은 영상으로 봄 (2026-12-24)
 async function sameNames(files) {
@@ -159,6 +159,7 @@ async function checkDupe(files, md) {
 // ---------- 촬영 각도 미리 확인 (2026-12-19) ----------
 // 몇 초만 보고 리포트와 같은 골반 방향 계산으로 "다 채점되는 각도인지" 먼저 알려 줌. 측정에는 안 씀. 기준 30°는 리포트의 거리 판정 제외 기준과 같음.
 let angleRun = 0;
+function stopAngle() { angleRun++; for (const id of ["angle", "angleM"]) if ($(id).className === "angle") $(id).hidden = true; }  // 확인을 그만두면 '확인 중…'도 지움 (다 나온 결과는 그대로)
 async function checkAngle(input, el, ranges = null) {
   const my = ++angleRun;
   el.hidden = false; el.className = "angle"; el.innerHTML = "<b>찍은 각도 확인 중…</b><span>잠깐이면 끝나요. 바로 분석을 시작해도 돼요.</span>";
@@ -273,7 +274,11 @@ function endWork(done = true) {
   busy = false; $("work").hidden = true; $("go").disabled = !picked.length; $("goRally").disabled = false;
   if (wake) { wake.release().catch(() => {}); wake = null; }
 }
-document.addEventListener("visibilitychange", async () => { if (busy && document.visibilityState === "visible" && !wake) { try { wake = await navigator.wakeLock.request("screen"); } catch (e) {} } });
+// 화면이 가려지면 브라우저가 화면 켜 두기를 스스로 풂(released) → 돌아오면 다시 요청 (2026-12-24, 풀린 줄 모르고 다시 요청하지 않던 것)
+document.addEventListener("visibilitychange", async () => {
+  if (!busy || document.visibilityState !== "visible" || (wake && !wake.released)) return;
+  try { const w = await navigator.wakeLock.request("screen"); if (busy) wake = w; else w.release().catch(() => {}); } catch (e) {}
+});
 $("cancel").onclick = () => { stop = true; $("cancel").disabled = true; status("멈추는 중… (분석한 영상은 결과에 남아요)"); };
 const STOPPED = "STOPPED";
 const fmtSec = (s) => s >= 90 ? `${Math.round(s / 60)}분` : `${Math.max(1, Math.round(s))}초`;
@@ -368,7 +373,7 @@ let match = null;  // { V, file, stem, segs, dur, dropped }
 // by = "auto": 소리로 찾고, 소리가 없거나 하나도 못 찾으면 화면만 보고 찾음(rally_vision.js, 2026-12-22). "video": 바로 화면으로.
 async function findMatch(f, by = "auto") {
   await startWork("랠리 찾는 중", false);
-  $("rallyCard").hidden = true; $("results").hidden = true; $("prev").pause();
+  $("rallyCard").hidden = true; $("results").hidden = true; $("prev").pause(); $("prev").hidden = true;
   try {
     const V = await openVideo(f);
     status("랠리 찾는 중…");
@@ -455,13 +460,14 @@ function showRallies() {
 function preview(s) {
   const v = $("prev");
   v.hidden = false;
-  const go = () => { v.currentTime = s.a; v.play().catch(() => {}); };
+  const go = () => { v.currentTime = s.a; v.play().catch(() => {}); }, url = urlOf(match.file);
   v.ontimeupdate = () => { if (v.currentTime >= s.b) v.pause(); };
-  if (!v.getAttribute("src")) { v.src = urlOf(match.file); v.addEventListener("loadedmetadata", go, { once: true }); }
-  else go();
+  v.onloadedmetadata = go;  // 다 열리기 전에 다른 랠리를 누르면 마지막에 누른 것
+  if (v.getAttribute("src") !== url) v.src = url;  // 다른 영상을 고르면 새 영상으로 (2026-12-24, 앞 영상이 재생되던 것)
+  else if (v.readyState >= 1) go();
 }
 $("goRally").onclick = async () => {
-  angleRun++;
+  stopAngle();
   const sel = match.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked);
   $("prev").pause();
   await startWork("분석 준비 중");
