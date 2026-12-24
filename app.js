@@ -1,9 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=71c2b0f5";
-import { findRallies, clock } from "./rally.js?v=71c2b0f5";
-import { findByVideo, combine } from "./rally_vision.js?v=71c2b0f5";
-import { openCoach } from "./coach.js?v=71c2b0f5";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=71c2b0f5";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=2e7e4f73";
+import { findRallies, clock } from "./rally.js?v=2e7e4f73";
+import { findByVideo, combine } from "./rally_vision.js?v=2e7e4f73";
+import { openCoach } from "./coach.js?v=2e7e4f73";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=2e7e4f73";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -89,12 +89,18 @@ homeCards(); welcome();
 // ---------- 영상 고르기 ----------
 const mode = () => document.querySelector("input[name=mode]:checked").value;
 let picked = [], pickRun = 0;
-// 안드로이드 (2026-12-24, 크롬·안드로이드 소스로 확인): accept가 영상뿐이면 '사진 선택' 창, 영상 + 다른 형식이면 카메라 아이콘 + 파일 앱만 나옴(갤러리는 파일 앱보다 우선순위가 낮아 빠짐).
-//  → 영상 형식을 아예 안 적으면 카메라가 안 붙고 파일 고르는 화면이 바로 열림. 그 첫 화면의 '다른 앱의 파일 탐색' 줄과 ☰ 메뉴에 갤러리가 있음. 영상이 아닌 파일은 고른 뒤에 거름.
-//  웹페이지가 갤러리 앱을 콕 집어 열 수는 없음. 예전 '사진 선택' 창은 아래 '최근 영상에서 바로 고르기'(file2)로 남겨 둠. 아이폰·PC는 그대로.
+// 안드로이드 (2026-12-24): 웹페이지가 갤러리 앱을 콕 집어 열 수는 없음. 고르는 창은 브라우저마다 달라서 형식 값을 바꿔 두 번 고쳤지만 사용자 폰에서는 카메라만 나왔음.
+//  → '영상 고르기' = 영상 형식 하나만(크롬은 폰 영상 목록이 바로 열림), 파일 앱은 아래 링크(file2). 갤러리 앱은 갤러리 쪽에서 공유 → 테니스 코치(sw.js·takeShared). 영상이 아닌 파일은 고른 뒤에 거름.
 const ANDROID = /Android/i.test(navigator.userAgent);
-const pickHint = () => mode() === "match" ? `${ANDROID ? "누르고 '갤러리' 아이콘을 고른 뒤, " : ""}경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)` : ANDROID ? "누르고 '갤러리' 아이콘을 고르세요 (여러 개 가능)" : "갤러리에서 고르세요 (여러 개 가능)";
-if (ANDROID) { $("file").accept = "application/octet-stream"; $("recent").hidden = $("galHint").hidden = false; }
+{ // 맨 아래 버전 옆에 브라우저 이름 (폰 화면 캡처만 보고도 어느 브라우저 문제인지 알 수 있게)
+  const u = navigator.userAgent, m = /SamsungBrowser\/(\d+)/.exec(u), e = /Edg\w*\/(\d+)/.exec(u), f = /Firefox\/(\d+)/.exec(u), c = /(?:Chrome|CriOS)\/(\d+)/.exec(u), s = /Version\/([\d.]+).*Safari/.exec(u);
+  $("env").textContent = m ? ` · 삼성 인터넷 ${m[1]}` : e ? ` · Edge ${e[1]}` : f ? ` · Firefox ${f[1]}` : c ? ` · Chrome ${c[1]}` : s ? ` · Safari ${s[1]}` : "";
+}
+const pickHint = () => mode() === "match" ? "경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)" : ANDROID ? "폰에 있는 영상에서 고르세요 (여러 개 가능)" : "갤러리에서 고르세요 (여러 개 가능)";
+if (ANDROID) {
+  $("file").accept = "video/*"; $("recent").hidden = $("galHint").hidden = false;
+  if (!matchMedia("(display-mode: standalone)").matches) $("galFirst").hidden = false;
+}
 $("fileInfo").textContent = pickHint();
 document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
   document.querySelectorAll(".mode").forEach(m => m.classList.toggle("on", m.contains(document.querySelector("input[name=mode]:checked"))));
@@ -103,11 +109,12 @@ document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
   $("fileInfo").textContent = pickHint(); pickRun++; stopAngle(); $("angle").hidden = $("dupe").hidden = true;
   picked = []; $("file").value = $("file2").value = ""; $("dropTxt").textContent = "영상 고르기"; $("go").disabled = true;
 });
-$("file").onchange = $("file2").onchange = async (ev) => {
-  const all = [...ev.target.files], vids = all.filter(f => !f.type || f.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(f.name));  // 안드로이드에서는 사진·문서도 보임
+$("file").onchange = $("file2").onchange = (ev) => pickFiles([...ev.target.files], ev.target);
+async function pickFiles(all, input) {
+  const vids = all.filter(f => !f.type || f.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(f.name));  // 안드로이드에서는 사진·문서도 보임
   if (!all.length) return;  // 고르지 않고 닫음: 앞에서 고른 것 그대로
   if (vids.length < all.length) toast(vids.length ? `영상이 아닌 파일 ${all.length - vids.length}개는 뺐어요.` : "영상만 분석할 수 있어요. 영상을 골라 주세요.");
-  if (!vids.length) { ev.target.value = ""; return; }
+  if (!vids.length) { if (input) input.value = ""; return; }
   const my = ++pickRun, got = await sameNames(mode() === "match" ? vids.slice(0, 1) : vids);
   if (my !== pickRun) return;
   picked = got;
@@ -118,7 +125,7 @@ $("file").onchange = $("file2").onchange = async (ev) => {
   $("angle").hidden = true; $("dupe").hidden = true;
   if (picked.length) checkDupe(picked, mode());
   if (picked.length && mode() === "clips") checkAngle(picked[0], $("angle"));
-};
+}
 $("go").onclick = () => { if (!picked.length) return; stopAngle(); mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
 
 // 같은 영상도 고르는 창에 따라 이름이 다르게 올 수 있음(추정) → 분석한 적 있는 영상과 크기가 바이트까지 같으면 그때 이름으로 바꿔 같은 영상으로 봄 (2026-12-24)
@@ -190,6 +197,24 @@ function installUI() {
   $("installTxt").textContent = on ? "한 번 추가하면 앱처럼 아이콘으로 바로 열려요." : "지금 홈 화면 앱으로 쓰고 있어요.";
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// 갤러리에서 공유로 받은 영상 (sw.js가 건네줌). 3분 넘는 영상 하나면 '경기 통째로'로
+async function takeShared() {
+  if (!Q.has("shared")) return;
+  history.replaceState(history.state, "", location.pathname);
+  const fail = () => { $("fileInfo").textContent = pickHint(); toast("갤러리에서 보낸 영상을 받지 못했어요. 한 번 더 공유하거나 '영상 고르기'로 골라 주세요."); };
+  if (!("serviceWorker" in navigator)) return fail();
+  $("fileInfo").textContent = "갤러리에서 보낸 영상 받는 중…";
+  const files = await new Promise(async (ok) => {
+    const t = setTimeout(() => ok([]), 120000);
+    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "shared") { clearTimeout(t); ok(e.data.files); } });
+    navigator.serviceWorker.startMessages();
+    (navigator.serviceWorker.controller || (await navigator.serviceWorker.ready).active).postMessage("share-ready");
+  });
+  if (!files.length) return fail();
+  if (files.length === 1) try { if ((await openVideo(files[0])).dur > 180) document.querySelector("input[name=mode][value=match]").click(); } catch (e) {}
+  await pickFiles(files);
+}
+setTimeout(takeShared, 0);  // 아래쪽 변수까지 다 준비된 뒤에
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
 window.addEventListener("appinstalled", () => { installEvt = null; installUI(); toastOk("홈 화면에 추가했어요. 이제 아이콘으로 열 수 있어요."); });
 function installHow() {

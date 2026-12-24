@@ -293,8 +293,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     </div>
     <label class="drop" id="drop"><input type="file" id="file" accept="video/*,.mp4,.mov" multiple>
       <span class="big" id="dropTxt">영상 고르기</span><small id="fileInfo">갤러리에서 고르세요 (여러 개 가능)</small></label>
-    <p class="hint" id="galHint" hidden style="margin:8px 0 0;text-align:center">'갤러리' 아이콘이 안 보이면 왼쪽 위 ☰를 눌러 보세요.</p>
-    <label class="recent" id="recent" hidden><input type="file" id="file2" accept="video/*" multiple>최근 영상에서 바로 고르기</label>
+    <p class="hint" id="galHint" hidden style="margin:10px 0 0;text-align:center"><b>갤러리 앱에서 고르려면</b><br>갤러리에서 영상을 고르고 → 공유 → '테니스 코치'<span id="galFirst" hidden><br>(먼저 이 앱을 홈 화면에 추가해야 보여요)</span></p>
+    <label class="recent" id="recent" hidden><input type="file" id="file2" accept="application/octet-stream" multiple>파일 앱에서 고르기</label>
     <div class="angle" id="dupe" hidden></div>
     <div class="angle" id="angle" hidden></div>
     <button class="btn pri" id="go" disabled>분석 시작</button>
@@ -444,7 +444,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 71c2b0f5</span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 2e7e4f73</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -508,6 +508,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=71c2b0f5"></script>
+<script type="module" src="app.js?v=2e7e4f73"></script>
 </body>
 </html>
