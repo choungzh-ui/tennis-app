@@ -272,7 +272,7 @@ function save() {
   const out = {};
   S.forEach((s, i) => {
     const d = {};
-    for (const k of ["contact", "backswing", "kind", "ball", "excl", "kindLabel"]) {
+    for (const k of ["contact", "backswing", "kind", "ball", "excl", "kindLabel", "airRes"]) {
       const orig = k === "excl" ? false : k === "kind" ? s.kind_auto : k === "kindLabel" ? undefined : D.shots[i][k];
       if (JSON.stringify(s[k]) !== JSON.stringify(orig)) d[k] = s[k];
     }
@@ -758,14 +758,21 @@ function ballAir(s) {
   const res = f.net < -mn ? "net" : f.net < Math.max(AIR_OVER, mn) ? null : over > my ? "long" : side > mx ? "wide" : over < -my && inX > (serve ? mx : -1.37 + mx) ? "in" : null;
   // 서브는 옆으로 도는 회전이 섞여 탑스핀·플랫을 못 가림 → 속도만
   const spin = SERVE_KINDS.includes(s.kind) || f.ct_sd > CT_SD ? null : f.ct <= CT_CUT ? "슬라이스" : f.ct >= CT_TOP ? "탑스핀" : "플랫";
-  return { kmh: Math.round(f.kmh), spin, res, net: f.net, over, side, serve };
+  // 사용자가 알려 준 결과 (앱 '공이 어디로 갔나요?', 2026-12-24): 앱이 정한 판정이 틀렸을 때만 바꿈. 정하지 않은 공(null)은 답해도 점수 그대로 → 답한 기록과 안 한 기록을 비교할 수 있게
+  const told = res && s.airRes && Math.abs(s.airRes[1] - s.contact) <= 6 && s.airRes[0] !== res ? s.airRes[0] : null;
+  return { kmh: Math.round(f.kmh), spin, res: told || res, auto: res, told: !!told, net: f.net, over, side, serve };
 }
 const AIR_BAD = ["net", "long", "wide"], AIR_TXT = { net: "네트", long: "길게 아웃", wide: "옆으로 아웃", in: "들어감" };
 const airTxt = (a) => a ? [`시속 ${a.kmh}km`, a.spin, a.res && (a.serve && a.res === "long" ? "길게 폴트" : AIR_TXT[a.res])].filter(Boolean).join(" · ") : "";
 const mTxt = (v) => v < 1 ? `약 ${Math.max(10, Math.round(v * 10) * 10)}cm` : `약 ${(Math.round(v * 2) / 2)}m`;
 function airFb(out, s, m) {
   const a = m.air; if (!a || !a.res) return;
-  if (a.res === "in") { out.push({ id: "in_ok", type: "g", title: a.serve ? "서브가 서비스 박스 길이 안에 들어갔어요" : "공이 코트 안에 들어갔어요", why: `시속 ${a.kmh}km${a.spin ? ` ${a.spin}` : ""}으로 네트 위 ${mTxt(a.net)}를 넘어갔어요.` }); return; }
+  if (a.told) {  // 직접 알려 준 결과: 계산한 거리는 틀린 값이라 말하지 않음
+    const T = { in: [a.serve ? "서브가 들어갔어요" : "공이 코트 안에 들어갔어요", "직접 알려 준 결과예요."], net: ["공이 네트에 걸렸어요", a.serve ? "조금 더 위로 뻗어 치면 돼요." : "네트 위로 라켓 하나쯤 높게 보고 쳐요."],
+      long: [a.serve ? "서브가 길어서 폴트예요" : "공이 길게 나갔어요", a.serve ? "조준을 조금 낮춰요." : "라켓을 아래에서 위로 쓸어 올려 회전을 걸면 공이 코트 안에서 떨어져요."], wide: [a.serve ? "서브가 옆으로 나가서 폴트예요" : "공이 옆으로 나갔어요", a.serve ? "박스 가운데를 보고 쳐요." : "옆줄보다 1m 안쪽을 보고 쳐요."] }[a.res];
+    out.push(a.res === "in" ? { id: "in_ok", type: "g", title: T[0], why: T[1] } : { id: a.res, type: "r", lv: 2, title: T[0], why: T[1] }); return;
+  }
+  if (a.res === "in") { out.push({ id: "in_ok", type: "g", title: a.serve ? "서브가 서비스 박스 길이 안에 들어갔어요" : "공이 코트 안에 들어갔어요", why: `시속 ${a.kmh}km${a.spin ? ` ${a.spin}` : ""}${a.spin === "슬라이스" || !a.spin ? "로" : "으로"} 네트 위 ${mTxt(a.net)}를 넘어갔어요.` }); return; }
   const bad = new Set(out.filter(f => f.type === "r").map(f => f.id));
   if (a.res === "net") {
     const lv = lvOf(-a.net, 0.25, 0.5);

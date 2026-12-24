@@ -1,10 +1,10 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=72e24a6d";
-import { findRallies, clock } from "./rally.js?v=72e24a6d";
-import { findByVideo, combine } from "./rally_vision.js?v=72e24a6d";
-import { openCoach } from "./coach.js?v=72e24a6d";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=72e24a6d";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=72e24a6d";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=dd1622ae";
+import { findRallies, clock } from "./rally.js?v=dd1622ae";
+import { findByVideo, combine } from "./rally_vision.js?v=dd1622ae";
+import { openCoach } from "./coach.js?v=dd1622ae";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=dd1622ae";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=dd1622ae";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -46,8 +46,8 @@ function bindSettings() {
   show();
   $("speedInfo").textContent = speedText();
   const ls = labelStats(), pctTxt = (a) => a.n ? `${a.ok}/${a.n}구 맞음 (${Math.round(100 * a.ok / a.n)}%)` : "아직 없음";
-  $("labInfo").textContent = `샷 종류 ${pctTxt(ls.kind)} · 공과 몸 사이 거리 ${pctTxt(ls.sp)}`;
-  $("labCsv").disabled = !(ls.kind.n + ls.el.n + ls.sp.n); $("labCsv").onclick = labelCSV;
+  $("labInfo").textContent = `샷 종류 ${pctTxt(ls.kind)} · 공과 몸 사이 거리 ${pctTxt(ls.sp)} · 친 공 결과 ${pctTxt(ls.air)}`;
+  $("labCsv").disabled = !(ls.kind.n + ls.el.n + ls.sp.n + ls.air.all); $("labCsv").onclick = labelCSV;
 }
 
 // ---------- 탭 ----------
@@ -623,11 +623,12 @@ const hooks = {
     const im = s.imgs || {}, v = im[s.contact] || im[s.contact_auto] || im[s.backswing_auto] || Object.values(im)[0];
     return v ? "data:image/jpeg;base64," + v : null;
   },
-  play: (v, ci, i) => {  // 접촉 1.2초 전 ~ 0.6초 후, 0.5배속 (리포트 ▶ 영상과 같음)
+  hasVideo: (ci) => !!(okItems()[ci] && okItems()[ci].url),
+  play: (v, ci, i, { pre = 1.2, post = 0.6, rate = 0.5 } = {}) => {  // 접촉 1.2초 전 ~ 0.6초 후, 0.5배속 (리포트 ▶ 영상과 같음)
     if (!okItems()[ci].url) { toast(NO_VIDEO); return; }
     const x = okItems()[ci], D = x.D, tc = (D.t0 || 0) + D.ts[D.shots[i].contact];
-    const go = () => { v.currentTime = Math.max(0, tc - 1.2); v.playbackRate = 0.5; v.play().catch(() => {}); };
-    v.ontimeupdate = () => { if (v.currentTime >= tc + 0.6) v.pause(); };
+    const go = () => { v.currentTime = Math.max(0, tc - pre); v.playbackRate = rate; v.play().catch(() => {}); };
+    v.ontimeupdate = () => { if (v.currentTime >= tc + post) v.pause(); };
     if (v.getAttribute("src") !== x.url) { v.src = x.url; v.addEventListener("loadedmetadata", go, { once: true }); } else go();
   },
 };

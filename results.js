@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=72e24a6d";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=dd1622ae";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -410,6 +410,7 @@ export function renderSession(sess, hooks) {
     <button class="btn" id="sDetail" style="width:100%">자세히 보기 · 점수가 이상하면 고치기</button>
     <p class="hint" style="margin-top:10px">점수 기준은 계속 다듬는 중이에요. 같은 자리에서 찍은 영상끼리 비교하면 가장 정확해요.</p>`;
   const body = $("sessBody");
+  if ($("airAsk")) $("airAsk").onclick = () => openAsk(S, hooks);
   body.querySelectorAll("[data-shot]").forEach(b => b.onclick = () => { const [ci, i] = b.dataset.shot.split(":").map(Number); openShot(S.shots.find(x => x.ci === ci && x.i === i), hooks); });
   body.querySelectorAll("[data-detail]").forEach(b => b.onclick = () => hooks.openDetail(+b.dataset.detail));
   body.querySelectorAll("[data-practice]").forEach(b => b.onclick = () => { togglePractice(b.dataset.practice, b.dataset.title); renderHomeTasks(); renderSession(sess, hooks); });
@@ -448,7 +449,7 @@ function airHTML(S, items) {
   const SP = ["탑스핀", "플랫", "슬라이스"], RS = [["in", "들어감", "g"], ["net", "네트", "r"], ["long", "길게", "r"], ["wide", "옆으로", "r"]], unsure = A.reduce((a, k) => a + k.n - RS.reduce((b, r) => b + (k.res[r[0]] || 0), 0), 0);
   return `<div class="card"><div class="eyebrow">친 공</div>${A.map(k => `<div class="air"><div class="spread"><b>${esc(k.kind)}</b><span><b class="kmh">${k.kmh}</b> km/h <em>${k.n > 1 ? `최고 ${k.max} · ` : ""}${k.n}구</em></span></div>
       <div class="chips">${SP.filter(t => k.spin[t]).map(t => `<span>${t} ${k.spin[t]}</span>`).join("")}${RS.filter(r => k.res[r[0]]).map(r => `<span class="${r[2]}">${r[1]} ${k.res[r[0]]}</span>`).join("")}</div></div>`).join("")}
-    <p class="hint" style="margin:8px 0 0">속도는 친 직후 속도예요. 속도계로 잰 값이 아니라서 조금 다를 수 있어요. 네트에 걸리거나 나간 샷은 점수가 깎여요.${unsure ? ` ${unsure}구는 라인이나 네트에 아슬아슬해서 정하지 않았어요.` : ""}${tip}</p></div>`;
+    <p class="hint" style="margin:8px 0 0">속도는 친 직후 속도예요. 속도계로 잰 값이 아니라서 조금 다를 수 있어요. 네트에 걸리거나 나간 샷은 점수가 깎여요.${unsure ? ` ${unsure}구는 라인이나 네트에 아슬아슬해서 정하지 않았어요.` : ""}${tip}</p>${askHTML(S)}</div>`;
 }
 
 // 선수와 비교 (2026-12-24): 값·선수 숫자는 리포트가 준 S.pro 그대로. 초록 띠 = 선수들 값, 점 = 나(중간값)
@@ -466,6 +467,57 @@ function proHTML(S) {
     ${R.length ? `<p class="hint" style="margin:8px 0 0">점 = 나, 초록 = 선수들. 선수만큼 해야 합격인 건 아니에요. 합격선은 더 낮고, 선수 값까지 가면 그 항목이 만점이에요.</p>` : `<p class="hint">이번 영상에는 선수 값과 견줄 샷이 없었어요.</p>`}
     ${S.basis ? `<details><summary>평가 기준은 어디서 왔나요?</summary>${S.basis.map(([t, L]) => `<h3>${esc(t)}</h3><ul class="basis">${L.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ul>`).join("")}<p class="hint">선수 이름은 자료를 밝히려고 적었어요. 선수나 대회와 관계가 있는 앱은 아니에요.</p></details>` : ""}</div>`;
 }
+// ---------- 공이 어디로 갔나요? (2026-12-24, 네트·아웃 판정의 정답 모으기) ----------
+// 친 공이 나온 샷을 차례로 보여 주고 답을 받음. 앱이 본 결과는 답한 뒤에만 보여 줌(보고 따라 답하지 않게).
+// 저장: tennis-labels[영상|샷].air {auto("none" = 정하지 않음), truth(in·net·long·wide, skip = 모름), 계산값}. 앱이 틀렸으면 tennis-fix-<영상>[샷].airRes = [결과, 접촉 프레임] → 리포트가 점수를 다시 계산.
+const AIR_ANS = [["in", "들어감"], ["net", "네트"], ["long", "길게 나감"], ["wide", "옆으로 나감"]];
+const airName = (r) => (AIR_ANS.find(a => a[0] === r) || [0, "정하지 않음"])[1];
+const askable = (S) => S.shots.filter(x => x.video && x.m.air);
+const airTold = (x) => { const L = loadL()[`${x.video}|${x.i}`]; return L && L.air && Math.abs((L.contact ?? x.contact) - x.contact) <= 6 ? L.air.truth : null; };
+function askHTML(S) {
+  const A = askable(S), n = A.filter(airTold).length; if (!A.length) return "";
+  return `<button class="btn" id="airAsk" style="width:100%;margin-top:10px">공이 어디로 갔는지 알려 주기${n ? ` (${n}/${A.length})` : ""}</button><p class="hint" style="margin:6px 0 0">앱이 본 결과가 맞는지 확인하는 데 써요. 틀렸으면 점수도 고쳐져요.</p>`;
+}
+function setAir(x, v) {  // 돌려주는 값: 점수가 바뀌는지
+  const key = `${x.video}|${x.i}`, a = x.m.air, auto = a.auto || null, r2 = (q) => q == null ? "" : Math.round(q * 100) / 100;
+  const all = loadL(), L = all[key] || {}; L.contact = x.contact; L.air = { auto: auto || "none", truth: v, kmh: a.kmh, net: r2(a.net), over: r2(a.over), side: r2(a.side) }; all[key] = L; store(L_KEY, all);
+  const K = "tennis-fix-" + x.video; let fix = {}; try { fix = JSON.parse(localStorage.getItem(K) || "{}"); } catch (e) {}
+  const d = fix[x.i] || {}, was = JSON.stringify(d.airRes);
+  if (auto && v !== "skip" && v !== auto) d.airRes = [v, x.contact]; else delete d.airRes;
+  if (Object.keys(d).length) fix[x.i] = d; else delete fix[x.i];
+  try { if (Object.keys(fix).length) localStorage.setItem(K, JSON.stringify(fix)); else localStorage.removeItem(K); } catch (e) {}
+  devSave();
+  return JSON.stringify(d.airRes) !== was;
+}
+function openAsk(S, hooks) {
+  const A = askable(S), el = $("shotSheet"); let k = A.findIndex(x => !airTold(x)), changed = false, timer = null; if (k < 0) k = 0;
+  const finish = () => { clearTimeout(timer); if (changed) { changed = false; hooks.refresh && hooks.refresh(); } else { const b = $("airAsk"), n = A.filter(airTold).length; if (b) b.textContent = `공이 어디로 갔는지 알려 주기 (${n}/${A.length})`; } };
+  const end = () => {
+    el.querySelectorAll("video").forEach(v => v.pause());
+    const J = A.filter(x => x.m.air.auto && airTold(x) && airTold(x) !== "skip"), judged = J.length, right = J.filter(x => airTold(x) === x.m.air.auto).length;
+    el.innerHTML = `<div class="grab"></div><h2 style="margin:0 0 6px">다 봤어요. 고마워요!</h2><p>${judged ? `앱이 정한 공 ${judged}구 중 ${right}구가 맞았어요.` : "비교할 수 있는 답은 아직 없어요."}${changed ? " 닫으면 틀린 것을 고쳐서 점수를 다시 계산해요." : ""}</p><button class="btn pri" data-close style="width:100%">닫기</button>`;
+  };
+  const show = () => {
+    clearTimeout(timer); if (k >= A.length) return end();
+    const x = A[k], cur = airTold(x), vid = hooks.hasVideo && hooks.hasVideo(x.ci), img = vid ? null : hooks.shotImg(x.ci, x.i), serve = x.kind === "서브";
+    el.querySelectorAll("video").forEach(v => v.pause());
+    el.innerHTML = `<div class="grab"></div><div class="spread" style="margin-bottom:8px"><div><b style="font-size:18px">공이 어디로 갔나요?</b> <span class="hint">${k + 1}/${A.length} · ${esc(x.kind)} · ${sess1(x)}${esc(x.t)}</span></div><button class="btn sm" data-close>닫기</button></div>
+      ${vid ? `<video id="askVid" playsinline muted controls></video>` : `${img ? `<img class="big" src="${img}" alt="공 맞힌 순간">` : ""}<p class="hint">저장된 영상이 없어요. 기억나는 공만 답해 주세요.</p>`}
+      <div class="ask">${AIR_ANS.map(([v, t]) => `<button class="btn${cur === v ? " pri" : ""}" data-ask="${v}">${serve ? t.replace("나감", "폴트") : t}</button>`).join("")}<button class="btn${cur === "skip" ? " pri" : ""}" data-ask="skip">모르겠어요</button></div>
+      <div class="askmsg" role="status"><span class="hint">확실한 것만 답해 주세요. 앱이 본 결과는 답한 뒤에 보여 드려요.</span></div>
+      ${k ? `<button class="btn sm" id="askPrev">← 앞 공</button>` : ""}`;
+    if (vid) hooks.play($("askVid"), x.ci, x.i, { pre: 0.8, post: 3.5, rate: 1 });
+    if (k) $("askPrev").onclick = () => { k--; show(); };
+    el.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => {
+      const v = b.dataset.ask, auto = x.m.air.auto; changed = setAir(x, v) || changed;
+      el.querySelectorAll("[data-ask]").forEach(o => { o.classList.toggle("pri", o === b); });
+      el.querySelector(".askmsg").textContent = v === "skip" ? "넘어갈게요." : !auto ? "앱은 아슬아슬해서 정하지 못한 공이에요. 고마워요!" : v === auto ? "✓ 앱도 똑같이 봤어요." : `앱이 본 결과: ${airName(auto)}. 답한 대로 고쳐 둘게요.`;
+      clearTimeout(timer); timer = setTimeout(() => { if (!el.hidden) { k++; show(); } }, v === "skip" ? 300 : 1300);
+    });
+  };
+  el._closed = finish; sheet(el, true); show();
+}
+const sess1 = (x) => sessNow && sessNow.items.length > 1 ? `${esc((sessNow.items[x.ci] || {}).label || "")} · ` : "";
 const mileHTML = (m) => `<div class="mile"><i>${m.icon}</i><div><b>${esc(m.t)}</b><span>${esc(m.s)}</span></div></div>`;
 // 자랑할 거리 (없으면 null): 새로 이룬 것 > 과제 목표 넘음 > 지난번보다 오름 > 높은 점수
 function bragLine(S, fresh, vs, P, st, ck) {
@@ -511,6 +563,7 @@ function labelHTML(x, sess) {
     ${row(`샷 종류 <em>자동: ${esc(x.kindAuto || x.kind)}</em>`, `<button class="btn sm${kOk && x.kindLabel === x.kindAuto ? " pri" : ""}" data-lab="kind:ok">맞아요</button>
       <select class="lab-sel" data-labsel="kind"><option value="">틀려요 → 정답 고르기</option>${KINDS.filter(k => k !== x.kindAuto).map(k => `<option${x.kindLabel === k ? " selected" : ""}>${k}</option>`).join("")}</select>`)}
     ${sa ? row(`공과 몸 사이 거리 <em>자동: ${SP_TXT[sa]}</em>`, ["close", "ok", "far"].map(v => pick("sp", v, L.sp && L.sp.truth, SP_TXT[v], sa)).join("")) : ""}
+    ${x.m.air ? row(`공이 간 곳 <em>자동: ${airName(x.m.air.auto)}</em>`, AIR_ANS.map(([v, t]) => pick("air", v, airTold(x), t, x.m.air.auto)).join("")) : ""}
     <p class="hint lab-ok" style="margin:4px 0 0"></p></div>`;
 }
 function bindLabels(el, x, hooks) {
@@ -525,7 +578,8 @@ function bindLabels(el, x, hooks) {
   };
   el.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => {
     const [g, v] = b.dataset.lab.split(":");
-    if (g === "kind") { setKind(x.kindAuto); x.kindLabel = x.kindAuto; said("저장했어요. 고마워요!"); }
+    if (g === "air") { if (setAir(x, v)) { sheet(el, false); hooks.refresh && hooks.refresh(); return; } said("저장했어요. 고마워요!"); }
+    else if (g === "kind") { setKind(x.kindAuto); x.kindLabel = x.kindAuto; said("저장했어요. 고마워요!"); }
     else {
       const all = loadL(), L = all[key] || { contact: x.contact };
       L[g] = { auto: spAuto(x), v: Math.round(x.m.sp * 1000) / 1000, truth: v };
@@ -537,6 +591,7 @@ function bindLabels(el, x, hooks) {
   if (sel) sel.onchange = () => { if (!sel.value) return; setKind(sel.value); said(`'${sel.value}'로 바꿨어요. 점수도 다시 계산해요.`); sheet(el, false); hooks.refresh && hooks.refresh(); };
 }
 // 설정 화면: 내가 확인한 판정 정확도 + 정답 CSV (기준 다시 잡을 때 씀)
+const airAcc = (L) => { const all = L.filter(x => x.air && x.air.truth !== "skip"), a = all.filter(x => x.air.auto !== "none"); return { all: all.length, n: a.length, ok: a.filter(x => x.air.auto === x.air.truth).length }; };
 export function labelStats() {
   let kOk = 0, kN = 0;
   for (const k of Object.keys(localStorage).filter(k => k.startsWith("tennis-fix-"))) {
@@ -544,11 +599,11 @@ export function labelStats() {
     Object.values(f).forEach(d => { if (d.kindLabel != null) { kN++; if (!d.kind) kOk++; } });  // 정답이 자동과 같으면 kind를 안 바꿔 둠
   }
   const L = Object.values(loadL()), acc = (g) => { const a = L.filter(x => x[g] && x[g].auto && x[g].auto !== "mid"); return { n: a.length, ok: a.filter(x => x[g].auto === x[g].truth).length }; };
-  return { kind: { n: kN, ok: kOk }, el: acc("el"), sp: acc("sp") };
+  return { kind: { n: kN, ok: kOk }, el: acc("el"), sp: acc("sp"), air: { ...airAcc(L) } };
 }
 // 정답 파일 보내기 (2026-12-20, 사용자 '폰에서 답하면 너한테 가나?'): 답은 이 폰 브라우저에만 있음 → 파일로 만들어 공유 창(카톡 나에게·구글 드라이브·메일)으로 보냄.
 //  공유 창이 안 되는 브라우저는 내려받기. 샷 종류는 이 기능 전 답(tennis-fix에만 있음)도 넣음(자동값은 모르면 빈칸).
-const L_COLS = ["video", "shot", "contact", "kind_auto", "kind_truth", "elbow_deg", "elbow_auto", "elbow_truth", "spacing_H", "spacing_auto", "spacing_truth"];
+const L_COLS = ["video", "shot", "contact", "kind_auto", "kind_truth", "elbow_deg", "elbow_auto", "elbow_truth", "spacing_H", "spacing_auto", "spacing_truth", "air_auto", "air_truth", "air_kmh", "air_net_m", "air_over_m", "air_side_m"];
 function labelRows() {
   const rows = [];
   const L = loadL();
@@ -556,8 +611,8 @@ function labelRows() {
     let f = {}; try { f = JSON.parse(localStorage.getItem(k) || "{}"); } catch (e) {}
     for (const [i, d] of Object.entries(f)) { const key = `${k.slice(11)}|${i}`; if (d.kindLabel != null && !(L[key] && L[key].kind)) { L[key] = L[key] || {}; L[key].kind = { auto: d.kind ? "" : d.kindLabel, truth: d.kindLabel }; } }
   }
-  for (const [k, x] of Object.entries(L)) { const [v, i] = k.split("|"); rows.push([v, +i, x.contact ?? "", x.kind ? x.kind.auto : "", x.kind ? x.kind.truth : "", x.el ? x.el.v : "", x.el ? x.el.auto : "", x.el ? x.el.truth : "", x.sp ? x.sp.v : "", x.sp ? x.sp.auto : "", x.sp ? x.sp.truth : ""]); }
-  return rows;
+  for (const [k, x] of Object.entries(L)) { const [v, i] = k.split("|"); rows.push([v, +i, x.contact ?? "", x.kind ? x.kind.auto : "", x.kind ? x.kind.truth : "", x.el ? x.el.v : "", x.el ? x.el.auto : "", x.el ? x.el.truth : "", x.sp ? x.sp.v : "", x.sp ? x.sp.auto : "", x.sp ? x.sp.truth : "", ...(x.air && x.air.truth !== "skip" ? [x.air.auto, x.air.truth, x.air.kmh, x.air.net, x.air.over, x.air.side] : ["", "", "", "", "", ""])]); }
+  return rows.filter(r => r.slice(3).some(v => v !== ""));  // 모르겠다고만 답한 샷은 뺌
 }
 // PC 개발판(dev_server.py, 127.0.0.1)에서는 답할 때마다 전체 답을 tennis-tool/tests/labels.json에 저장 (2026-12-21, 사용자 요청 'PC에서 답하면 바로 받기').
 //  공개판(github.io)에서는 아무것도 안 함. 서버가 없거나 실패해도 조용히 넘어감(답은 localStorage에 그대로).
@@ -578,7 +633,7 @@ export async function labelCSV() {
 }
 function sheet(el, on) {
   el.hidden = !on; $("dim").hidden = !on;
-  if (!on) el.querySelectorAll("video").forEach(v => v.pause());
+  if (!on) { el.querySelectorAll("video").forEach(v => v.pause()); const f = el._closed; el._closed = null; if (f) f(); }
 }
 document.addEventListener("click", (e) => {
   if (e.target.matches("[data-close]") || e.target.id === "dim") document.querySelectorAll(".bottom").forEach(b => sheet(b, false));

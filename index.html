@@ -35,6 +35,7 @@ main{max-width:620px;margin:0 auto;padding:12px 14px 40px}
 .road .lv{padding:8px 0;border-top:1px solid #e6ece8;opacity:.75}.road .lv.me{opacity:1}.road .lv b{font-size:14px}.road .lv small{display:block;color:#5b6b63;font-size:12px;margin:1px 0 6px}
 .road .steps{display:flex;flex-wrap:wrap;gap:6px}.road .st{font-size:12px;padding:3px 8px;border-radius:12px;background:#eef2ef;color:#41524a}
 .labels{margin-top:12px;padding-top:10px;border-top:1px solid #e6ece8}.lab-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+.ask{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 8px}.ask .btn{min-height:48px}.ask .btn[data-ask=skip]{grid-column:1/-1;min-height:40px;font-weight:400}.ask .btn.pri,.lab-b .btn.pri{margin:0;width:auto}.askmsg{min-height:44px;margin:8px 0 0;font-size:14px;font-weight:700}
 .lab-t{flex:1 1 100%;font-size:13px;font-weight:700}.lab-t em{font-style:normal;font-weight:400;color:#5b6b63;margin-left:4px}.lab-b{display:flex;flex-wrap:wrap;gap:6px}.lab-sel{font-size:13px;padding:6px;border-radius:8px;border:1px solid #c9d3cd}
 .road .guide{margin:6px 0 0}.road .guide summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}.road .guide summary em{font-size:11px;color:#8a978f;font-style:normal}
 .road .guide .cue{margin:8px 0 4px;font-weight:700;color:var(--brand)}.road .guide p,.road .guide ol{font-size:13px;margin:4px 0;color:#3c4b44}.road .guide ol{padding-left:18px}
@@ -424,7 +425,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="card">
     <h2>판정 정확도 (내가 확인한 샷)</h2>
     <p class="muted" id="labInfo" style="margin:0 0 8px"></p>
-    <p class="hint" style="margin:0 0 8px">결과 화면에서 샷을 눌러 '판정이 맞나요?'에 답하면 여기에 쌓여요. 30구쯤 모이면 기준을 다시 잡을 수 있어요.</p>
+    <p class="hint" style="margin:0 0 8px">결과 화면의 '공이 어디로 갔나요?'나, 샷을 눌러 나오는 '판정이 맞나요?'에 답하면 여기에 쌓여요. 30구쯤 모이면 기준을 다시 잡을 수 있어요.</p>
     <p class="hint" style="margin:0 0 8px">답은 이 폰에만 저장돼요. 개발자에게 알려 주려면 '정답 파일 보내기'로 카카오톡 나에게·구글 드라이브·메일로 보내세요.</p>
     <button class="btn" id="labCsv">정답 파일 보내기</button>
   </div>
@@ -444,7 +445,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 72e24a6d</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 dd1622ae</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -508,6 +509,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=72e24a6d"></script>
+<script type="module" src="app.js?v=dd1622ae"></script>
 </body>
 </html>
