@@ -1,9 +1,10 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=758113d7";
-import { findRallies, clock } from "./rally.js?v=758113d7";
-import { findByVideo, combine } from "./rally_vision.js?v=758113d7";
-import { openCoach } from "./coach.js?v=758113d7";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=758113d7";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=72e24a6d";
+import { findRallies, clock } from "./rally.js?v=72e24a6d";
+import { findByVideo, combine } from "./rally_vision.js?v=72e24a6d";
+import { openCoach } from "./coach.js?v=72e24a6d";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=72e24a6d";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=72e24a6d";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -124,6 +125,8 @@ async function pickFiles(all, input) {
   $("go").disabled = !picked.length;
   $("angle").hidden = true; $("dupe").hidden = true;
   if (picked.length) checkDupe(picked, mode());
+  keepFiles(picked, [...items.map(x => x.vfile), match && match.file, ...(busy ? working : [])].filter(Boolean));  // 분석 도중 폰이 읽기 권한을 거둬도 되게 임시 사본 (keep.js)
+  for (const f of picked) cantRead(f).then(bad => { if (bad && picked.includes(f) && !busy) { $("fileInfo").textContent = "이 영상을 읽지 못했어요. 다시 골라 주세요."; toast(readMsg(f)); } });
   if (picked.length && mode() === "clips") checkAngle(picked[0], $("angle"));
 }
 $("go").onclick = () => { if (!picked.length) return; stopAngle(); mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
@@ -159,7 +162,7 @@ async function checkDupe(files, md) {
       const old = (await Promise.all(ss[0].clipKeys.map(k => libGet("clips", k)))).some(h => h && h.D && airOld(h.D)); if (my !== dupeRun) return;
       el.innerHTML = `<b>이미 분석한 경기 영상이에요</b><span>랠리 ${ss[0].clipKeys.length}개 결과가 있어요. '랠리 찾기'를 누르면 랠리를 다시 고를 수 있고, 이미 분석한 랠리는 건너뛰어요.</span>
         <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">지난 결과 보기</button></div>${old ? `<label class="check" style="margin:10px 0 0;font-weight:400"><input type="checkbox" id="redoAll"><span>이미 분석한 랠리도 다시 분석하기 (공 속도와 구질이 나와요)</span></label>` : ""}`;
-      $("dupeOpen").onclick = () => { el.hidden = true; openStored(ss[0], f); };
+      $("dupeOpen").onclick = () => { el.hidden = true; openStored(ss[0], keptNow(f)); swapKept(f); };
     }
     el.hidden = false;
   } catch (e) { console.warn("이미 분석한 영상 확인 실패", e); }
@@ -327,12 +330,19 @@ const fileURLs = new Map();
 const urlOf = (f) => { if (!fileURLs.has(f)) fileURLs.set(f, f.url || URL.createObjectURL(f.file || f)); return fileURLs.get(f); };
 const kindsTxt = (D) => { const k = {}; D.shots.forEach(s => k[s.kind] = (k[s.kind] || 0) + 1); return Object.entries(k).map(([a, b]) => `${a} ${b}`).join(" · "); };
 
+// 임시 사본을 기다림 (고르자마자 만들기 시작해서 대개 바로 끝남). 멈추기를 누르면 나감
+const getKept = (f, i = 0, N = 1) => kept(f, (p) => { if (stop) throw new Error(STOPPED); status(`${N > 1 ? `${i + 1}/${N} · ` : ""}영상 가져오는 중… ${Math.round(p * 100)}%`); });
+// 저장된 결과를 바로 연 경우: 사본이 다 되면 재생용 영상을 사본으로 바꿈
+function swapKept(f) { kept(f).then(k => { if (k !== f) for (const x of items) if (x.vfile === f) { x.vfile = k; x.url = urlOf(k); x.V = null; } }).catch(() => {}); }
+let working = [];  // 지금 분석하는 영상들 (그 사이 다른 영상을 골라도 사본을 지우지 않게)
+const errMsg = (e, f) => isReadErr(e) ? readMsg(f) : e.message;
+
 let gpuLost = false;  // 화면을 끈 동안 브라우저가 GPU를 회수하면 GPU 계산이 실패할 수 있음 → 그 영상부터 CPU로 다시 (느리지만 계속됨)
 async function analyzeInto(V, name, i, N, extra = {}) {
   const dg = Q.get("cpu") || gpuLost ? "CPU" : settings.delegate;
   try { return await analyzeOnce(V, name, i, N, extra, dg); }
   catch (e) {
-    if (e.message === STOPPED || dg === "CPU") throw e;
+    if (e.message === STOPPED || dg === "CPU" || isReadErr(e)) throw e;
     console.warn("GPU 분석 실패 → CPU로 다시", e); gpuLost = true;
     return await analyzeOnce(V, name, i, N, extra, "CPU");
   }
@@ -359,6 +369,7 @@ function keep(D, V, url, label, sub, vfile = null, seg = null) {
 }
 
 async function runClips(files, force = false) {
+  working = files;
   await startWork("분석 준비 중");
   analyzed = 0;
   items = []; match = null; title = files.length > 1 ? `${new Date().toISOString().slice(0, 10)} 영상 ${files.length}개` : "";
@@ -366,12 +377,12 @@ async function runClips(files, force = false) {
   sessKey = "clips:" + files.map(f => f.name).sort().join("|");
   const dates = [];
   for (let i = 0; i < files.length && !stop; i++) {
-    const f = files[i], name = f.name.replace(/\.[^.]+$/, "");
+    const f0 = files[i], name = f0.name.replace(/\.[^.]+$/, "");
     try {
+      const old = force ? null : await libGet("clips", clipKey(f0)).catch(() => null), f = old ? keptNow(f0) : await getKept(f0, i, files.length);
       const V = await openVideo(f);
       dates.push(videoDate(f.name, f.lastModified, V.created));
-      const old = force ? null : await libGet("clips", clipKey(f)).catch(() => null);
-      if (old) { keep({ ...old.D }, V, urlOf(f), name, old.sub, f); setBar((i + 1) / files.length); status(`이미 분석한 영상 ${i + 1}/${files.length}`); continue; }
+      if (old) { keep({ ...old.D }, V, urlOf(f), name, old.sub, f); setBar((i + 1) / files.length); status(`이미 분석한 영상 ${i + 1}/${files.length}`); if (f === f0) swapKept(f0); continue; }
       const D = await analyzeInto(V, name, i, files.length);
       keep(D, V, urlOf(f), name, `${(D.n / D.fps).toFixed(0)}초`, f);
       analyzed++; clipSave(items[items.length - 1]);
@@ -379,7 +390,7 @@ async function runClips(files, force = false) {
       if (files.length > 1) savePartial(files.length);
     } catch (e) {
       if (e.message === STOPPED) break;
-      console.error(e); items.push({ label: name, err: e.message });
+      console.error(e); items.push({ label: name, err: errMsg(e, f0) });
     }
   }
   if (dates.length) sessDate = dates.sort()[0];
@@ -411,7 +422,9 @@ let match = null;  // { V, file, stem, segs, dur, dropped }
 async function findMatch(f, by = "auto") {
   await startWork("랠리 찾는 중", false);
   $("rallyCard").hidden = true; $("results").hidden = true; $("prev").pause(); $("prev").hidden = true;
+  const f0 = f; working = [f0];
   try {
+    f = await getKept(f0);
     const V = await openVideo(f);
     status("랠리 찾는 중…");
     const mk = "m:" + fileId(f);  // 같은 경기 영상이면 랠리 찾기도 다시 안 함
@@ -422,7 +435,7 @@ async function findMatch(f, by = "auto") {
         try {
           snd = await findRallies(V, { onStatus: status, onProgress: (p) => { if (stop) throw new Error(STOPPED); setBar(p); } });
           libPut("clips", mk, { segs: snd.segs, dur: snd.dur, dropped: snd.dropped, hits: snd.hits, savedAt: Date.now() }).catch(e => console.warn(e));
-        } catch (e) { if (e.message === STOPPED) throw e; console.warn("소리를 못 읽음 → 화면으로 찾기", e); }
+        } catch (e) { if (e.message === STOPPED || isReadErr(e)) throw e; console.warn("소리를 못 읽음 → 화면으로 찾기", e); }
       }
       if (snd && snd.segs.length) r = snd;
     }
@@ -435,7 +448,7 @@ async function findMatch(f, by = "auto") {
   } catch (e) {
     endWork(false);
     if (match && match.file === f) showRallies();  // 다시 찾다가 멈추면 앞에 찾은 목록 그대로
-    if (e.message !== STOPPED) { console.error(e); alert("랠리를 찾지 못했어요: " + e.message); }
+    if (e.message !== STOPPED) { console.error(e); alert("랠리를 찾지 못했어요: " + errMsg(e, f0)); }
   }
 }
 // 화면에서 내 스윙 찾기. 영상을 끝까지 봐야 해서 오래 걸림 → 남은 시간 표시, 결과 저장.
@@ -458,7 +471,7 @@ async function findOnScreen(V, key, snd) {
     const dg = Q.get("cpu") || gpuLost ? "CPU" : settings.delegate;
     try { r = await run(dg); }
     catch (e) {
-      if (e.message === STOPPED || dg === "CPU") throw e;
+      if (e.message === STOPPED || dg === "CPU" || isReadErr(e)) throw e;
       console.warn("GPU 실패 → CPU로 다시", e); gpuLost = true; r = await run("CPU");
     }
     libPut("clips", key, { ...r, savedAt: Date.now() }).catch(e => console.warn(e));
@@ -527,7 +540,7 @@ $("goRally").onclick = async () => {
       savePartial(sel.length);
     } catch (e) {
       if (e.message === STOPPED) break;
-      console.error(e); items.push({ label: `랠리 ${no}`, err: e.message });
+      console.error(e); items.push({ label: `랠리 ${no}`, err: errMsg(e, match.file) });
     }
   }
   finish();
