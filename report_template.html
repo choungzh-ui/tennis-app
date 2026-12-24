@@ -587,6 +587,7 @@ const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "�
 //    20구가 +0.14~+0.33, 그 사이 +0.06 이하만 있음 → 0.10. 눈으로 본 경기 랠리24·손 편집 3번 백핸드는 실제 슬라이스.
 //    선수가 화면 밖으로 나가며 엉뚱한 곳을 잡은 경우(경기 랠리30)를 빼려고 두 시점의 골반이 0.5H 넘게 튀면 판정 안 함.
 //  - 서브/스매시: 그 영상의 첫 샷이면 서브, 아니면 스매시 (랠리 클립은 첫 타구음 2.5초 전부터 시작).
+//    한 손 백핸드는 cutDrop으로 따로(12/24).
 //  - 양손/한손 백핸드: twoHands — 접촉 앞뒤 두 손목 거리의 중앙값 < 0.12H면 양손.
 //  - 발리·드롭샷: 자동 판별 안 함(직접 고르기만).
 const SLICE_DROP = 0.10;
@@ -612,10 +613,26 @@ function refineKind(s0) {
     return !prev.length || sec(c) - sec(Math.max(...prev)) > SERVE_GAP ? "서브" : "스매시";
   }
   if (k !== "포핸드" && k !== "백핸드") return k;
+  const two = k === "백핸드" && twoHands(c);
+  if (k === "백핸드" && !two) { const d = cutDrop(c); return d != null && d >= CUT_DROP ? "슬라이스" : "한손 백핸드"; }
   const drop = wristDrop(c);
   if (drop != null && drop >= SLICE_DROP) return "슬라이스";
-  if (k === "포핸드") return "포핸드";
-  return twoHands(c) ? "양손 백핸드" : "한손 백핸드";
+  return two ? "양손 백핸드" : "포핸드";
+}
+// 한 손 백핸드의 슬라이스 (2026-12-24, 사용자 '한 손 슬라이스가 한손 백핸드로 나오는 것도 고쳐줘'):
+// 손 높이(골반 기준)의 중앙값을 맞히기 전(0.25~0.05초 전)과 맞힌 뒤(0.03~0.15초 뒤)로 비교해 0.03H 이상 내려갔으면 슬라이스.
+// wristDrop은 한 프레임씩만 봐서 손목이 몸에 가리면(뒷모습) 못 재고, 한 프레임이 튀면 드라이브가 슬라이스가 됐음.
+// 사진으로 답을 정한 128구: 슬라이스 0.072H 이상, 드라이브 −0.029H 이하 (공을 못 찾아 접촉이 틀린 1구 빼고).
+const CUT_DROP = 0.03;
+function cutDrop(c) {
+  const t = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, a = [], b = [];
+  for (let f = Math.max(0, c - Math.ceil(0.5 * D.fps)); f < D.n && f <= c + Math.ceil(0.3 * D.fps); f++) {
+    const s = t(f) - t(c), A = s >= -0.25 && s <= -0.05, B = s >= 0.03 && s <= 0.15;
+    if (!A && !B) continue;
+    const w = pt(f, h + "_wr"), l = pt(f, "l_hip"), r = pt(f, "r_hip");
+    if (w && l && r) (A ? a : b).push(((l[1] + r[1]) / 2 - w[1]) / Hs(c));
+  }
+  return a.length > 2 && b.length > 2 ? median(a) - median(b) : null;
 }
 // 양손/한손 = 접촉 0.15초 전 ~ 0.3초 뒤 두 손목 거리의 중앙값이 0.12H 안이면 양손 (2026-12-24, 사용자 '한 손 양손 백핸드 헷갈리는 것도 고쳐줘').
 // 전에는 접촉 한 프레임만 봐서 라켓이 흐린 순간 손목 하나를 놓치면 뒤집혔음. 양손은 친 뒤에도 붙어 있고 한 손은 벌어짐. 사진으로 답을 정한 278구: 틀림 24 → 0.
