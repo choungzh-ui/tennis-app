@@ -587,7 +587,7 @@ const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "�
 //    20구가 +0.14~+0.33, 그 사이 +0.06 이하만 있음 → 0.10. 눈으로 본 경기 랠리24·손 편집 3번 백핸드는 실제 슬라이스.
 //    선수가 화면 밖으로 나가며 엉뚱한 곳을 잡은 경우(경기 랠리30)를 빼려고 두 시점의 골반이 0.5H 넘게 튀면 판정 안 함.
 //  - 서브/스매시: 그 영상의 첫 샷이면 서브, 아니면 스매시 (랠리 클립은 첫 타구음 2.5초 전부터 시작).
-//  - 양손/한손 백핸드: 접촉 때 두 손목 거리 < 0.12H면 양손 (analyze.py classify와 같은 기준).
+//  - 양손/한손 백핸드: twoHands — 접촉 앞뒤 두 손목 거리의 중앙값 < 0.12H면 양손.
 //  - 발리·드롭샷: 자동 판별 안 함(직접 고르기만).
 const SLICE_DROP = 0.10;
 const SERVE_GAP = 5;  // 초, refineKind 서브/스매시
@@ -615,8 +615,18 @@ function refineKind(s0) {
   const drop = wristDrop(c);
   if (drop != null && drop >= SLICE_DROP) return "슬라이스";
   if (k === "포핸드") return "포핸드";
-  const a = pt(c, h + "_wr"), b = pt(c, o + "_wr");
-  return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.12 * Hs(c) ? "양손 백핸드" : "한손 백핸드";
+  return twoHands(c) ? "양손 백핸드" : "한손 백핸드";
+}
+// 양손/한손 = 접촉 0.15초 전 ~ 0.3초 뒤 두 손목 거리의 중앙값이 0.12H 안이면 양손 (2026-12-24, 사용자 '한 손 양손 백핸드 헷갈리는 것도 고쳐줘').
+// 전에는 접촉 한 프레임만 봐서 라켓이 흐린 순간 손목 하나를 놓치면 뒤집혔음. 양손은 친 뒤에도 붙어 있고 한 손은 벌어짐. 사진으로 답을 정한 278구: 틀림 24 → 0.
+function twoHands(c) {
+  const t = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, v = [];
+  for (let f = Math.max(0, c - Math.ceil(0.3 * D.fps)); f < D.n && f <= c + Math.ceil(0.6 * D.fps); f++) {
+    if (t(f) < t(c) - 0.15 || t(f) > t(c) + 0.3) continue;
+    const a = pt(f, h + "_wr"), b = pt(f, o + "_wr");
+    if (a && b) v.push(Math.hypot(a[0] - b[0], a[1] - b[1]) / Hs(c));
+  }
+  return v.length > 0 && median(v) < 0.12;
 }
 // 예전 리포트에서 고친 종류 이름(백핸드, 서브/스매시)을 새 이름으로
 const oldKind = (k, auto) => k === "백핸드" ? (isBH(auto) ? auto : "양손 백핸드") : k === "서브/스매시" ? (auto === "서브" || auto === "스매시" ? auto : "서브") : k;
