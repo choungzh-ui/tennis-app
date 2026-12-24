@@ -1,11 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=58422ebf";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=58422ebf";
-import * as A from "./analysis.js?v=58422ebf";
-import * as B from "./ball.js?v=58422ebf";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=58422ebf";
-import * as F from "./flight.js?v=58422ebf";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=81ae8fbe";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=81ae8fbe";
+import * as A from "./analysis.js?v=81ae8fbe";
+import * as B from "./ball.js?v=81ae8fbe";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=81ae8fbe";
+import * as F from "./flight.js?v=81ae8fbe";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -29,7 +29,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=58422ebf", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=81ae8fbe", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");

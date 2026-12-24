@@ -1,9 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=58422ebf";
-import { findRallies, clock } from "./rally.js?v=58422ebf";
-import { findByVideo, combine } from "./rally_vision.js?v=58422ebf";
-import { openCoach } from "./coach.js?v=58422ebf";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=58422ebf";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=81ae8fbe";
+import { findRallies, clock } from "./rally.js?v=81ae8fbe";
+import { findByVideo, combine } from "./rally_vision.js?v=81ae8fbe";
+import { openCoach } from "./coach.js?v=81ae8fbe";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=81ae8fbe";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -88,17 +88,28 @@ homeCards(); welcome();
 
 // ---------- 영상 고르기 ----------
 const mode = () => document.querySelector("input[name=mode]:checked").value;
-let picked = [];
+let picked = [], pickRun = 0;
+// 안드로이드: 크롬은 영상 형식만 요청하면 갤러리 앱 대신 '사진 선택' 창을 띄움. 다른 형식을 하나 섞으면 앱 고르는 창(갤러리·내 파일·구글 포토)이 나옴 (2026-12-24, 크롬 소스 SelectFileDialog.java로 확인)
+//  웹페이지가 갤러리 앱을 콕 집어 열 수는 없음. 예전 창은 아래 '최근 영상에서 바로 고르기'(file2)로 남겨 둠. 아이폰·PC는 그대로.
+const ANDROID = /Android/i.test(navigator.userAgent);
+const pickHint = () => mode() === "match" ? `${ANDROID ? "누른 다음 '갤러리'를 고르고, " : ""}경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)` : ANDROID ? "누른 다음 '갤러리'를 고르세요 (여러 개 가능)" : "갤러리에서 고르세요 (여러 개 가능)";
+if (ANDROID) { $("file").accept = "video/*,application/x-tennis-gallery"; $("recent").hidden = false; }
+$("fileInfo").textContent = pickHint();
 document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
   document.querySelectorAll(".mode").forEach(m => m.classList.toggle("on", m.contains(document.querySelector("input[name=mode]:checked"))));
-  $("file").multiple = mode() === "clips";
+  $("file").multiple = $("file2").multiple = mode() === "clips";
   $("go").textContent = mode() === "clips" ? "분석 시작" : "랠리 찾기";
-  $("fileInfo").textContent = mode() === "clips" ? "갤러리에서 고르세요 (여러 개 가능)" : "경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)";
-  picked = []; $("file").value = ""; $("dropTxt").textContent = "영상 고르기"; $("go").disabled = true;
+  $("fileInfo").textContent = pickHint(); pickRun++;
+  picked = []; $("file").value = $("file2").value = ""; $("dropTxt").textContent = "영상 고르기"; $("go").disabled = true;
 });
-$("file").onchange = () => {
-  picked = [...$("file").files];
-  if (mode() === "match") picked = picked.slice(0, 1);
+$("file").onchange = $("file2").onchange = async (ev) => {
+  const all = [...ev.target.files], vids = all.filter(f => !f.type || f.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(f.name));  // 갤러리 앱은 사진도 보여 줄 수 있음
+  if (!all.length) return;  // 고르지 않고 닫음: 앞에서 고른 것 그대로
+  if (vids.length < all.length) toast(vids.length ? `사진 ${all.length - vids.length}개는 빼고 영상만 골랐어요.` : "영상만 분석할 수 있어요. 영상을 골라 주세요.");
+  if (!vids.length) { ev.target.value = ""; return; }
+  const my = ++pickRun, got = await sameNames(mode() === "match" ? vids.slice(0, 1) : vids);
+  if (my !== pickRun) return;
+  picked = got;
   const mb = picked.reduce((a, f) => a + f.size, 0) / 1e6;
   $("dropTxt").textContent = picked.length ? (picked.length === 1 ? picked[0].name : `영상 ${picked.length}개`) : "영상 고르기";
   $("fileInfo").textContent = picked.length ? `${mb >= 1000 ? (mb / 1000).toFixed(1) + "GB" : mb.toFixed(0) + "MB"} · 다시 누르면 바꿀 수 있어요` : "";
@@ -108,6 +119,15 @@ $("file").onchange = () => {
   if (picked.length && mode() === "clips") checkAngle(picked[0], $("angle"));
 };
 $("go").onclick = () => { if (!picked.length) return; angleRun++; mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
+
+// 같은 영상도 고르는 창에 따라 이름이 다르게 올 수 있음(추정) → 분석한 적 있는 영상과 크기가 바이트까지 같으면 그때 이름으로 바꿔 같은 영상으로 봄 (2026-12-24)
+async function sameNames(files) {
+  try {
+    const db = await lastDB(), keys = await new Promise((ok, no) => { const r = db.transaction("clips").objectStore("clips").getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const ids = keys.map(k => String(k).slice(2).split("|")), names = new Set(ids.map(q => q[0] + "|" + q[1])), bySize = new Map(ids.map(q => [+q[1], q[0]]));
+    return files.map(f => f.size < 1e5 || names.has(fileId(f)) || !bySize.has(f.size) ? f : new File([f], bySize.get(f.size), { type: f.type, lastModified: f.lastModified }));
+  } catch (e) { console.warn("같은 영상 확인 실패", e); return files; }
+}
 
 // ---------- 이미 분석한 영상 (2026-12-20, 사용자 요청 '같은 파일이면 다시 분석하지 말고 결과를 보여 줘') ----------
 // 같은 파일 = 파일 이름 + 크기. 영상(랠리)마다 결과를 IndexedDB `clips`에 저장하고, 분석할 때 저장된 것은 건너뜀.

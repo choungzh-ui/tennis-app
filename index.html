@@ -51,7 +51,8 @@ main{max-width:620px;margin:0 auto;padding:12px 14px 40px}
 .mode span{font-size:13px;color:var(--muted);display:block}
 .mode.on{border-color:var(--brand2);background:#f0f7f2;box-shadow:inset 0 0 0 1px var(--brand2)}
 .drop{display:block;border:2px dashed #b7c2ba;border-radius:12px;padding:20px 14px;text-align:center;cursor:pointer;background:#fafbf9}
-.drop input{display:none}
+.drop input,.recent input{display:none}
+.recent{display:block;text-align:center;padding:12px 8px 4px;font-size:14px;color:var(--brand);text-decoration:underline;cursor:pointer}.recent[hidden]{display:none}
 .drop .big{font-weight:700;color:var(--brand)}
 .drop small{display:block;color:var(--muted);margin-top:4px;font-size:13px;word-break:break-all}
 button{font:inherit;cursor:pointer}
@@ -303,6 +304,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     </div>
     <label class="drop" id="drop"><input type="file" id="file" accept="video/*,.mp4,.mov" multiple>
       <span class="big" id="dropTxt">영상 고르기</span><small id="fileInfo">갤러리에서 고르세요 (여러 개 가능)</small></label>
+    <label class="recent" id="recent" hidden><input type="file" id="file2" accept="video/*" multiple>앱을 고르지 않고 최근 영상에서 바로 고르기</label>
     <div class="angle" id="dupe" hidden></div>
     <div class="angle" id="angle" hidden></div>
     <button class="btn pri" id="go" disabled>분석 시작</button>
@@ -439,7 +441,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 58422ebf</span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 81ae8fbe</span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -503,6 +505,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=58422ebf"></script>
+<script type="module" src="app.js?v=81ae8fbe"></script>
 </body>
 </html>
