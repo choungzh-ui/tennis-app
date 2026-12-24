@@ -2,7 +2,7 @@
 const FOCAL = 0.79, TH = Array.from({ length: 180 }, (_, i) => i * Math.PI / 180), CT = TH.map(Math.cos), ST = TH.map(Math.sin);
 const med = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // 파이썬 round와 같게 (0.5는 짝수로)
-const shrink = (W, H) => { const v = Math.max(W, H) / 960, f = Math.floor(v), d = v - f; return Math.max(1, d > 0.5 || (d === 0.5 && f % 2) ? f + 1 : f); };
+export const shrink = (W, H) => { const v = Math.max(W, H) / 960, f = Math.floor(v), d = v - f; return Math.max(1, d > 0.5 || (d === 0.5 && f % 2) ? f + 1 : f); };
 
 export const sampleFrames = (n) => new Set([0, 1, 2, 3, 4].map(i => Math.min(n - 1, Math.floor(n * (1 + 2 * i) / 10))));
 
@@ -24,7 +24,7 @@ export function linePoints(rgba, W, H) {
 }
 
 // 긴 직선들 [[nx, ny, d, 점 수, 가장 위 점 y]], nx·x + ny·y = d
-function courtLines(X, Y, nmax = 8) {
+export function courtLines(X, Y, nmax = 8) {
   const n = X.length, used = new Uint8Array(n), out = [];
   for (let it = 0; it < nmax; it++) {
     let idx = []; for (let i = 0; i < n; i++) if (!used[i]) idx.push(i);

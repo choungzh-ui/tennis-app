@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=f961c92f";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=f69ec3e0";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -52,7 +52,7 @@ export function makeEntry(sess) {
   return {
     // saved = 처음 분석한 때(결과를 다시 열거나 다시 채점해도 순서가 안 바뀌게). rule = 채점 기준(리포트 양식), sd = 샷 점수 흩어짐, bad = 고칠 점 수, pics = 항목별 못 한·잘한 장면
     key: sess.key, date: sess.date, saved: old ? old.saved : new Date().toISOString(), rule: sess.rule || "", sd: sc.length > 2 ? +Math.sqrt(sc.reduce((a, b) => a + (b - mean) ** 2, 0) / (sc.length - 1)).toFixed(1) : null, bad, pics: picsOf(sess), title: sess.title, clips: S.nClips, shots: S.nShots, scored: S.nScored,
-    avg: S.avg, grade: S.grade,
+    avg: S.avg, grade: S.grade, air: (S.air || []).reduce((a, k) => a + k.n, 0),  // air = 친 공을 계산한 샷 수
     bh: { pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok, total: S.bhSpacing.total },
     sp: { pct: S.spacing.pct, n: S.spacing.n },
     top: S.top.map(x => ({ id: x.id, title: x.title, avg: x.avg })),
@@ -400,6 +400,7 @@ export function renderSession(sess, hooks) {
       <button class="btn sm" id="tSave">이 과제로 정하기</button></details></div>
     ${S.kinds && S.kinds.length ? `<div class="card"><div class="eyebrow">샷 종류별 점수</div><ul class="kinds">${S.kinds.map(k => `<li><span>${esc(k.kind)}</span><span class="bar"><i class="${clsOf(k.avg)}" style="width:${k.avg || 0}%"></i></span><b class="${clsOf(k.avg)}">${k.avg == null ? "–" : k.avg + "점"}</b><em>${k.scored}/${k.n}구</em></li>`).join("")}</ul>
       <p class="hint" style="margin:6px 0 0">종류마다 보는 항목이 달라요. 서브는 토스 팔·트로피 자세·타점 높이·무릎·마무리, 슬라이스는 거리·높이·무릎을 봐요.</p></div>` : ""}
+    ${airHTML(S)}
     <div class="card"><div class="eyebrow">잘한 점</div>${ptList(S.goods, "g", "✓")}<div class="eyebrow" style="margin-top:12px">고칠 점</div>${ptList(S.bads, "r", "!")}</div>
     ${proHTML(S)}
     ${plan.map(drillHTML).join("")}
@@ -426,6 +427,15 @@ export function renderSession(sess, hooks) {
     if (!sel.length || sel.length > 2) { alert("과제는 1~2개 골라 주세요."); return; }
     const s = taskState(); s.cur = sel; s.keep = []; setTaskState(s); renderSession(sess, hooks);
   };
+}
+
+// 친 공 (2026-12-24): 종류마다 속도(보통·최고), 구질, 들어갔는지. 값은 리포트가 준 S.air 그대로
+function airHTML(S) {
+  const A = S.air || []; if (!A.length) return "";
+  const SP = ["탑스핀", "플랫", "슬라이스"], RS = [["in", "들어감", "g"], ["net", "네트", "r"], ["long", "길게", "r"], ["wide", "옆으로", "r"]], unsure = A.reduce((a, k) => a + k.n - RS.reduce((b, r) => b + (k.res[r[0]] || 0), 0), 0);
+  return `<div class="card"><div class="eyebrow">친 공</div>${A.map(k => `<div class="air"><div class="spread"><b>${esc(k.kind)}</b><span><b class="kmh">${k.kmh}</b> km/h <em>${k.n > 1 ? `최고 ${k.max} · ` : ""}${k.n}구</em></span></div>
+      <div class="chips">${SP.filter(t => k.spin[t]).map(t => `<span>${t} ${k.spin[t]}</span>`).join("")}${RS.filter(r => k.res[r[0]]).map(r => `<span class="${r[2]}">${r[1]} ${k.res[r[0]]}</span>`).join("")}</div></div>`).join("")}
+    <p class="hint" style="margin:8px 0 0">속도는 친 직후 속도예요. 속도계로 잰 값이 아니라서 조금 다를 수 있어요. 네트에 걸리거나 나간 샷은 점수가 깎여요.${unsure ? ` ${unsure}구는 라인이나 네트에 아슬아슬해서 정하지 않았어요.` : ""}</p></div>`;
 }
 
 // 선수와 비교 (2026-12-24): 값·선수 숫자는 리포트가 준 S.pro 그대로. 초록 띠 = 선수들 값, 점 = 나(중간값)
@@ -458,6 +468,7 @@ function openShot(x, hooks) {
   if (!x) return;
   const el = $("shotSheet"), src = hooks.shotImg(x.ci, x.i), ic = { g: "✓", r: "!", n: "·" };
   el.innerHTML = `<div class="grab"></div><div class="spread" style="margin-bottom:8px"><div><b style="font-size:18px">${esc(x.kind)}</b> <span class="${clsOf(x.score)}" style="font-weight:800">${x.score == null ? "점수 없음" : x.score + "점"}</span> <span class="hint">${esc(x.grade || "")} · ${esc(x.t)}</span></div><button class="btn sm" data-close>닫기</button></div>
+    ${x.m.air ? `<div class="chips" style="margin:0 0 10px"><span>시속 ${x.m.air.kmh}km</span>${x.m.air.spin ? `<span>${esc(x.m.air.spin)}</span>` : ""}${x.m.air.res ? `<span class="${x.m.air.res === "in" ? "g" : "r"}">${esc(x.m.air.txt.split(" · ").pop())}</span>` : ""}</div>` : ""}
     ${src ? `<img class="big" src="${src}" alt="공 맞힌 순간">` : ""}
     <video id="shotVid" playsinline muted controls hidden></video>
     <div class="row" style="margin:10px 0"><button class="btn" id="shotCoach" style="flex:1">▶ 코칭 보며 재생</button><button class="btn" id="shotPlay" style="flex:1">0.5배속만</button><button class="btn" id="shotFix" style="flex:1">자세히 · 고치기</button></div>

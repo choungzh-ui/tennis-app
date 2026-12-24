@@ -26,7 +26,8 @@ export function grayAndYellow(rgba, w, h) {
 }
 
 // 프레임 f의 공 후보 [(x, y, area)] (ball_blobs). g0,g1,g2 = f-2, f, f+2 회색, col = f의 노란색
-export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx) {
+// big = 공 크기 위쪽 한계(px², 카메라로 다가오는 공용, 2026-12-24)
+export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx, big = 0) {
   const n = w * h, mo = new Uint8Array(n);
   for (let p = 0; p < n; p++) mo[p] = Math.abs(g1[p] - g0[p]) > 15 && Math.abs(g1[p] - g2[p]) > 15 ? 1 : 0;
   // 3×3 팽창 후 노란색과 AND
@@ -41,7 +42,7 @@ export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx) {
   // 8방향 연결 덩어리. 순서는 OpenCV connectedComponents와 같게 = 덩어리가 처음 나오는 2×2 블록 순서(두 줄씩 훑음).
   // 궤적 잇기가 먼저 온 덩어리부터 하므로 순서가 다르면 다른 궤적이 됨 (무작위 그림 300장 전부 이 순서와 일치, 2026-12-19).
   const lab = new Int32Array(n), out = [], stack = [];
-  const amin = (0.02 * Hpx) ** 2, amax = (0.11 * Hpx) ** 2;
+  const amin = (0.02 * Hpx) ** 2, amax = big || (0.11 * Hpx) ** 2;
   let L = 0;
   const bw2 = (w + 1) >> 1;
   for (let p0 = 0; p0 < n; p0++) {

@@ -29,6 +29,7 @@ export function cmpRate(a, b) {
 // 평균 점수: 샷 점수 흩어짐(sd, 옛 기록에 없으면 15점으로 봄)으로 같은 방식
 export function cmpAvg(a, b) {
   if (!a || !b || a.avg == null || b.avg == null || !a.scored || !b.scored) return "none";
+  if (!!a.air !== !!b.air) return "none";  // 친 공(네트·아웃)을 본 기록과 못 본 기록은 점수 기준이 달라 비교하지 않음 (2026-12-24)
   const s = (x) => (x.sd || 15) ** 2 / x.scored;
   return a.scored < 3 || b.scored < 3 ? "same" : tier(b.avg - a.avg, Math.sqrt(s(a) + s(b)));
 }

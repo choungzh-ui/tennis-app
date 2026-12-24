@@ -1,10 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=f961c92f";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=f961c92f";
-import * as A from "./analysis.js?v=f961c92f";
-import * as B from "./ball.js?v=f961c92f";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=f961c92f";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=f69ec3e0";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=f69ec3e0";
+import * as A from "./analysis.js?v=f69ec3e0";
+import * as B from "./ball.js?v=f69ec3e0";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=f69ec3e0";
+import * as F from "./flight.js?v=f69ec3e0";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -28,7 +29,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=f961c92f", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=f69ec3e0", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -68,8 +69,8 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const nanRow = () => A.KP_NAMES.map(() => [NaN, NaN, NaN]);
   const state = { prev: null, lost: 0 }, tmp = document.createElement("canvas");
   let done = 0;
-  const netAt = sampleFrames(n), linePts = [];  // 코트 선 → 네트 방향(어깨 각도의 0°), 프레임 5장
-  const grab = (i, ctx) => { if (netAt.has(i)) linePts.push(linePoints(ctx.getImageData(0, 0, W, H).data, W, H)); };
+  const netAt = sampleFrames(n), linePts = [], grays = [];  // 코트 선 → 네트 방향(어깨 각도의 0°)·카메라 자리(친 공 계산), 프레임 5장
+  const grab = (i, ctx) => { if (!netAt.has(i)) return; const px = ctx.getImageData(0, 0, W, H).data; linePts.push(linePoints(px, W, H)); grays.push(B.grayAndYellow(px, W, H).gray); };
   if (pose) { pose.forEach((fr, i) => { P[i] = fr; Wd[i] = world ? world[i] : nanRow(); }); for await (const { i, ctx } of frames(V, (i) => netAt.has(i))) grab(i, ctx); }
   else for await (const { i, canvas, ctx } of frames(V)) {
     grab(i, ctx);
@@ -153,7 +154,28 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     shots.push({ contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind,
       ball, ball_auto: ball != null, ball_frame: ball ? c : null, a, b, box: A.cropBox(P, a, b, Hs[c], W, H), imgs: [] });
   }
-  await photos(V, shots);
+  // 친 뒤의 공 (2026-12-24, analyze.py flights와 같음): 코트 선으로 카메라 자리 → 샷마다 접촉 뒤 0.8초의 공 후보 → 속도·회전·네트 여유·떨어질 자리. 사진 만들 때 같이 읽음
+  const cam = shots.length ? F.calibrate(linePts, grays, medianY(P, [A.NI.l_an, A.NI.r_an]), W, H) : null;
+  grays.length = 0;
+  const foot = ["l", "r"].flatMap(s => ["an", "heel", "ft"].map(k => A.NI[`${s}_${k}`])), big = 3500 * (Math.max(W, H) / 1920) ** 2;
+  const FW = !cam ? [] : shots.map((s, i) => {
+    const c = s.contact, h = Hs[c], near = P.slice(Math.max(0, c - 3), c + 4).map(fr => foot.map(k => fr[k])).filter(a => a.every(p => fin(p[0]) && fin(p[1])));
+    const xy = s.ball || [wrXY[c][0], wrXY[c][1] - 0.2 * h];
+    if (!near.length || !xy.every(fin) || !s.ball && s.kind !== "서브/스매시") return null;
+    const m = (a) => { const b = a.sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
+    return { s, c, h, xy, feet: [m(near.map(a => a.reduce((t, p) => t + p[0], 0) / a.length)), m(near.map(a => Math.max(...a.map(p => p[1]))))],
+      roi: F.roiOf(cam, xy, h, W, H), a: Math.max(0, c - 1), b: Math.min(n - 3, c + Math.trunc(0.8 * fps), (i + 1 < shots.length ? shots[i + 1].contact : n) - 5) + 2, store: new Map(), blobs: {} };
+  }).filter(Boolean);
+  await photos(V, shots, FW.length ? { want: (i) => FW.some(x => i >= x.a && i <= x.b), on: async (i, ctx, frame) => {
+    for (const x of FW) if (i >= x.a && i <= x.b) {
+      const [x0, y0, x1, y1] = x.roi, w = x1 - x0, q = await roiRGBA(frame, V, ctx, x.roi);
+      x.store.set(i, B.grayAndYellow(q.data, w, y1 - y0));
+      const p = x.store.get(i - 4), m = x.store.get(i - 2);
+      if (p) { x.blobs[i - 2] = B.ballBlobs(p.gray, m.gray, x.store.get(i).gray, m.col, w, y1 - y0, x0, y0, x.h, big); x.store.delete(i - 4); }
+      if (i === x.b) x.store.clear();
+    }
+  } } : null);
+  for (const x of FW) x.s.flight = F.flight(cam, x.blobs, x.c, V.ts, x.xy, !!x.s.ball, x.feet, x.h, fps, W, H);
   const r1 = (x) => fin(x) ? Math.round(x * 10) / 10 : null;
   name = name || V.name.replace(/\.[^.]+$/, "");
   const D = {
@@ -162,7 +184,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     pose: P.map(fr => fr.map(p => [r1(p[0]), r1(p[1]), fin(p[2]) ? Math.round(p[2] * 100) / 100 : 0])),
     world: Wd.map(fr => fr.map(p => p.map(x => fin(x) ? Math.round(x * 1e4) / 1e4 : null))),
     speed: v.map(x => fin(x) ? Math.round(x * 100) / 100 : 0),
-    view, net, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
+    view, net, cam, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
     meta: { app: "web-2", delegate, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100 },
   };
   if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });
@@ -170,14 +192,16 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
 }
 
 // 샷 구간 사진만 잘라서 저장 (PC와 같이 360px JPEG). 종합 리포트에서 랠리 리포트를 열 때 다시 부른다.
-export async function photos(V, shots) {
+// also = {want(i), on(i, ctx, frame)}: 같은 읽기에서 다른 계산도 같이 (친 뒤의 공)
+export async function photos(V, shots, also = null) {
   log("사진 만드는 중…");
   const need = new Map();
   shots.forEach(s => { s.imgs = []; for (let f = s.a; f <= s.b; f++) need.set(f, (need.get(f) || []).concat([s])); });
   const out = document.createElement("canvas"); out.width = out.height = 360;
   const oc = out.getContext("2d");
-  if (need.size) for await (const { i, canvas } of frames(V, (i) => need.has(i))) {
-    for (const s of need.get(i)) {
+  if (need.size || also) for await (const { i, canvas, ctx, frame } of frames(V, (i) => need.has(i) || !!also && also.want(i), !!also)) {
+    if (also && also.want(i)) await also.on(i, ctx, frame);
+    for (const s of need.get(i) || []) {
       const [x0, y0, w, h] = s.box;
       oc.drawImage(canvas, x0, y0, w, h, 0, 0, 360, 360);
       s.imgs[i - s.a] = out.toDataURL("image/jpeg", 0.72).split(",")[1];
