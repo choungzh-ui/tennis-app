@@ -1,10 +1,10 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=dd1622ae";
-import { findRallies, clock } from "./rally.js?v=dd1622ae";
-import { findByVideo, combine } from "./rally_vision.js?v=dd1622ae";
-import { openCoach } from "./coach.js?v=dd1622ae";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=dd1622ae";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=dd1622ae";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=50743155";
+import { findRallies, clock } from "./rally.js?v=50743155";
+import { findByVideo, combine } from "./rally_vision.js?v=50743155";
+import { openCoach } from "./coach.js?v=50743155";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=50743155";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=50743155";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);

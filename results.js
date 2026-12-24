@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=dd1622ae";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=50743155";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -58,7 +58,7 @@ export function makeEntry(sess) {
     top: S.top.map(x => ({ id: x.id, title: x.title, avg: x.avg })),
     goods: S.goods.slice(0, 3).map(g => g.t[0]), bads: S.bads.slice(0, 3).map(b => b.t[0]),
     yaw: median(S.yaw),
-    ck: checksOf(S),
+    ck: checksOf(S), lost: S.lost || null,  // lost = 과제 항목마다 잃은 점수의 합 (첫 과제 고르기)
   };
 }
 
@@ -79,7 +79,7 @@ function picsOf(sess) {
 // ---------- 과제와 졸업 (2026-12-19, 사용자 요청) ----------
 // 과제 = 지금 집중해서 고치는 1~2가지. 연습한 날 3번(그 과제를 5구 이상 판정한 날만) 연속 70% 이상 + 합쳐 25구면 '졸업' → 다음 과제를 추천.
 // 다음 과제 = 아직 안 해 본 항목 중 이번 영상 달성률이 가장 낮은 것. 직접 고를 수도 있음. 저장 = localStorage `tennis-tasks`.
-// 처음 쓰는 사람(저장된 과제·기록 없음)은 과제 없이 시작 → 첫 분석 결과로 달성률이 낮은 1~2개를 과제로 정함 (2026-12-19, 친구에게 공유).
+// 처음 쓰는 사람(저장된 과제·기록 없음)은 과제 없이 시작 → 분석 결과로 점수를 많이 잃는 1~2개를 과제로 정함 (firstTasks).
 // 기록은 있는데 과제를 저장한 적 없는 사람(이전 버전 사용자)은 거리(포·백)로 시작.
 // 리포트의 '과제 미달' 등급은 앱이 넘긴 현재 과제(RAW.tasks)로 매김. 우선순위 동점 순서(PRIORITY)는 그대로.
 const T_KEY = "tennis-tasks", GRAD_N = 3, GRAD_MIN = MIN_N, GRAD_SUM = 25;
@@ -154,7 +154,7 @@ const roadOn = () => !!levelInfo() && taskState().road;
 // 앱을 열 때 한 번만 봄: 분석하면 기록이 먼저 저장되므로 나중에 보면 처음 쓰는 사람도 기록이 있는 것처럼 보임
 const OLD_USER = (() => { try { return !localStorage.getItem("tennis-tasks") && JSON.parse(localStorage.getItem("tennis-history") || "[]").length > 0; } catch (e) { return false; } })();
 export function taskState() {
-  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur)) { const st = { cur: s.cur.filter(id => TASKS[id]), done: s.done || [], road: !!s.road, keep: s.keep || [] }; return s.cur.some(id => RETIRED[id]) ? retire(st, s.cur) : st; } } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(T_KEY) || "null"); if (s && Array.isArray(s.cur)) { const st = { cur: s.cur.filter(id => TASKS[id]), done: s.done || [], road: !!s.road, keep: s.keep || [], ...(s.trial ? { trial: s.trial } : {}) }; return s.cur.some(id => RETIRED[id]) ? retire(st, s.cur) : st; } } catch (e) {}
   if (OLD_USER) { const s = { cur: ["space"], done: [] }; setTaskState(s); return s; }  // 이전 버전 사용자
   return { cur: [], done: [] };  // 처음 쓰는 사람: 첫 분석 뒤 정함
 }
@@ -166,12 +166,16 @@ function retire(st, old) {
   setTaskState(st); return st;
 }
 export const curTasks = () => taskState().cur;
-// 첫 과제: 이번 영상에서 3구 이상 판정한 항목 중 목표 미만을 달성률 낮은 순으로 2개 (모두 목표 이상이면 가장 낮은 1개)
-function firstTasks(ck) {
-  if (levelInfo()) { const nx = nextRoad({ cur: [], done: [] }); if (nx) return [nx]; }  // 단계를 정했으면 로드맵 첫 과제 1개
-  const meas = ["space", "finish", "knee"].filter(id => ck[id] && ck[id].n >= 3 && ck[id].pct != null).sort((a, b) => ck[a].pct - ck[b].pct);
-  const low = meas.filter(id => ck[id].pct < GOAL).slice(0, 2);
-  return low.length ? low : meas.slice(0, 1);
+// 첫 과제 (2026-12-24 바꿈): 지금까지의 기록을 합쳐, 목표 미만인 항목 중 점수를 가장 많이 잃는 순으로 1~2개. 포·백이 FIRST_N구 모일 때까지는 임시(trial)라 분석할 때마다 다시 고름.
+//  이유: 샷 3구로 고르면 46%가 점수를 훨씬 덜 잃는 항목을 골랐고(랠리 354개), 15구를 모으면 15%. 한 번 정하면 졸업할 때까지 안 바뀌던 것도 문제였음.
+const FIRST_N = 15;
+function firstTasks(H) {
+  if (levelInfo()) { const nx = nextRoad({ cur: [], done: [] }); if (nx) return { ids: [nx], n: null }; }  // 단계를 정했으면 로드맵 첫 과제 1개
+  const R = comparable(H).filter(e => e.lost && e.lost.n), n = R.reduce((a, e) => a + e.lost.n, 0);
+  const all = ["space", "finish", "knee"].map(id => { const c = R.map(e => ckOf(e)[id]), k = c.reduce((a, x) => a + x.n, 0); return { id, lost: R.reduce((a, e) => a + (e.lost[id] || 0), 0), n: k, pct: k ? 100 * c.reduce((a, x) => a + okOf(x), 0) / k : null }; }).filter(x => x.n);
+  const bad = all.filter(x => x.lost > 0).sort((p, q) => q.lost - p.lost), low = bad.filter(x => x.pct < GOAL);
+  const pick = low.length ? low.slice(0, 2) : bad.length ? bad.slice(0, 1) : all.filter(x => x.n >= 3).sort((p, q) => p.pct - q.pct).slice(0, 1);
+  return { ids: pick.map(x => x.id), n };
 }
 // ---------- 성장 (2026-12-22, 사용자 '코칭으로 실력이 점차 느는 경험, 성취감'): 계산은 growth.js, 여기는 그리기 ----------
 const isDone = (id, st = taskState()) => st.done.some(d => d.id === id);
@@ -218,7 +222,7 @@ export function renderHomeTasks() {
   const goal = (id, k) => { const s = skillOf(id, H);
     return `<div class="goal"><div class="no">${k + 1}</div><div class="grow"><b>${esc(TASKS[id].label)}</b>${s.n ? `${k ? "" : stageBar(s)}<small class="gp">${nowTxt(s)}</small><small>${growTxt(s)}</small>` : `<small>${esc(TASKS[id].desc)}</small>`}<small>${esc(progTxt(gradProgress(id, H)))}</small></div></div>`; };
   box.innerHTML = (last && last.auto && H.length && last.date >= H[H.length - 1].date ? `<p class="hint" style="margin:0 0 6px">🎓 ${esc(labelOf(last.id))} 졸업! 다음 과제로 바꿨어요.${last.note ? " " + esc(last.note) + "." : ""}</p>` : "")
-    + (cur.length ? cur.map(goal).join("")
+    + (cur.length ? cur.map(goal).join("") + (st.trial ? `<p class="hint" style="margin:6px 0 0">아직 ${st.trial}구만 보고 고른 과제예요. ${FIRST_N}구가 모이면 확실히 정해져요.</p>` : "")
     : `<p class="hint" style="margin:0">아직 과제가 없어요. 첫 영상을 분석하면 가장 먼저 고칠 ${levelInfo() ? "1가지" : "1~2가지"}를 연습 과제로 정해 드려요.</p>`) + roadHTML(st);
   renderToday(H);
 }
@@ -332,7 +336,15 @@ export function renderSession(sess, hooks) {
   saveDrills(S.drills);
   const ck = checksOf(S);
   let st = taskState();
-  if (!st.cur.length) { const f = firstTasks(ck); if (f.length) { st = { cur: f, done: st.done }; setTaskState(st); sess.firstPick = true; } }
+  if (!st.cur.length || st.trial) {
+    const A = loadHistory(), f = firstTasks(A.some(e => e.key === sess.key) ? A : A.concat([makeEntry(sess)])), old = st.cur;
+    if (f.ids.length) {
+      const set = f.ids.join() !== old.join();
+      st = { ...st, cur: f.ids, trial: f.n != null && f.n < FIRST_N ? Math.max(1, f.n) : undefined }; setTaskState(st);
+      sess.firstPick = st.trial ? `아직 포핸드·백핸드 ${f.n}구만 보고 고른 첫 과제예요. ${FIRST_N}구가 모일 때까지는 더 맞는 과제로 바뀔 수 있어요.` : f.n != null ? `지금까지 친 포핸드·백핸드 ${f.n}구에서 점수를 가장 많이 잃은 항목이에요.` : "내 단계에서 가장 먼저 익힐 항목이에요.";
+      if (old.length && set) sess.firstPick = `샷이 더 모여서 과제를 다시 골랐어요. ${sess.firstPick}`;
+    }
+  }
   renderHomeTasks();
   const H = (() => { const all = loadHistory(), i = all.findIndex(e => e.key === sess.key); return i >= 0 ? all.slice(0, i + 1) : all.concat([makeEntry(sess)]); })();
   const grads = st.cur.filter(id => isGrad(id, H) && !(st.keep || []).includes(id));  // keep = '졸업 되돌리기'로 계속하기로 한 과제
@@ -384,7 +396,7 @@ export function renderSession(sess, hooks) {
     ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `${GOAL}%를 세 번 연속, 합쳐 ${GRAD_SUM}구 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}</p></div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
     <div class="card"><div class="eyebrow">과제 체크</div>
-    ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">첫 영상 결과로 연습 과제를 정했어요. 이번 영상에서 달성률이 가장 낮은 항목이에요. 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
+    ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">${sess.firstPick} 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
     ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 이번 영상에는 판정할 수 있는 포핸드·백핸드가 부족했어요. 다음 영상을 분석하면 정해 드리거나, 아래에서 직접 골라요.</p>`}
     <div class="tasks">
       ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}${midN(id) ? ` · ${midN(id)}구는 거리가 애매해서 뺐어요` : ""}`, P ? ckOf(P)[id] : null,
@@ -426,7 +438,7 @@ export function renderSession(sess, hooks) {
   $("tSave").onclick = () => {
     const sel = [...body.querySelectorAll("input[name=tsel]:checked")].map(i => i.value);
     if (!sel.length || sel.length > 2) { alert("과제는 1~2개 골라 주세요."); return; }
-    const s = taskState(); s.cur = sel; s.keep = []; setTaskState(s); renderSession(sess, hooks);
+    const s = taskState(); s.cur = sel; s.keep = []; delete s.trial; sess.firstPick = null; setTaskState(s); renderSession(sess, hooks);
   };
 }
 

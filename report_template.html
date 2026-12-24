@@ -1367,6 +1367,8 @@ function renderSummary() {
         return { space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), head: r("head_ok", "head"), turn: r("turn_ok", "turn"), ret: r("retlow_ok", "retlow"), serve: sv,
           land: (() => { const g = all.filter(x => x.m.air && x.m.air.res), a = g.filter(x => x.m.air.res === "in").length; return { ok: a, n: g.length, pct: g.length ? Math.round(100 * a / g.length) : null }; })() };
       })(),
+      // 과제 항목마다 잃은 점수의 합 (첫 과제 고르기용, 2026-12-24): 점수 낸 포·백·슬라이스 n구에서. 거리 = 가까움 + 멂
+      lost: (() => { const g = scored.filter(x => isGround(x.s)), sum = (...ids) => +g.reduce((a, x) => a + ids.reduce((b, id) => b + (x.sc.drill[id] || 0), 0), 0).toFixed(1); return { n: g.length, space: sum("close", "far"), finish: sum("finish"), knee: sum("knee"), head: sum("head") }; })(),
       top: top.map(b => {
         const d = DRILLS[b.id];
         const now = `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;
