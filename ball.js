@@ -55,7 +55,7 @@ export function ballBlobs(g0, g1, g2, col, w, h, x0, y0, Hpx) {
       for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const q = yy * w + xx; if (m[q] && !lab[q]) { lab[q] = L; stack.push(q); } } }
     }
     const bw = xmax - xmin + 1, bh = ymax - ymin + 1;
-    if (amin <= area && area <= amax && Math.max(bw, bh) <= 4 * Math.max(1, Math.min(bw, bh))) out.push([sx / area + x0, sy / area + y0, area, key]);
+    if (amin <= area && area <= amax && Math.max(bw, bh) <= 6 * Math.max(1, Math.min(bw, bh))) out.push([sx / area + x0, sy / area + y0, area, key]);
   }
   return out.sort((a, b) => a[3] - b[3]).map(o => o.slice(0, 3));
 }
@@ -80,6 +80,16 @@ const slowBall = (t, Hpx) => {
   const q = t.slice(-6);
   for (let i = 0; i < 5; i++) if (Math.hypot(...step(q, i)) >= 0.065 * Hpx) return false;
   return q.every(p => { const L = lin3(q, p[0]); return Math.max(Math.abs(L[0] - p[1]), Math.abs(L[1] - p[2])) < 0.015 * Hpx; });
+};
+// 들어오는 공과 나가는 공이 한 궤적으로 이어진 경우 나눔 (analyze.py split_hits와 같음, 2026-12-24): 앞 3걸음과 뒤 3걸음의 속도 차가 가장 크고 0.08H를 넘는 점(양쪽에 넣음)
+const splitHits = (t, Hpx) => {
+  const st = []; for (let i = 0; i < t.length - 1; i++) st.push(step(t, i));
+  const m = (a, k) => med(a.map(q => q[k])); let best = null;
+  for (let j = 3; j < t.length - 3; j++) {
+    const a = st.slice(j - 3, j), b = st.slice(j, j + 3), d = Math.hypot(m(b, 0) - m(a, 0), m(b, 1) - m(a, 1));
+    if (d > 0.08 * Hpx && (best === null || d > best[0])) best = [d, j];
+  }
+  return best === null ? [t] : [t.slice(0, best[1] + 1), t.slice(best[1])];
 };
 // 라켓 줄 위의 공을 찾을 때 보는 범위 [x0, y0, x1, y1] (ball_area)
 export const ballArea = ([cx, cy], Hpx, W, H) => [Math.max(0, cx - 1.3 * Hpx), Math.max(0, cy - 1.3 * Hpx), Math.min(W, cx + 1.3 * Hpx), Math.min(H, cy + 0.8 * Hpx)].map(Math.trunc);
@@ -159,7 +169,7 @@ function pairContact(tracks, hip, wr, c0, Hpx, yel) {
   return [Math.floor(c[1] + 0.5), c[2]];
 }
 
-// 접촉 프레임·공 위치 (ball_contact). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
+// 접촉 프레임·공 위치·짝으로 찾았나 (contact_from). Hpx = 그 순간의 키(analysis.js heightTrack). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
 export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
   const vmax = 0.35 * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
@@ -193,8 +203,8 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
   };
   const split = tracks.flatMap(splitTurns); tracks.length = 0; tracks.push(...split);
   // 들어오는 공·나가는 공 짝 (2026-12-22). 짝이 없으면 아래 이전 방식
-  const pc = pairContact(tracks, hip, wr, c0, Hpx, yel);
-  if (pc) { const [x, y] = pc[1]; return [pc[0], x >= 0 && x < W && y >= 0 && y < H ? [x, y] : null]; }  // 화면 밖에서 맞았으면 거리는 못 잼
+  const pc = pairContact(tracks, hip, wr, c0, Hpx, yel) || pairContact(tracks.flatMap(t => splitHits(t, Hpx)), hip, wr, c0, Hpx, yel);  // 두 번째 = 한 줄로 이어진 궤적을 나눠서 (2026-12-24)
+  if (pc) { const [x, y] = pc[1]; return [pc[0], x >= 0 && x < W && y >= 0 && y < H ? [x, y] : null, true]; }  // 화면 밖에서 맞았으면 거리는 못 잼
   const fit = (fs, vs) => {  // np.polyfit(…, 1)
     const n = fs.length, mf = fs.reduce((a, b) => a + b, 0) / n, mv = vs.reduce((a, b) => a + b, 0) / n;
     let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (fs[i] - mf) ** 2; sxy += (fs[i] - mf) * (vs[i] - mv); }
@@ -246,7 +256,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
   const k = best ? best[0][1] : fs - 2;  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
   // 어림한 접촉은 스윙 0.11초 전 ~ 0.06초 뒤일 때만 (analyze.py와 같음, 2026-12-23)
   if (!((k - c0) / fps >= -0.11 && (k - c0) / fps <= 0.06)) return null;
-  return [k, best ? best[0][2] : lin(out, k, true)];
+  return [k, best ? best[0][2] : lin(out, k, true), false];
 }
 
 // 샷 하나의 공 탐색 창과 ROI (ball_contact 앞부분)

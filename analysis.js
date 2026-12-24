@@ -149,6 +149,24 @@ export function heightPx(P) {
   return median(tot.filter(t => t >= hi)) / 0.88;
 }
 
+// 프레임마다 그 순간 화면 속 키 (height_track, 2026-12-24): ±1초 관절 길이 합 80백분위 ÷ 0.88 × 1.04. 리포트 JS Hs와 같음.
+// 이유: 선수가 카메라 앞을 지나간 랠리는 영상 키가 샷 때의 1.7배까지 커져 공·스윙을 놓쳤음
+export function heightTrack(P, ts, Hpx, fps) {
+  const n = P.length, seg = (f, a, b) => dist(xy(P, f, a), xy(P, f, b)), hips = hipMid(P);
+  const tot = P.map((fr, f) => {
+    const sh = [(fr[NI.l_sh][0] + fr[NI.r_sh][0]) / 2, (fr[NI.l_sh][1] + fr[NI.r_sh][1]) / 2];
+    return dist(xy(P, f, "nose"), sh) + dist(sh, hips[f]) + (seg(f, "l_hip", "l_kn") + seg(f, "l_kn", "l_an") + seg(f, "r_hip", "r_kn") + seg(f, "r_kn", "r_an")) / 2;
+  });
+  const out = new Array(n).fill(Hpx); let lo = 0, hi = 0;
+  for (let f = 0; f < n; f++) {
+    while (ts[lo] < ts[f] - 1) lo++;
+    while (hi < n && ts[hi] < ts[f] + 1) hi++;
+    const v = tot.slice(lo, hi + 1).filter(fin);
+    if (v.length > 0.4 * fps) { const x = percentile(v, 80) / 0.88 * 1.04; if (x > 0.45 * Hpx && x < 1.5 * Hpx) out[f] = x; }
+  }
+  return out;
+}
+
 // 관절 하나의 궤적: 가시도 낮은 점·튀는 점 제거 후 보간 (clean_track)
 export function cleanTrack(P, Hpx, name) {
   const a = P.map(fr => { const p = fr[NI[name]]; return p[2] < 0.5 || !fin(p[2]) ? [NaN, NaN] : [p[0], p[1]]; });
@@ -162,13 +180,13 @@ export function cleanTrack(P, Hpx, name) {
   return interpNan(a);
 }
 
-// 골반 기준 라켓 손목 속도 피크 = 스윙 후보 (find_shots)
-export function findShots(P, fps, Hpx, hand) {
+// 골반 기준 라켓 손목 속도 피크 = 스윙 후보 (find_shots). Hs = 프레임마다 키(heightTrack), 없으면 영상 키
+export function findShots(P, fps, Hpx, hand, Hs = null) {
   const wr = cleanTrack(P, Hpx, hand + "_wr");
   const hip = interpNan(hipMid(P));
   if (!wr.every(r => fin(r[0]) && fin(r[1]))) return { picked: [], v: new Array(P.length).fill(0) };
   const rel = smooth(wr.map((r, i) => [r[0] - hip[i][0], r[1] - hip[i][1]]), 5);
-  const v = gradient(rel).map(g => Math.hypot(g[0], g[1]) * fps / Hpx);
+  const v = gradient(rel).map((g, i) => Math.hypot(g[0], g[1]) * fps / (Hs ? Hs[i] : Hpx));
   const thr = Math.max(1.5, percentile(v, 98) * 0.4);
   const gap = Math.trunc(fps * 0.9);
   const order = v.map((x, i) => i).sort((a, b) => (fin(v[b]) ? v[b] : -Infinity) - (fin(v[a]) ? v[a] : -Infinity));
@@ -212,7 +230,9 @@ export function serveTop(P, c0, fps, Hpx, hand) {
   return bf != null && best >= 0.12 && best < 0.5 && c0 - bf >= 0.08 * fps ? bf : c0;
 }
 // ±0.15초 안에 손목이 코보다 0.12H 위로 갔고 접촉 손목이 최고점보다 0.05H 넘게 낮으면 서브: 접촉 = 손목 최고점, 공 버림 (analyze.py serve_fix)
-export function serveFix(P, c, ball, fps, Hpx, hand) {
+// 짝으로 찾은 공이 코보다 0.35H 넘게 위가 아니면 서브가 아님 (2026-12-24, 라켓을 머리 위로 넘기는 포핸드 마무리)
+export function serveFix(P, c, ball, fps, Hpx, hand, pair = false) {
+  if (pair && ball && P[c][NI.nose][1] - ball[1] < 0.35 * Hpx) return [c, ball];
   const h = (f) => (P[f][NI.nose][1] - P[f][NI[hand + "_wr"]][1]) / Hpx;
   const d0 = h(c);
   let best = -Infinity, bf = null;

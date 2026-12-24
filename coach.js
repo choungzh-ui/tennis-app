@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=ef0d9435";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=ef0d9435";
+import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=f976bc94";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=f976bc94";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -362,7 +362,9 @@ export function openCoach(sess, clip, start = null) {
       x.from = Math.min(x.tc - 1.6, x.m && x.m.ret ? x.tc - x.m.ret.gap - 2.3 : 9e9, x.stops.length ? x.stops[0].at - 0.5 : 9e9);
     }
     stops.sort((a, b) => a.at - b.at);
-    C = { D, t0, dur, shots, stops, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
+    // 확대·공 원 크기 기준 = 샷 순간 키의 중앙값 (2026-12-24): 선수가 카메라 앞을 지나간 랠리는 영상 키가 커져 선수가 작게 보였음
+    const hs = shots.map(x => x.m && x.m.hs).filter(Number.isFinite).sort((a, b) => a - b), Hp = hs.length ? hs[hs.length >> 1] : D.Hpx;
+    C = { D, Hp, t0, dur, shots, stops, I: Object.fromEntries(D.kp.map((k, i) => [k, i])) };
     el.querySelectorAll("[data-ci]").forEach(b => b.classList.toggle("on", +b.dataset.ci === ci));
     $("cTime").innerHTML = `<i id="cHead"></i>` + shots.map((x, k) => `<button class="mk ${x.cls || "n"}" data-k="${k}" style="left:${(100 * x.tc / dur).toFixed(2)}%" aria-label="${esc(x.kind)} ${esc(x.t)}"></button>`).join("");
     $("cTime").querySelectorAll("[data-k]").forEach(b => b.onclick = (e) => { e.stopPropagation(); go(shots[+b.dataset.k].from, true); });
@@ -482,8 +484,8 @@ export function openCoach(sess, clip, start = null) {
     // 확대: 선수 키의 약 2.6배가 화면 높이에 들어오게(최대 4배), 골반을 가운데로. 영상은 CSS로, 그림은 같은 식으로 옮김
     const f0 = frameAt(rel), hipL = pt(f0, "l_hip"), hipR = pt(f0, "r_hip");
     if (P.zoom && hipL && hipR) {
-      const z = Math.max(1, Math.min(4, box.height / (2.6 * C.D.Hpx * sc)));
-      const tx = ox + (hipL[0] + hipR[0]) / 2 * sc, ty = oy + (hipL[1] + hipR[1]) / 2 * sc - 0.15 * C.D.Hpx * sc;
+      const z = Math.max(1, Math.min(4, box.height / (2.6 * C.Hp * sc)));
+      const tx = ox + (hipL[0] + hipR[0]) / 2 * sc, ty = oy + (hipL[1] + hipR[1]) / 2 * sc - 0.15 * C.Hp * sc;
       const lim = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v));
       const fx = lim(tx, ox + box.width / (2 * z), ox + W * sc - box.width / (2 * z)), fy = lim(ty, oy + box.height / (2 * z), oy + Hh * sc - box.height / (2 * z));
       if (!cam || Math.abs(cam.z - z) > 0.5) cam = { fx, fy, z };
@@ -537,10 +539,10 @@ export function openCoach(sess, clip, start = null) {
       }
     }
     if ((phase === "hit" || phase === "res") && rel >= x.tc - 0.05 && rel <= x.tc + 0.9 && x.ball) {
-      const col = COL[vs ? vs.c : "n"], B = X(x.ball), r = Math.max(9, 0.035 * C.D.Hpx * sc * Z.z);
+      const col = COL[vs ? vs.c : "n"], B = X(x.ball), r = Math.max(9, 0.035 * C.Hp * sc * Z.z);
       ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(B[0], B[1], r, 0, 7); ctx.stroke();
       if (x.cx != null && !x.m.spHold && x.m.spJ !== "mid") {
-        const Cx = X([x.cx, 0])[0], half = 0.25 * C.D.Hpx * sc * Z.z;
+        const Cx = X([x.cx, 0])[0], half = 0.25 * C.Hp * sc * Z.z;
         ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff";
         ctx.beginPath(); ctx.moveTo(Cx, B[1] - half); ctx.lineTo(Cx, B[1] + half); ctx.stroke(); ctx.setLineDash([]);
         ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(Cx, B[1]); ctx.lineTo(B[0] + (B[0] > Cx ? -r : r), B[1]); ctx.stroke();

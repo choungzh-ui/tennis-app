@@ -588,8 +588,8 @@ function wristDrop(c) {
     return w && l && r && w[2] >= 0.5 ? { y: w[1] - (l[1] + r[1]) / 2, hx: (l[0] + r[0]) / 2, hy: (l[1] + r[1]) / 2 } : null;
   };
   const a = at(-0.1), b = at(0.1);
-  if (!a || !b || Math.hypot(a.hx - b.hx, a.hy - b.hy) > 0.5 * D.Hpx) return null;
-  return (b.y - a.y) / D.Hpx;
+  if (!a || !b || Math.hypot(a.hx - b.hx, a.hy - b.hy) > 0.5 * Hs(c)) return null;
+  return (b.y - a.y) / Hs(c);  // 그 순간 키 (2026-12-24)
 }
 function refineKind(s0) {
   const k = s0.kind, c = s0.contact_auto != null ? s0.contact_auto : s0.contact;
@@ -605,7 +605,7 @@ function refineKind(s0) {
   if (drop != null && drop >= SLICE_DROP) return "슬라이스";
   if (k === "포핸드") return "포핸드";
   const a = pt(c, h + "_wr"), b = pt(c, o + "_wr");
-  return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.12 * D.Hpx ? "양손 백핸드" : "한손 백핸드";
+  return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.12 * Hs(c) ? "양손 백핸드" : "한손 백핸드";
 }
 // 예전 리포트에서 고친 종류 이름(백핸드, 서브/스매시)을 새 이름으로
 const oldKind = (k, auto) => k === "백핸드" ? (isBH(auto) ? auto : "양손 백핸드") : k === "서브/스매시" ? (auto === "서브" || auto === "스매시" ? auto : "서브") : k;
@@ -618,7 +618,7 @@ const S = D.shots.map((s0, i) => {
   if (f.kindLabel) s.kindLabel = oldKind(f.kindLabel, s.kind_auto);
   return s;
 });
-return { D, KEY, h, S, save, pt, elbow2d, VIEW, spState, centerX, metrics, t, holdFrames };
+return { D, KEY, h, S, save, pt, Hs, elbow2d, VIEW, spState, centerX, metrics, t, holdFrames };
 }
 const CL = (MULTI ? RAW.clips : [RAW]).map(makeClip);
 const HAND = CL[0].D.hand;
@@ -745,13 +745,16 @@ function feedback(s, m, C) {
   }
   if (m.ht != null) {
     if (m.ht > 0.85) { const lv = lvOf(m.ht - 0.85, 0.08, 0.18); out.push({ id: "high", type: "r", lv, title: ["", "가슴보다 조금 높은 공을 쳤어요", "머리 높이에서 쳤어요", "머리 위 높이에서 쳤어요"][lv], why: `타점 높이 ${f2(m.ht)}. 높은 공은 힘을 싣기 어렵고 공이 뜨기 쉬워요. ${lv >= 2 ? "한 걸음 물러나 공이 내려올 때 쳐요." : ""}` }); }
-    else if (m.ht < 0.35) { const lv = lvOf(0.35 - m.ht, 0.05, 0.12); out.push(fbItem({ id: "low", type: "r", lv, title: ["", "허리보다 조금 낮은 공을 쳤어요", "무릎 아래에서 쳤어요", "발목 가까이에서 쳤어요"][lv], why: `타점 높이 ${f2(m.ht)}. 낮은 공을 퍼 올리면 공이 높이 뜨기 쉬워요.` },
+    else if (m.ht < 0.35 && !lowDone(m)) { const lv = lvOf(0.35 - m.ht, 0.05, 0.12); out.push(fbItem({ id: "low", type: "r", lv, title: ["", "허리보다 조금 낮은 공을 쳤어요", "무릎 아래에서 쳤어요", "발목 가까이에서 쳤어요"][lv], why: `타점 높이 ${f2(m.ht)}. 낮은 공을 퍼 올리면 공이 높이 뜨기 쉬워요.` },
       kneeBad ? "무릎을 안 굽혀서 공까지 몸이 내려가지 못했어요. 낮은 공일수록 무릎을 굽혀 눈높이를 낮춰요." : "")); }
     else if (m.ht >= 0.4 && m.ht <= 0.8) out.push({ id: "height_ok", type: "g", title: "허리~가슴 높이에서 쳤어요", why: `타점 높이 ${f2(m.ht)}. 힘을 싣기 가장 좋은 높이예요.` });
   }
   return out;
 }
 // 공 높이 구간: low = 골반보다 낮은 공, mid = 허리~배 높이, high = 가슴 쪽(무릎 안 봄)
+// 낮은 공을 무릎으로 잘 내려가서 친 샷 (2026-12-24, 다른 선수 영상): 높이를 지적하지도 채점하지도 않음.
+//  이유: '낮은 공' 지적 74구 중 60구가 같은 샷에서 '낮은 공에 맞춰 무릎을 굽혔어요'라고 칭찬한 샷이라 '무릎을 더 굽혀라'와 서로 모순이었음. 낮게 온 공은 선수가 고칠 수 없음.
+const lowDone = (m) => m.ht != null && m.ht < 0.4 && m.knee != null && m.kneeStd != null && m.knee <= m.kneeStd;
 function kneeZone(m) { return m.kneeStd == null ? "high" : m.bh != null && m.bh < 0.9 ? "low" : "mid"; }
 // 서브 고칠 점 크기(lv)와 이어진 원인(cause) (2026-12-21, 사용자 '서브 영상 코칭 피드백도 다양하게'). 경계는 서브 69구 미달 폭 분포(25~75백분위) 근처, 추정.
 //  같이 자주 나오는 짝(69구 중 토스+타점 12구, 토스+무릎 5구)은 원인을 이어서 설명.
@@ -990,7 +993,7 @@ const CORE = { "백핸드": "space", "슬라이스": "space" };
 function itemScores(s, m) {
   const it = {}, lo = num("thLo"), hi = num("thHi");
   if (!m.spHold && m.sp != null) it.space = spJudge(m) === "close" ? clamp01(1 - (lo - m.sp) / 0.15) : m.sp > hi ? clamp01(1 - (m.sp - hi) / 0.15) : 1;  // 기준 밖 0.15H에서 0
-  if (m.ht != null) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
+  if (m.ht != null && !lowDone(m)) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
   if (m.fin != null) it.finish = m.fin >= FIN_OK ? 1 : clamp01(1 - (FIN_OK - m.fin) / 0.15);                   // 어깨보다 0.15H 아래에서 0
   if (m.knee != null && m.kneeStd != null) it.knee = m.knee <= m.kneeStd ? 1 : clamp01(1 - (m.knee - m.kneeStd) / 0.1);  // 공 높이에 맞춘 기준 + 0.1에서 0, 높은 공은 안 봄
   if (m.turn != null) it.turn = m.turn >= TURN_OK ? 1 : clamp01((m.turn - TURN_ZERO) / (TURN_OK - TURN_ZERO));   // 네트에서 40°만 돎 = 0
@@ -1043,7 +1046,7 @@ function score(s, m) {
   const fh = s.kind === "포핸드", bh = isBH(s.kind), miss = (k) => it[k] != null && it[k] < 1 && !(k === "space" && spMid), has = (id) => CUR_TASKS.includes(id);
   const taskFail = (bh && has("bhSpace") && miss("space"))
     || ((fh || bh) && ((has("space") && miss("space")) || (has("finish") && miss("finish")) || (has("knee") && miss("knee"))));
-  return { s, score: Math.round(100 * got / avail), it, W, keys, avail, got, loss, drill, ref, partial: avail < full / 2 || (CORE[wkey(s)] && it[CORE[wkey(s)]] == null), noCore: !!(CORE[wkey(s)] && it[CORE[wkey(s)]] == null), taskFail };
+  return { s, score: Math.round(100 * got / avail), it, W, keys, avail, got, loss, drill, ref, partial: avail + (lowDone(m) && W.height ? W.height : 0) < full / 2 || (CORE[wkey(s)] && it[CORE[wkey(s)]] == null), noCore: !!(CORE[wkey(s)] && it[CORE[wkey(s)]] == null), taskFail };
 }
 const grade = (v) => v == null ? "" : v >= 85 ? "아주 좋음" : v >= 70 ? "좋음" : v >= 50 ? "보통" : "고칠 점 많음";
 const shotGrade = (sc) => sc.taskFail && sc.score >= 70 ? "보통 · 과제 미달" : grade(sc.score) + (sc.taskFail ? " · 과제 미달" : "");
@@ -1210,7 +1213,7 @@ function renderSummary() {
         grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "" })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
-        m: { el: x.m.el, elRaw: x.m.elRaw, sp: x.m.sp, spJ: spJudge(x.m), ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, bh: x.m.bh, kneeZone: x.m.knee == null ? null : kneeZone(x.m), head: x.m.head, headF: x.m.headF, turn: x.m.turn, turnF: x.m.turnF, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
+        m: { hs: x.C.Hs(x.s.contact), el: x.m.el, elRaw: x.m.elRaw, sp: x.m.sp, spJ: spJudge(x.m), ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, bh: x.m.bh, kneeZone: x.m.knee == null ? null : kneeZone(x.m), head: x.m.head, headF: x.m.headF, turn: x.m.turn, turnF: x.m.turnF, front: x.m.front, sv: x.m.sv, ret: x.m.ret } })),
       cues: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, d.cue])),
       yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),
     } }, "*");
@@ -1260,7 +1263,7 @@ function renderOverall(all, st, top, avg) {
 function scoreLine(sc, m) {
   if (!sc) return "";
   const parts = Object.keys(sc.W).map(k => sc.it[k] != null ? `${ITEMS[k].short} ${Math.round(sc.W[k] * sc.it[k])}/${sc.W[k]}${k === "space" && spJudge(m) === "mid" || k === "head" && headJ(m.head) === "mid" ? "(애매해서 평균만)" : ""}`
-    : `${ITEMS[k].short} –/${sc.W[k]}(${k === "space" && m.spHold ? "앵글 때문에 판정 안 함" : ["space", "height"].includes(k) ? "공 못 찾음" : "못 잼"})`);
+    : `${ITEMS[k].short} –/${sc.W[k]}(${k === "height" && lowDone(m) ? "낮은 공을 무릎 굽혀 쳐서 안 봄" : k === "space" && m.spHold ? "앵글 때문에 판정 안 함" : ["space", "height"].includes(k) ? "공 못 찾음" : "못 잼"})`);
   const full = Object.values(sc.W).reduce((a, b) => a + b, 0);
   const sum = `${Math.round(sc.got)}/${sc.avail}` + (sc.partial ? (sc.noCore ? ` → 핵심 항목(${ITEMS[CORE[wkey(sc.s)]].short})을 못 재서 점수를 내지 않고 집계에서 뺐어요` : ` → 잰 항목이 배점 ${full}점의 절반 미만이라 점수를 내지 않고 집계에서 뺐어요`) : sc.avail < 100 ? ` → 100점 환산 ${sc.score}점` : "");
   return `<p class="hint scl"><b>점수 내역</b> ${parts.join(" · ")} = ${sum}${sc.ref.length ? ` · 참고: ${esc(sc.ref.join(", "))}` : ""}</p>`;
@@ -1279,7 +1282,7 @@ function renderShot(s) {
   }
   if (isGround(s) || SLICE_LIKE.includes(s.kind)) {
     g += gauge("공과 몸 사이 거리", m.spHold ? null : m.sp, m.sp == null ? "–" : "키의 " + pc(m.sp) + cmTxt(m.sp), 0, 1, spOkLo(), num("thHi"), "몸에 붙음", "멂", ["close", "far"].includes(spJudge(m)));
-    g += gauge("타점 높이", m.ht, f2(m.ht), 0, 1.1, 0.4, 0.8, "발", "머리 위", m.ht != null && (m.ht > 0.85 || m.ht < 0.35));
+    g += gauge("타점 높이", m.ht, f2(m.ht), 0, 1.1, 0.4, 0.8, "발", "머리 위", m.ht != null && (m.ht > 0.85 || m.ht < 0.35 && !lowDone(m)));
   }
   if (s.kind === "포핸드" && m.el != null) g += `<div class="gauge"><div class="lab"><span>준비 자세 팔꿈치 (참고 숫자, 점수에 안 들어감)</span><b>${f0(m.el)}</b></div></div>`;
   el.querySelector(".gauges").innerHTML = g + scoreLine(sc || scRef, m);
