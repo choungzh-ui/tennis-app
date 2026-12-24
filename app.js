@@ -1,9 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=2e7e4f73";
-import { findRallies, clock } from "./rally.js?v=2e7e4f73";
-import { findByVideo, combine } from "./rally_vision.js?v=2e7e4f73";
-import { openCoach } from "./coach.js?v=2e7e4f73";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=2e7e4f73";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=758113d7";
+import { findRallies, clock } from "./rally.js?v=758113d7";
+import { findByVideo, combine } from "./rally_vision.js?v=758113d7";
+import { openCoach } from "./coach.js?v=758113d7";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=758113d7";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -99,7 +99,7 @@ const ANDROID = /Android/i.test(navigator.userAgent);
 const pickHint = () => mode() === "match" ? "경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)" : ANDROID ? "폰에 있는 영상에서 고르세요 (여러 개 가능)" : "갤러리에서 고르세요 (여러 개 가능)";
 if (ANDROID) {
   $("file").accept = "video/*"; $("recent").hidden = $("galHint").hidden = false;
-  if (!matchMedia("(display-mode: standalone)").matches) $("galFirst").hidden = false;
+  $(matchMedia("(display-mode: standalone)").matches ? "galAgain" : "galFirst").hidden = false;
 }
 $("fileInfo").textContent = pickHint();
 document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
