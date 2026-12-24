@@ -185,7 +185,7 @@ export function findShots(P, fps, Hpx, hand, Hs = null) {
   const wr = cleanTrack(P, Hpx, hand + "_wr");
   const hip = interpNan(hipMid(P));
   if (!wr.every(r => fin(r[0]) && fin(r[1]))) return { picked: [], v: new Array(P.length).fill(0) };
-  const rel = smooth(wr.map((r, i) => [r[0] - hip[i][0], r[1] - hip[i][1]]), 5);
+  const rel = smooth(wr.map((r, i) => [r[0] - hip[i][0], r[1] - hip[i][1]]), fps >= 22 && fps < 45 ? 3 : 5);  // 30장 영상은 3장 (analyze.py find_shots)
   const v = gradient(rel).map((g, i) => Math.hypot(g[0], g[1]) * fps / (Hs ? Hs[i] : Hpx));
   const thr = Math.max(1.5, percentile(v, 98) * 0.4);
   const gap = Math.trunc(fps * 0.9);

@@ -1,9 +1,9 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=e5699c84";
-import { findRallies, clock } from "./rally.js?v=e5699c84";
-import { findByVideo, combine } from "./rally_vision.js?v=e5699c84";
-import { openCoach } from "./coach.js?v=e5699c84";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills } from "./results.js?v=e5699c84";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=71c2b0f5";
+import { findRallies, clock } from "./rally.js?v=71c2b0f5";
+import { findByVideo, combine } from "./rally_vision.js?v=71c2b0f5";
+import { openCoach } from "./coach.js?v=71c2b0f5";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=71c2b0f5";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -89,23 +89,24 @@ homeCards(); welcome();
 // ---------- 영상 고르기 ----------
 const mode = () => document.querySelector("input[name=mode]:checked").value;
 let picked = [], pickRun = 0;
-// 안드로이드: 크롬은 영상 형식만 요청하면 갤러리 앱 대신 '사진 선택' 창을 띄움. 다른 형식을 하나 섞으면 앱 고르는 창(갤러리·내 파일·구글 포토)이 나옴 (2026-12-24, 크롬 소스 SelectFileDialog.java로 확인)
-//  웹페이지가 갤러리 앱을 콕 집어 열 수는 없음. 예전 창은 아래 '최근 영상에서 바로 고르기'(file2)로 남겨 둠. 아이폰·PC는 그대로.
+// 안드로이드 (2026-12-24, 크롬·안드로이드 소스로 확인): accept가 영상뿐이면 '사진 선택' 창, 영상 + 다른 형식이면 카메라 아이콘 + 파일 앱만 나옴(갤러리는 파일 앱보다 우선순위가 낮아 빠짐).
+//  → 영상 형식을 아예 안 적으면 카메라가 안 붙고 파일 고르는 화면이 바로 열림. 그 첫 화면의 '다른 앱의 파일 탐색' 줄과 ☰ 메뉴에 갤러리가 있음. 영상이 아닌 파일은 고른 뒤에 거름.
+//  웹페이지가 갤러리 앱을 콕 집어 열 수는 없음. 예전 '사진 선택' 창은 아래 '최근 영상에서 바로 고르기'(file2)로 남겨 둠. 아이폰·PC는 그대로.
 const ANDROID = /Android/i.test(navigator.userAgent);
-const pickHint = () => mode() === "match" ? `${ANDROID ? "누른 다음 '갤러리'를 고르고, " : ""}경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)` : ANDROID ? "누른 다음 '갤러리'를 고르세요 (여러 개 가능)" : "갤러리에서 고르세요 (여러 개 가능)";
-if (ANDROID) { $("file").accept = "video/*,application/x-tennis-gallery"; $("recent").hidden = false; }
+const pickHint = () => mode() === "match" ? `${ANDROID ? "누르고 '갤러리' 아이콘을 고른 뒤, " : ""}경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)` : ANDROID ? "누르고 '갤러리' 아이콘을 고르세요 (여러 개 가능)" : "갤러리에서 고르세요 (여러 개 가능)";
+if (ANDROID) { $("file").accept = "application/octet-stream"; $("recent").hidden = $("galHint").hidden = false; }
 $("fileInfo").textContent = pickHint();
 document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
   document.querySelectorAll(".mode").forEach(m => m.classList.toggle("on", m.contains(document.querySelector("input[name=mode]:checked"))));
   $("file").multiple = $("file2").multiple = mode() === "clips";
   $("go").textContent = mode() === "clips" ? "분석 시작" : "랠리 찾기";
-  $("fileInfo").textContent = pickHint(); pickRun++;
+  $("fileInfo").textContent = pickHint(); pickRun++; stopAngle(); $("angle").hidden = $("dupe").hidden = true;
   picked = []; $("file").value = $("file2").value = ""; $("dropTxt").textContent = "영상 고르기"; $("go").disabled = true;
 });
 $("file").onchange = $("file2").onchange = async (ev) => {
-  const all = [...ev.target.files], vids = all.filter(f => !f.type || f.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(f.name));  // 갤러리 앱은 사진도 보여 줄 수 있음
+  const all = [...ev.target.files], vids = all.filter(f => !f.type || f.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(f.name));  // 안드로이드에서는 사진·문서도 보임
   if (!all.length) return;  // 고르지 않고 닫음: 앞에서 고른 것 그대로
-  if (vids.length < all.length) toast(vids.length ? `사진 ${all.length - vids.length}개는 빼고 영상만 골랐어요.` : "영상만 분석할 수 있어요. 영상을 골라 주세요.");
+  if (vids.length < all.length) toast(vids.length ? `영상이 아닌 파일 ${all.length - vids.length}개는 뺐어요.` : "영상만 분석할 수 있어요. 영상을 골라 주세요.");
   if (!vids.length) { ev.target.value = ""; return; }
   const my = ++pickRun, got = await sameNames(mode() === "match" ? vids.slice(0, 1) : vids);
   if (my !== pickRun) return;
@@ -138,18 +139,19 @@ async function checkDupe(files, md) {
     if (md === "clips") {
       const hit = (await Promise.all(files.map(f => libGet("clips", clipKey(f))))).filter(Boolean);
       if (my !== dupeRun || !hit.length) return;
-      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0)));
+      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0))), stale = hit.some(h => h.D && airOld(h.D));  // 공 속도·구질이 없는 옛 결과 (2026-12-24)
       if (hit.length === files.length) {
-        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. 다시 분석하지 않고 그 결과를 바로 보여 드려요.</span>
-          <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">결과 보기</button><button class="btn sm" id="dupeRedo">그래도 다시 분석</button></div>`;
+        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. ${stale ? "그때는 공 속도와 구질이 안 나왔어요. 다시 분석하면 볼 수 있어요." : "다시 분석하지 않고 그 결과를 바로 보여 드려요."}</span>
+          <div class="row" style="margin-top:8px"><button class="btn${stale ? "" : " pri"} sm" id="dupeOpen">${stale ? "지난 결과 보기" : "결과 보기"}</button><button class="btn${stale ? " pri" : ""} sm" id="dupeRedo">${stale ? "다시 분석" : "그래도 다시 분석"}</button></div>`;
         $("dupeOpen").onclick = () => { el.hidden = true; runClips(files); };
         $("dupeRedo").onclick = () => { el.hidden = true; runClips(files, true); };
       } else el.innerHTML = `<b>${hit.length}개는 이미 분석한 영상이에요</b><span>분석 시작을 누르면 나머지 ${files.length - hit.length}개만 분석하고, 결과는 함께 보여 드려요.</span>`;
     } else {
       const f = files[0], ss = (await libAll("sessions")).filter(s => s.kind === "match" && s.fid === fileId(f)).sort((a, b) => b.savedAt - a.savedAt);
       if (my !== dupeRun || !ss.length) return;
+      const old = (await Promise.all(ss[0].clipKeys.map(k => libGet("clips", k)))).some(h => h && h.D && airOld(h.D)); if (my !== dupeRun) return;
       el.innerHTML = `<b>이미 분석한 경기 영상이에요</b><span>랠리 ${ss[0].clipKeys.length}개 결과가 있어요. '랠리 찾기'를 누르면 랠리를 다시 고를 수 있고, 이미 분석한 랠리는 건너뛰어요.</span>
-        <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">지난 결과 보기</button></div>`;
+        <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">지난 결과 보기</button></div>${old ? `<label class="check" style="margin:10px 0 0;font-weight:400"><input type="checkbox" id="redoAll"><span>이미 분석한 랠리도 다시 분석하기 (공 속도와 구질이 나와요)</span></label>` : ""}`;
       $("dupeOpen").onclick = () => { el.hidden = true; openStored(ss[0], f); };
     }
     el.hidden = false;
@@ -249,6 +251,16 @@ function bgEnd(done) {
 }
 // 화면을 켜면 원래 화면 그대로 이어서 보임. 소리가 멈춰 있으면(다른 앱이 소리를 가져감) 다시 재생
 document.addEventListener("visibilitychange", () => { if (bgOn && bgAudio && bgAudio.paused) bgAudio.play().catch(() => {}); });
+
+// 열어 둔 채 둔 앱(특히 아이폰 홈 화면 앱)은 다시 켜도 옛 버전 그대로라 새 기능이 안 나옴 → 돌아올 때 새 버전이 있으면 알림 (2026-12-24)
+let verAt = Date.now();
+async function checkVersion() {
+  const cur = /버전 (\w+)/.exec($("ver").textContent);  // 개발판은 확인 안 함
+  if (!cur || busy || document.visibilityState !== "visible" || Date.now() - verAt < 6e5) return;
+  verAt = Date.now();
+  try { const m = /id="ver">버전 (\w+)/.exec(await (await fetch("./index.html", { cache: "no-store" })).text()); if (m && m[1] !== cur[1] && !busy) toast("앱이 새로 바뀌었어요. 새로 고치면 새 기능을 쓸 수 있어요. 지난 결과는 그대로 남아 있어요.", { label: "새로 고침", fn: () => location.reload() }); } catch (e) {}
+}
+document.addEventListener("visibilitychange", checkVersion); window.addEventListener("pageshow", checkVersion);
 
 // ---------- 진행 표시 ----------
 let busy = false, stop = false, wake = null, workT0 = 0;
@@ -470,6 +482,7 @@ $("goRally").onclick = async () => {
   stopAngle();
   const sel = match.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked);
   $("prev").pause();
+  const redo = !!($("redoAll") && $("redoAll").checked);  // 옛 결과를 새로 (checkDupe)
   await startWork("분석 준비 중");
   analyzed = 0;
   items = []; title = match.stem;
@@ -479,7 +492,7 @@ $("goRally").onclick = async () => {
     const s = sel[i], no = String(s.no).padStart(2, "0");
     try {
       const V = segment(match.V, s.a, s.b);
-      const old = await libGet("clips", clipKey(match.file, [s.a, s.b])).catch(() => null);
+      const old = redo ? null : await libGet("clips", clipKey(match.file, [s.a, s.b])).catch(() => null);
       // 서브 리턴 (2026-12-21): 경기 영상이면 이 랠리의 타구음 시각을 영상 첫 프레임 기준 초로 넘김 → 리포트가 첫 샷이 리턴인지 봄
       const ret = (D) => { D.match = $("isMatch").checked; D.hits = (s.hs || []).map(h => Math.round((h - (D.t0 || 0)) * 1000) / 1000).filter(h => h >= 0); return D; };
       if (old) { keep(ret({ ...old.D }), V, urlOf(match.file), old.label, old.sub, match.file, [s.a, s.b]); setBar((i + 1) / sel.length); status(`이미 분석한 랠리 ${i + 1}/${sel.length}`); continue; }

@@ -70,25 +70,27 @@ const lin3 = (pts, k) => {
   return [1, 2].map(c => { let mv = 0, sxy = 0; for (const p of pts) mv += p[c]; mv /= n; for (const p of pts) sxy += (p[0] - m) * (p[c] - mv); return mv + sxy / sxx * (k - m); });
 };
 const step = (t, j) => { const d = t[j + 1][0] - t[j][0]; return [(t[j + 1][1] - t[j][1]) / d, (t[j + 1][2] - t[j][2]) / d]; };
-const jump = (t, j, a, b, Hpx) => {
+// 1초 30장 영상이면 2, 60장이면 1 (2026-12-24, 아이폰 기본 = 30장). 이유는 analyze.py slow_fps
+export const slowFps = (fps) => fps >= 45 ? 1 : Math.min(3, Math.floor(60 / fps + 0.5));
+const jump = (t, j, a, b, Hpx, r = 1) => {
   const st = []; for (let i = a; i < b; i++) st.push(step(t, i));
-  const v = step(t, j); return Math.hypot(v[0] - med(st.map(q => q[0])), v[1] - med(st.map(q => q[1]))) > 0.045 * Hpx;
+  const v = step(t, j); return Math.hypot(v[0] - med(st.map(q => q[0])), v[1] - med(st.map(q => q[1]))) > 0.045 * r * Hpx;
 };
-const cleanEnd = (t, Hpx) => { const n = t.length; for (let j = Math.max(2, n - 7); j < n - 1; j++) if (jump(t, j, Math.max(0, j - 3), j, Hpx)) return t.slice(0, j + 1); return t; };
-const cleanStart = (t, Hpx) => { const n = t.length; for (let j = Math.min(4, n - 4); j >= 0; j--) if (jump(t, j, j + 1, Math.min(n - 1, j + 4), Hpx)) return t.slice(j + 1); return t; };
-const slowBall = (t, Hpx) => {
+const cleanEnd = (t, Hpx, r = 1) => { const n = t.length; for (let j = Math.max(2, n - 7); j < n - 1; j++) if (jump(t, j, Math.max(0, j - 3), j, Hpx, r)) return t.slice(0, j + 1); return t; };
+const cleanStart = (t, Hpx, r = 1) => { const n = t.length; for (let j = Math.min(4, n - 4); j >= 0; j--) if (jump(t, j, j + 1, Math.min(n - 1, j + 4), Hpx, r)) return t.slice(j + 1); return t; };
+const slowBall = (t, Hpx, r = 1) => {
   if (t.length < 6) return false;
   const q = t.slice(-6);
-  for (let i = 0; i < 5; i++) if (Math.hypot(...step(q, i)) >= 0.065 * Hpx) return false;
+  for (let i = 0; i < 5; i++) if (Math.hypot(...step(q, i)) >= 0.065 * r * Hpx) return false;
   return q.every(p => { const L = lin3(q, p[0]); return Math.max(Math.abs(L[0] - p[1]), Math.abs(L[1] - p[2])) < 0.015 * Hpx; });
 };
 // 들어오는 공과 나가는 공이 한 궤적으로 이어진 경우 나눔 (analyze.py split_hits와 같음, 2026-12-24): 앞 3걸음과 뒤 3걸음의 속도 차가 가장 크고 0.08H를 넘는 점(양쪽에 넣음)
-const splitHits = (t, Hpx) => {
+const splitHits = (t, Hpx, r = 1) => {
   const st = []; for (let i = 0; i < t.length - 1; i++) st.push(step(t, i));
   const m = (a, k) => med(a.map(q => q[k])); let best = null;
   for (let j = 3; j < t.length - 3; j++) {
     const a = st.slice(j - 3, j), b = st.slice(j, j + 3), d = Math.hypot(m(b, 0) - m(a, 0), m(b, 1) - m(a, 1));
-    if (d > 0.08 * Hpx && (best === null || d > best[0])) best = [d, j];
+    if (d > 0.08 * r * Hpx && (best === null || d > best[0])) best = [d, j];
   }
   return best === null ? [t] : [t.slice(0, best[1] + 1), t.slice(best[1])];
 };
@@ -120,20 +122,20 @@ function findBall(Y, q, Hpx) {
   for (let b = -rb; b <= rb; b++) for (let a = -rb; a <= rb; a++) if (a * a + b * b <= rb * rb && at(j + b, i + a) >= c - s / 2) { k++; sx += a; sy += b; }
   return k ? [i + sx / k + X - m + Y.x0, j + sy / k + Yc - m + Y.y0] : [i + X - m + Y.x0, j + Yc - m + Y.y0];
 }
-function pairContact(tracks, hip, wr, c0, Hpx, yel) {
+function pairContact(tracks, hip, wr, c0, Hpx, yel, r = 1) {
   const dist = (p, q) => Math.hypot(p[1] - q[0], p[2] - q[1]);
   const reach = (t) => { const ds = t.filter(p => fin(wr[p[0]][0]) && fin(wr[p[0]][1])).map(p => dist(p, wr[p[0]])); return ds.length >= 3 ? Math.max(...ds) : Infinity; };
   const ins = [], outs = [];
   for (const t0 of tracks) {
-    const t = cleanEnd(t0, Hpx); if (t.length < 4) continue;
+    const t = cleanEnd(t0, Hpx, r); if (t.length < 4) continue;
     const e = t[t.length - 1];
     if (reach(t) >= 0.45 * Hpx) ins.push([dist(t[0], hip[t[0][0]]) - dist(e, hip[e[0]]) >= 0.3 * Hpx ? 1 : 2, t]);
-    if (slowBall(t, Hpx)) ins.push([3, t]);
+    if (slowBall(t, Hpx, r)) ins.push([3, t]);
   }
   for (const t0 of tracks) for (let s = 0; s < t0.length - 3; s++) {
-    const t = t0.slice(s); if (cleanStart(t, Hpx).length !== t.length) continue;
+    const t = t0.slice(s); if (cleanStart(t, Hpx, r).length !== t.length) continue;
     const v = []; for (let i = 0; i < Math.min(t.length, 8) - 1; i++) v.push(Math.hypot(...step(t, i)));
-    if (med(v) < 0.08 * Hpx || reach(t) < 0.45 * Hpx) continue;
+    if (med(v) < 0.08 * r * Hpx || reach(t) < 0.45 * Hpx) continue;
     const d0 = dist(t[0], hip[t[0][0]]);
     if (Math.max(...t.slice(3, 21).map(q => dist(q, hip[q[0]]))) > d0 + 0.15 * Hpx && d0 < 1.8 * Hpx) outs.push(t);
   }
@@ -151,10 +153,10 @@ function pairContact(tracks, hip, wr, c0, Hpx, yel) {
     if (g !== tier) continue;
     const vi = dir(t.slice(-3));
     for (const u of outs) {
-      const gap = u[0][0] - t[t.length - 1][0]; if (!(gap > 0 && gap <= 12)) continue;
+      const gap = u[0][0] - t[t.length - 1][0]; if (!(gap > 0 && gap <= 12 / r)) continue;
       const vo = dir(u.slice(0, 3)); if (vi[0] * vo[0] + vi[1] * vo[1] > 0.5 * Math.hypot(...vi) * Math.hypot(...vo)) continue;
       const c = meet(t, u); if (c[0] > 0.12 * Hpx) continue;
-      const sc = c[0] / Hpx + 0.01 * gap + 0.004 * Math.abs(c[1] - c0);
+      const sc = c[0] / Hpx + 0.01 * r * gap + 0.004 * r * Math.abs(c[1] - c0);
       if (best === null || sc < best[0]) best = [sc, t, u];
     }
   }
@@ -172,7 +174,7 @@ function pairContact(tracks, hip, wr, c0, Hpx, yel) {
 
 // 접촉 프레임·공 위치·짝으로 찾았나 (contact_from). Hpx = 그 순간의 키(analysis.js heightTrack). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
 export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
-  const vmax = 0.35 * Hpx, tracks = [];
+  const r = slowFps(fps), vmax = 0.35 * r * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
     for (const [x, y] of blobs[f]) {
       let best = null;
@@ -180,7 +182,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
         const [lf, lx, ly] = t[t.length - 1];
         if (lf !== f - 1) continue;
         let px, py, tol;
-        if (t.length >= 2) { px = 2 * lx - t[t.length - 2][1]; py = 2 * ly - t[t.length - 2][2]; tol = 0.12 * Hpx; }
+        if (t.length >= 2) { px = 2 * lx - t[t.length - 2][1]; py = 2 * ly - t[t.length - 2][2]; tol = 0.12 * r * Hpx; }
         else { px = lx; py = ly; tol = vmax; }
         const d = Math.hypot(x - px, y - py);
         if (d < tol && (best === null || d < best[0])) best = [d, t];
@@ -196,7 +198,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
       if (j + 1 < t.length) {
         const ax = t[j][1] - t[j - 1][1], ay = t[j][2] - t[j - 1][2], bx = t[j + 1][1] - t[j][1], by = t[j + 1][2] - t[j][2];
         const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
-        if (la >= 0.03 * Hpx && lb >= 0.03 * Hpx && (ax * bx + ay * by) / (la * lb) < 0.342) { pieces.push(cur); cur = [t[j]]; }
+        if (la >= 0.03 * r * Hpx && lb >= 0.03 * r * Hpx && (ax * bx + ay * by) / (la * lb) < 0.342) { pieces.push(cur); cur = [t[j]]; }
       }
     }
     pieces.push(cur);
@@ -204,7 +206,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
   };
   const split = tracks.flatMap(splitTurns); tracks.length = 0; tracks.push(...split);
   // 들어오는 공·나가는 공 짝 (2026-12-22). 짝이 없으면 아래 이전 방식
-  const pc = pairContact(tracks, hip, wr, c0, Hpx, yel) || pairContact(tracks.flatMap(t => splitHits(t, Hpx)), hip, wr, c0, Hpx, yel);  // 두 번째 = 한 줄로 이어진 궤적을 나눠서 (2026-12-24)
+  const pc = pairContact(tracks, hip, wr, c0, Hpx, yel, r) || pairContact(tracks.flatMap(t => splitHits(t, Hpx, r)), hip, wr, c0, Hpx, yel, r);  // 두 번째 = 한 줄로 이어진 궤적을 나눠서 (2026-12-24)
   if (pc) { const [x, y] = pc[1]; return [pc[0], x >= 0 && x < W && y >= 0 && y < H ? [x, y] : null, true]; }  // 화면 밖에서 맞았으면 거리는 못 잼
   const fit = (fs, vs) => {  // np.polyfit(…, 1)
     const n = fs.length, mf = fs.reduce((a, b) => a + b, 0) / n, mv = vs.reduce((a, b) => a + b, 0) / n;
@@ -216,14 +218,14 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
   const spd = (t) => median(t.slice(0, -1).map((p, i) => Math.hypot(t[i + 1][1] - p[1], t[i + 1][2] - p[2])));
   // 1) 나가는 공: 빠르고(≥0.08H/프레임) 몸에서 멀어지는 궤적
   const outs = tracks.filter(t => {
-    if (t.length < 4 || spd(t) < 0.08 * Hpx) return false;
+    if (t.length < 4 || spd(t) < 0.08 * r * Hpx) return false;
     const [f0, x0, y0] = t[0], d0 = Math.hypot(x0 - hip[f0][0], y0 - hip[f0][1]);
     const f3 = t[3][0], d3 = Math.hypot(t[3][1] - hip[f3][0], t[3][2] - hip[f3][1]);
     return d3 > d0 + 0.15 * Hpx && d0 < 1.3 * Hpx;
   });
   // 엄격한 궤적이 없을 때만 3~20번째 점 중 가장 먼 점으로 멀어짐 판정 (analyze.py와 같음, 2026-12-20, 12-21 8→20번째)
   if (!outs.length) for (const t of tracks) {
-    if (t.length < 4 || spd(t) < 0.08 * Hpx) continue;
+    if (t.length < 4 || spd(t) < 0.08 * r * Hpx) continue;
     const [f0, x0, y0] = t[0], d0 = Math.hypot(x0 - hip[f0][0], y0 - hip[f0][1]);
     let dm = -Infinity;
     for (let j = 3; j < Math.min(t.length, 21); j++) dm = Math.max(dm, Math.hypot(t[j][1] - hip[t[j][0]][0], t[j][2] - hip[t[j][0]][1]));
@@ -243,7 +245,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
     const t = t0.filter(p => p[0] < fs);  // 나가는 공 시작 전 점만 (analyze.py와 같음, 2026-12-20)
     if (t.length < 4) continue;
     const lf = t[t.length - 1][0];
-    if (!(fs - 10 <= lf && lf < fs) || racketLike(t)) continue;
+    if (!(fs - 10 / r <= lf && lf < fs) || racketLike(t)) continue;
     let tb = null;
     for (let k = lf; k <= fs; k++) {
       const pi = lin(t, k, false), po = lin(out, k, true), d = Math.hypot(pi[0] - po[0], pi[1] - po[1]);
@@ -254,7 +256,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
   const near = cands.filter(c => c[1] >= 0.3 * Hpx), pool = near.length ? near : cands;
   let best = null;
   for (const c of pool) if (best === null || (near.length ? c[1] > best[1] : c[0][0] < best[0][0])) best = c;
-  const k = best ? best[0][1] : fs - 2;  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
+  const k = best ? best[0][1] : fs - Math.floor(2 / r);  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
   // 어림한 접촉은 스윙 0.11초 전 ~ 0.06초 뒤일 때만 (analyze.py와 같음, 2026-12-23)
   if (!((k - c0) / fps >= -0.11 && (k - c0) / fps <= 0.06)) return null;
   return [k, best ? best[0][2] : lin(out, k, true), false];

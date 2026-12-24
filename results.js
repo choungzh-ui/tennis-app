@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=e5699c84";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=71c2b0f5";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -400,7 +400,7 @@ export function renderSession(sess, hooks) {
       <button class="btn sm" id="tSave">이 과제로 정하기</button></details></div>
     ${S.kinds && S.kinds.length ? `<div class="card"><div class="eyebrow">샷 종류별 점수</div><ul class="kinds">${S.kinds.map(k => `<li><span>${esc(k.kind)}</span><span class="bar"><i class="${clsOf(k.avg)}" style="width:${k.avg || 0}%"></i></span><b class="${clsOf(k.avg)}">${k.avg == null ? "–" : k.avg + "점"}</b><em>${k.scored}/${k.n}구</em></li>`).join("")}</ul>
       <p class="hint" style="margin:6px 0 0">종류마다 보는 항목이 달라요. 서브는 토스 팔·트로피 자세·타점 높이·무릎·마무리, 슬라이스는 거리·높이·무릎을 봐요.</p></div>` : ""}
-    ${airHTML(S)}
+    ${airHTML(S, sess.items)}
     <div class="card"><div class="eyebrow">잘한 점</div>${ptList(S.goods, "g", "✓")}<div class="eyebrow" style="margin-top:12px">고칠 점</div>${ptList(S.bads, "r", "!")}</div>
     ${proHTML(S)}
     ${plan.map(drillHTML).join("")}
@@ -430,12 +430,25 @@ export function renderSession(sess, hooks) {
 }
 
 // 친 공 (2026-12-24): 종류마다 속도(보통·최고), 구질, 들어갔는지. 값은 리포트가 준 S.air 그대로
-function airHTML(S) {
-  const A = S.air || []; if (!A.length) return "";
+// 공 속도·구질이 안 나온 이유 (2026-12-24, 친구 아이폰에서 안 나옴). airV = 친 공 계산 판(2 = 1초 30장·HDR 영상도 됨)
+export const airOld = (D) => D.cam === undefined || (D.airV || 1) < 2 && (D.fps < 45 || !!D.meta && D.meta.color === "canvas" && !D.shots.some(s => s.flight));
+const AIR_UNSEEN = "이번 영상에서는 친 공이 잘 안 보여서 속도와 구질을 알 수 없었어요.";
+export function airWhy(items) {
+  const Ds = items.map(x => x.D).filter(Boolean); if (!Ds.length || Ds.some(D => D.shots.some(s => s.flight))) return "";
+  if (Ds.some(airOld)) return "공 속도와 구질이 나오기 전에 분석한 결과예요. 같은 영상을 다시 골라 '다시 분석'을 누르면 볼 수 있어요.";
+  if (!Ds.some(D => D.cam)) return "공 속도와 구질은 네트 기둥 옆에서, 코트 옆줄이 보이게 찍은 영상에서만 나와요.";
+  return AIR_UNSEEN;
+}
+const FPS_TIP = "1초 30장짜리 영상이라 일부 샷에서만 나와요. 메신저로 받은 영상이면 원본 화질로 다시 받아 보고, 찍을 때는 카메라를 60fps로 맞춰 주세요.";
+// 왜 안 나왔는지 물어볼 때 바로 알 수 있게 영상 크기·초당 장수를 같이 보여 줌
+const vidInfo = (items) => { const D = (items.find(x => x.D) || {}).D; return D ? ` (영상 ${D.W}×${D.H}, 1초 ${Math.round(D.fps)}장)` : ""; };
+function airHTML(S, items) {
+  const A = S.air || [], why = A.length ? "" : airWhy(items), tip = (A.length || why === AIR_UNSEEN) && items.some(x => x.D && x.D.fps < 45) ? ` ${FPS_TIP}` : "";
+  if (!A.length) return why ? `<div class="card"><div class="eyebrow">친 공</div><p class="hint" style="margin:6px 0 0">${why}${tip}${vidInfo(items)}</p></div>` : "";
   const SP = ["탑스핀", "플랫", "슬라이스"], RS = [["in", "들어감", "g"], ["net", "네트", "r"], ["long", "길게", "r"], ["wide", "옆으로", "r"]], unsure = A.reduce((a, k) => a + k.n - RS.reduce((b, r) => b + (k.res[r[0]] || 0), 0), 0);
   return `<div class="card"><div class="eyebrow">친 공</div>${A.map(k => `<div class="air"><div class="spread"><b>${esc(k.kind)}</b><span><b class="kmh">${k.kmh}</b> km/h <em>${k.n > 1 ? `최고 ${k.max} · ` : ""}${k.n}구</em></span></div>
       <div class="chips">${SP.filter(t => k.spin[t]).map(t => `<span>${t} ${k.spin[t]}</span>`).join("")}${RS.filter(r => k.res[r[0]]).map(r => `<span class="${r[2]}">${r[1]} ${k.res[r[0]]}</span>`).join("")}</div></div>`).join("")}
-    <p class="hint" style="margin:8px 0 0">속도는 친 직후 속도예요. 속도계로 잰 값이 아니라서 조금 다를 수 있어요. 네트에 걸리거나 나간 샷은 점수가 깎여요.${unsure ? ` ${unsure}구는 라인이나 네트에 아슬아슬해서 정하지 않았어요.` : ""}</p></div>`;
+    <p class="hint" style="margin:8px 0 0">속도는 친 직후 속도예요. 속도계로 잰 값이 아니라서 조금 다를 수 있어요. 네트에 걸리거나 나간 샷은 점수가 깎여요.${unsure ? ` ${unsure}구는 라인이나 네트에 아슬아슬해서 정하지 않았어요.` : ""}${tip}</p></div>`;
 }
 
 // 선수와 비교 (2026-12-24): 값·선수 숫자는 리포트가 준 S.pro 그대로. 초록 띠 = 선수들 값, 점 = 나(중간값)

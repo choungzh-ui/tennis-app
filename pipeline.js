@@ -1,11 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiRGBA } from "./video.js?v=e5699c84";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=e5699c84";
-import * as A from "./analysis.js?v=e5699c84";
-import * as B from "./ball.js?v=e5699c84";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=e5699c84";
-import * as F from "./flight.js?v=e5699c84";
+import { openVideo, segment, frames, roiRGBA } from "./video.js?v=71c2b0f5";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=71c2b0f5";
+import * as A from "./analysis.js?v=71c2b0f5";
+import * as B from "./ball.js?v=71c2b0f5";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=71c2b0f5";
+import * as F from "./flight.js?v=71c2b0f5";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 const fin = Number.isFinite;
@@ -29,7 +29,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=e5699c84", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=71c2b0f5", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -184,7 +184,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     pose: P.map(fr => fr.map(p => [r1(p[0]), r1(p[1]), fin(p[2]) ? Math.round(p[2] * 100) / 100 : 0])),
     world: Wd.map(fr => fr.map(p => p.map(x => fin(x) ? Math.round(x * 1e4) / 1e4 : null))),
     speed: v.map(x => fin(x) ? Math.round(x * 100) / 100 : 0),
-    view, net, cam, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
+    view, net, cam, airV: 2, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
     meta: { app: "web-2", delegate, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100 },
   };
   if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });

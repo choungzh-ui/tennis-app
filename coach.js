@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry } from "./results.js?v=e5699c84";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=e5699c84";
+import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=71c2b0f5";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=71c2b0f5";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -675,6 +675,7 @@ export function openCoach(sess, clip, start = null) {
     const va = Pv ? cmpAvg(Pv, makeEntry(sess)) : "none";
     if (va === "up" || va === "down") lines.push(`평균 점수 지난번 ${Pv.avg}점 → 이번 ${S.avg}점`);
     for (const k of S.air || []) lines.push(`${k.kind} 공 속도: 보통 ${k.kmh}km/h${k.n > 1 ? ` · 최고 ${k.max}km/h` : ""}`);
+    if (!(S.air || []).length) { const w = airWhy(sess.items); if (w) lines.push(w); }
     // 볼 점마다 몇 구 중 몇 구 됐는지, 70%가 안 되면 다음에 할 것
     const res = points.map(p => { let ok = 0, n = 0; for (const x of all) if (isScoredK(x.kind) && grpOf(x.kind) === p.g) { const s = said.get(x), a = s.ok.includes(p.id); if (a || s.bad.includes(p.id)) { n++; if (a) ok++; } } return { ...p, ok, n }; });
     const todo = res.filter(r => r.ok < 0.7 * r.n);

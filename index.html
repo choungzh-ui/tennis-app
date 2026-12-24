@@ -293,7 +293,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     </div>
     <label class="drop" id="drop"><input type="file" id="file" accept="video/*,.mp4,.mov" multiple>
       <span class="big" id="dropTxt">영상 고르기</span><small id="fileInfo">갤러리에서 고르세요 (여러 개 가능)</small></label>
-    <label class="recent" id="recent" hidden><input type="file" id="file2" accept="video/*" multiple>앱을 고르지 않고 최근 영상에서 바로 고르기</label>
+    <p class="hint" id="galHint" hidden style="margin:8px 0 0;text-align:center">'갤러리' 아이콘이 안 보이면 왼쪽 위 ☰를 눌러 보세요.</p>
+    <label class="recent" id="recent" hidden><input type="file" id="file2" accept="video/*" multiple>최근 영상에서 바로 고르기</label>
     <div class="angle" id="dupe" hidden></div>
     <div class="angle" id="angle" hidden></div>
     <button class="btn pri" id="go" disabled>분석 시작</button>
@@ -369,6 +370,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
         <ul>
           <li>폰을 <b>가로</b>로, 네트 옆 펜스나 삼각대에 고정</li>
           <li>선수 <b>앞쪽 대각선</b>에서, 머리부터 발끝까지 크게</li>
+          <li>카메라를 <b>1초 60장(60fps)</b>으로 바꾸면 공 속도와 구질이 더 잘 나와요. 아이폰은 설정 → 카메라 → 비디오 녹화 → 1080p HD(60fps)</li>
           <li><b>소리 켜고</b> 찍기 (경기 통째로 올릴 때 랠리를 빨리 찾아요. 소리가 없어도 찾지만 오래 걸려요)</li>
         </ul></li>
       <li><b>채점받기</b>
@@ -442,7 +444,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 e5699c84</span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 71c2b0f5</span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -506,6 +508,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=e5699c84"></script>
+<script type="module" src="app.js?v=71c2b0f5"></script>
 </body>
 </html>

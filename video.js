@@ -169,6 +169,23 @@ export async function roiRGBA(f, V, ctx, roi) {
   return { data: ctx.getImageData(x0, y0, w, h).data, how: "canvas" };
 }
 
+// HDR 영상(아이폰 기본 설정)은 브라우저가 캔버스에 어둡게 그림(보통 영상의 약 0.7배) → 노란 공·흰 선 기준에 못 미쳐 공을 놓침 (2026-12-24).
+// 처음 그린 프레임에서 밝은 쪽 1%(가장 밝은 색 값)를 보통 영상 값(218~232)에 맞추는 배율을 한 번 정해 그 영상 내내 씀. HDR이 아니면 아무것도 안 함.
+function hdrGain(V, f, ctx) {
+  if (V.gain == null) {
+    V.gain = 1;
+    if (f.colorSpace && ["hlg", "pq", "arib-std-b67", "smpte2084"].includes(f.colorSpace.transfer)) {
+      const p = ctx.getImageData(0, 0, V.W, V.H).data, h = new Uint32Array(256); let n = 0, s = 0, v = 255;
+      for (let i = 0; i < p.length; i += 4 * 37) { h[Math.max(p[i], p[i + 1], p[i + 2])]++; n++; }
+      while (v > 0 && (s += h[v]) < n * 0.01) v--;
+      V.gain = Math.min(2, Math.max(1, 225 / Math.max(1, v)));
+    }
+  }
+  if (V.gain < 1.05) return;
+  const c = Math.round(255 * (1 - 1 / V.gain));  // color-dodge = 원래 값 ÷ (1 − c) → 모든 색에 같은 배율
+  ctx.save(); ctx.globalCompositeOperation = "color-dodge"; ctx.fillStyle = `rgb(${c},${c},${c})`; ctx.fillRect(0, 0, V.W, V.H); ctx.restore();
+}
+
 // 프레임 반복자: 각 프레임을 (회전 적용한) 전체 크기 캔버스에 그려서 돌려줌. want(i)가 false인 프레임은 그리지 않음.
 // raw = true면 원본 VideoFrame(frame)도 함께 넘기고, 다음 프레임으로 넘어갈 때 닫음.
 export async function* frames(V, want = () => true, raw = false) {
@@ -203,6 +220,7 @@ export async function* frames(V, want = () => true, raw = false) {
               const fw = V.rot % 180 ? V.H : V.W, fh = V.rot % 180 ? V.W : V.H;
               ctx.drawImage(f, -fw / 2, -fh / 2, fw, fh); ctx.restore();
             }
+            hdrGain(V, f, ctx);
             if (raw) { try { yield { i, canvas: cv, ctx, frame: f }; } finally { f.close(); } }
             else { f.close(); yield { i, canvas: cv, ctx }; }
           } else f.close();

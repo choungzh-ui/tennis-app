@@ -1,8 +1,9 @@
 // 친 뒤의 공: 코트 선 → 카메라 자리, 화면 속 공 궤적 → 3D 궤적 → 속도·구질·네트 여유·떨어질 자리 (2026-12-24).
 // PC flight.py와 같은 계산(바꾸면 같이). 이유·좌표·근거는 flight.py 맨 위와 CLAUDE.md '친 뒤의 공'.
-import { courtLines, shrink } from "./court.js?v=e5699c84";
+import { courtLines, shrink } from "./court.js?v=71c2b0f5";
+import { slowFps } from "./ball.js?v=71c2b0f5";
 
-const FOC = 0.835, W2 = 10.97, L2 = 11.885, SV = 6.40, FIT_MIN = 0.6, RMS_MAX = 2.5, N_MIN = 10, KMH_MIN = 35, KMH_MAX = 220, CT_MAX = 0.35;
+const FOC = 0.835, W2 = 10.97, L2 = 11.885, SV = 6.40, FIT_MIN = 0.6, RMS_MAX = 2.5, N_MIN = 10, N_MIN_SLOW = 6, LAND_MAX = 12, KMH_MIN = 35, KMH_MAX = 220, CT_MAX = 0.35;
 const SEG = [[[0, 0], [0, L2]], [[1.37, 0], [1.37, L2]], [[9.60, 0], [9.60, L2]], [[W2, 0], [W2, L2]], [[0, L2], [W2, L2]], [[1.37, SV], [9.60, SV]], [[W2 / 2, 0], [W2 / 2, SV]]];
 const G = 9.81, KA = 0.0367, CD = 0.55, RB = 0.0335;
 const fin = Number.isFinite, med = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -168,22 +169,22 @@ function ahead(q, k) {
     return (T[0] * (S[2] * S[4] - S[3] ** 2) - S[1] * (T[1] * S[4] - S[3] * T[2]) + S[2] * (T[1] * S[3] - S[2] * T[2])) / d;
   });
 }
-function follow(B, t, fmax, h) {
+function follow(B, t, fmax, h, r = 1) {
   let miss = 0, k = t[t.length - 1][0];
-  while (miss < 6 && k < fmax) {
-    k++; const [px, py] = ahead(t.slice(-6), k), L = t[t.length - 1], v = Math.hypot(px - L[1], py - L[2]) / (k - L[0]), tol = (t.length < 5 ? .03 : .012) * h + .12 * v + miss * 2;
+  while (miss < 6 / r && k < fmax) {
+    k++; const [px, py] = ahead(t.slice(-6), k), L = t[t.length - 1], v = Math.hypot(px - L[1], py - L[2]) / (k - L[0]), tol = (r === 1 ? (t.length < 5 ? .03 : .012) : (t.length < 5 ? .06 : .03)) * h + .12 * v + miss * 2 * r;
     let c = null; for (const b of B[k] || []) { const d = Math.hypot(b[0] - px, b[1] - py); if (!c || d < c[0]) c = [d, b[0], b[1]]; }
     if (c && c[0] < tol) { t.push([k, c[1], c[2]]); miss = 0; } else miss++;
   }
   return t;
 }
-export function track(B, f0, xy, fmax, h) {
+export function track(B, f0, xy, fmax, h, r = 1) {
   let best = [];
-  for (let f = f0; f < f0 + 7; f++) for (const b of B[f] || []) {
-    if (Math.hypot(b[0] - xy[0], b[1] - xy[1]) >= (.25 + .3 * (f - f0)) * h) continue;
+  for (let f = f0; f < f0 + Math.ceil(7 / r); f++) for (const b of B[f] || []) {
+    if (Math.hypot(b[0] - xy[0], b[1] - xy[1]) >= (.25 + .3 * ((f - f0) * r + (r - 1) / 2)) * h) continue;
     for (const g of [1, 2]) for (const b2 of B[f + g] || []) {
-      const v = Math.hypot(b2[0] - b[0], b2[1] - b[1]) / g; if (!(v > .015 * h && v < .45 * h)) continue;
-      const t = follow(B, [[f, b[0], b[1]], [f + g, b2[0], b2[1]]], fmax, h);
+      const v = Math.hypot(b2[0] - b[0], b2[1] - b[1]) / g; if (!(v > .015 * r * h && v < .45 * r * h)) continue;
+      const t = follow(B, [[f, b[0], b[1]], [f + g, b2[0], b2[1]]], fmax, h, r);
       if (t.length > best.length) best = t;
     }
   }
@@ -233,10 +234,10 @@ function fit(cam, W, H, T, XY, xy0, r0, yPrior) {
 function groundY(cam, x, y, W, H) { const q = cam.q, d = back3(rot(q[3], q[4], q[5]), [(x - W / 2) / q[6], (y - H / 2) / q[6], 1]); return d[2] < 0 ? q[1] + d[1] * (-q[2] / d[2]) : NaN; }
 // 샷 하나 (flight.py flight). B = {프레임: 공 후보}
 export function flight(cam, B, c, ts, xy, sure, feet, h, fps, W, H) {
-  const fx = (x) => cam.flip ? W - 1 - x : x, t = track(B, c + 1, xy, Math.min(ts.length - 1, c + Math.trunc(.8 * fps)), h).filter(p => p[0] >= c + 2), y0 = groundY(cam, fx(feet[0]), feet[1], W, H);
-  if (t.length < N_MIN || !(y0 > 0 && y0 < 25)) return null;
+  const fx = (x) => cam.flip ? W - 1 - x : x, r = slowFps(fps), t = track(B, c + 1, xy, Math.min(ts.length - 1, c + Math.trunc(.8 * fps)), h, r).filter(p => p[0] >= c + 2), y0 = groundY(cam, fx(feet[0]), feet[1], W, H);
+  if (t.length < (r === 1 ? N_MIN : N_MIN_SLOW) || !(y0 > 0 && y0 < 25)) return null;
   const k = Math.max(W, H) / 1920, F = fit(cam, W, H, t.map(p => ts[p[0]] - ts[c]), t.map(p => [fx(p[1]), p[2]]), [fx(xy[0]), xy[1]], sure ? 6 * k : .35 * h, y0 - .3);
-  if (!(F.rms < RMS_MAX * k && [F.net, ...F.land, ...F.land_sd].every(fin) && F.kmh > KMH_MIN && F.kmh < KMH_MAX && Math.abs(F.ct) < CT_MAX)) return null;
+  if (!(F.rms < RMS_MAX * k && [F.net, ...F.land, ...F.land_sd].every(fin) && F.land[1] < LAND_MAX && F.kmh > KMH_MIN && F.kmh < KMH_MAX && Math.abs(F.ct) < CT_MAX)) return null;
   const r3 = (v) => Math.round(v * 1000) / 1000, r2 = (v) => Math.round(v * 100) / 100;
   return { ...Object.fromEntries(Object.entries(F).map(([a, b]) => [a, Array.isArray(b) ? b.map(r2) : r3(b)])), path: t.map(p => [p[0], Math.round(p[1]), Math.round(p[2])]) };
 }
