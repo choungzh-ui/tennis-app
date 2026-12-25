@@ -1,6 +1,6 @@
 // analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
 // 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
-import { clocks, follow, same } from "./flight.js?v=f2df29f8";
+import { clocks, follow, same } from "./flight.js?v=aa3a3e19";
 const fin = Number.isFinite;
 
 // RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))
@@ -223,7 +223,7 @@ function smoothTracks(B, h, r, tau, last) {
   for (const f of Object.keys(B).map(Number).sort((a, b) => a - b)) for (const b of B[f]) for (const g of [1, 2]) for (const b2 of B[f + g] || []) {
     const k1 = [f, b[0], b[1]], k2 = [f + g, b2[0], b2[1]], v = Math.hypot(b2[0] - b[0], b2[1] - b[1]) / (tau(f + g) - tau(f));
     if (used.has(key(k1, k2)) || !(v > .015 * r * h && v < .45 * r * h)) continue;
-    const t = follow(B, [k1, k2], last, h, r, tau);
+    const t = follow(B, [k1, k2], last, h, r, tau, true);
     if (t.length >= 3) { out.push(t); for (let i = 1; i < t.length; i++) used.add(key(t[i - 1], t[i])); }
   }
   return out;
@@ -231,6 +231,16 @@ function smoothTracks(B, h, r, tau, last) {
 function lineAt(q, x, tau) {  // 점들의 직선(시각 tau)으로 때 x의 자리와 속도 [x, y, vx, vy]
   const T = q.map(p => tau(p[0])), m = T.reduce((a, b) => a + b, 0) / T.length, s = T.reduce((a, b) => a + (b - m) ** 2, 0);
   const [a, b] = [1, 2].map(c => { const mv = q.reduce((z, p) => z + p[c], 0) / q.length, k = T.reduce((z, u, i) => z + (u - m) * (q[i][c] - mv), 0) / s; return [mv + k * (x - m), k]; });
+  return [a[0], b[0], a[1], b[1]];
+}
+function curveAt(q0, x, tau) {  // 나가는 공의 첫 5점 곡선(2차)으로 때 x의 자리와 속도 (analyze.py _curve_at과 같음)
+  const q = q0.slice(0, 5), n = q.length; if (n < 4) return lineAt(q.slice(0, 3), x, tau);
+  const T = q.map(p => tau(p[0]) - x), sum = (a) => a.reduce((s, v) => s + v, 0), m = sum(T) / n, U = T.map(a => a - m), s2 = sum(U.map(a => a * a)), s3 = sum(U.map(a => a * a * a)), s4 = sum(U.map(a => a * a * a * a));
+  const [a, b] = [1, 2].map(c => {
+    const mv = sum(q.map(p => p[c])) / n, V = q.map(p => p[c] - mv), r1 = sum(U.map((u, i) => u * V[i])), r2 = sum(U.map((u, i) => u * u * V[i]));
+    const k2 = (r2 - s3 / s2 * r1) / (s4 - s2 * s2 / n - s3 * s3 / s2), k1 = (r1 - s3 * k2) / s2;
+    return [mv - k2 * s2 / n - k1 * m + k2 * m * m, k1 - 2 * k2 * m];
+  });
   return [a[0], b[0], a[1], b[1]];
 }
 export function unevenContact(blobs, hip, wr, c0, fps, h) {
@@ -247,7 +257,7 @@ export function unevenContact(blobs, hip, wr, c0, fps, h) {
         if (near && (t.length < 5 || pace(t, tau) > .16 * h || far(t, p => { const q = lineAt(t, tau(p[0]), tau); return Math.hypot(q[0] - p[1], q[1] - p[2]); }) > .03 * h)) continue;
         const a = tau(end(t)[0]); let m = null;
         for (let i = 0; i <= Math.trunc((tau(u[0][0]) - a) * 8 + .5); i++) {
-          const p = lineAt(t.slice(-4), a + i / 8, tau), q = lineAt(u.slice(0, 3), a + i / 8, tau), d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+          const p = lineAt(t.slice(-3), a + i / 8, tau), q = curveAt(u, a + i / 8, tau), d = Math.hypot(p[0] - q[0], p[1] - q[1]);
           if (!m || d < m[0]) m = [d, a + i / 8, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, p, q];
         }
         const [d, x, mx, my, p, q] = m;

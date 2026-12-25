@@ -1,11 +1,11 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=f2df29f8";
-import { findRallies, clock } from "./rally.js?v=f2df29f8";
-import { findByVideo, combine } from "./rally_vision.js?v=f2df29f8";
-import { openCoach } from "./coach.js?v=f2df29f8";
-import { openReel } from "./reel.js?v=f2df29f8";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=f2df29f8";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=f2df29f8";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=aa3a3e19";
+import { findRallies, clock } from "./rally.js?v=aa3a3e19";
+import { findByVideo, combine } from "./rally_vision.js?v=aa3a3e19";
+import { openCoach } from "./coach.js?v=aa3a3e19";
+import { openReel } from "./reel.js?v=aa3a3e19";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=aa3a3e19";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=aa3a3e19";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);

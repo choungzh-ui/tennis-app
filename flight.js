@@ -1,7 +1,7 @@
 // 친 뒤의 공: 코트 선 → 카메라 자리, 화면 속 공 궤적 → 3D 궤적 → 속도·구질·네트 여유·떨어질 자리 (2026-12-24).
 // PC flight.py와 같은 계산(바꾸면 같이). 이유·좌표·근거는 flight.py 맨 위와 CLAUDE.md '친 뒤의 공'.
-import { courtLines, shrink } from "./court.js?v=f2df29f8";
-import { slowFps } from "./ball.js?v=f2df29f8";
+import { courtLines, shrink } from "./court.js?v=aa3a3e19";
+import { slowFps } from "./ball.js?v=aa3a3e19";
 
 const FOC = 0.835, W2 = 10.97, L2 = 11.885, SV = 6.40, FIT_MIN = 0.6, RMS_MAX = 2.5, N_MIN = 10, N_MIN_SLOW = 6, FREE = 0.02, LAND_MAX = 12, KMH_MIN = 35, KMH_MAX = 220, CT_MAX = 0.35;
 const SEG = [[[0, 0], [0, L2]], [[1.37, 0], [1.37, L2]], [[9.60, 0], [9.60, L2]], [[W2, 0], [W2, L2]], [[0, L2], [W2, L2]], [[1.37, SV], [9.60, SV]], [[W2 / 2, 0], [W2 / 2, SV]]];
@@ -170,8 +170,8 @@ export function clocks(fps) {
   return out;
 }
 export const same = (k) => k;
-function ahead(q, k, tau) {
-  const x = q.map(p => tau(p[0]) - tau(k)), S = [0, 1, 2, 3, 4].map(i => x.reduce((s, v) => s + v ** i, 0)), quad = q.length >= 4;
+function ahead(q, k, tau, curve = 4) {
+  const x = q.map(p => tau(p[0]) - tau(k)), S = [0, 1, 2, 3, 4].map(i => x.reduce((s, v) => s + v ** i, 0)), quad = q.length >= curve;
   return [1, 2].map(c => {
     const T = [0, 1, 2].map(i => q.reduce((s, p, j) => s + x[j] ** i * p[c], 0));
     if (!quad) return (S[2] * T[0] - S[1] * T[1]) / (S[0] * S[2] - S[1] ** 2);
@@ -179,10 +179,10 @@ function ahead(q, k, tau) {
     return (T[0] * (S[2] * S[4] - S[3] ** 2) - S[1] * (T[1] * S[4] - S[3] * T[2]) + S[2] * (T[1] * S[3] - S[2] * T[2])) / d;
   });
 }
-export function follow(B, t, fmax, h, r, tau) {
+export function follow(B, t, fmax, h, r, tau, uneven = false) {  // uneven = 간격이 들쭉날쭉한 영상(clocks가 여럿): 3점부터 곡선, 허용도 넓게 (flight.py와 같음)
   let miss = 0, k = t[t.length - 1][0];
   while (miss < 6 / r && k < fmax) {
-    k++; const [px, py] = ahead(t.slice(-6), k, tau), L = t[t.length - 1], v = Math.hypot(px - L[1], py - L[2]) / (tau(k) - tau(L[0])), tol = (r === 1 ? (t.length < 5 ? .03 : .012) : (t.length < 5 ? .06 : .03)) * h + .12 * v + miss * 2 * r;
+    k++; const [px, py] = ahead(t.slice(-6), k, tau, uneven ? 3 : 4), L = t[t.length - 1], v = Math.hypot(px - L[1], py - L[2]) / (tau(k) - tau(L[0])), tol = (r === 1 ? (t.length < 5 ? .03 : .012) : (t.length < 5 ? .06 : .03)) * h + (uneven ? .2 : .12) * v + miss * 2 * r;
     let c = null; for (const b of B[k] || []) { const d = Math.hypot(b[0] - px, b[1] - py); if (!c || d < c[0]) c = [d, b[0], b[1]]; }
     if (c && c[0] < tol) { t.push([k, c[1], c[2]]); miss = 0; } else miss++;
   }
@@ -194,7 +194,7 @@ export function track(B, f0, xy, fmax, h, r = 1, tau = same, slow = 0) {  // slo
     if (Math.hypot(b[0] - xy[0], b[1] - xy[1]) >= (.25 + .3 * ((f - f0) * r + (r - 1) / 2)) * h) continue;
     for (const g of [1, 2]) for (const b2 of B[f + g] || []) {
       const v = Math.hypot(b2[0] - b[0], b2[1] - b[1]) / (tau(f + g) - tau(f)); if (!(v > .015 * r * h && v < .45 * r * h)) continue;
-      const t = follow(B, [[f, b[0], b[1]], [f + g, b2[0], b2[1]]], fmax, h, r, tau), e = t[t.length - 1], s = t[0];
+      const t = follow(B, [[f, b[0], b[1]], [f + g, b2[0], b2[1]]], fmax, h, r, tau, slow > 0), e = t[t.length - 1], s = t[0];
       if (t.length > best.length && Math.hypot(e[1] - s[1], e[2] - s[2]) >= slow * (tau(e[0]) - tau(s[0]))) best = t;
     }
   }
