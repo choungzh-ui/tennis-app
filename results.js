@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=6cb62a7b";
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=6cb62a7b";
+import { clocks } from "./flight.js?v=e109bac9";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=e109bac9";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -398,6 +398,7 @@ export function renderSession(sess, hooks) {
       <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${vs === "up" ? `<br>▲ 지난번 ${P.avg}점보다 올랐어요` : vs === "down" ? `<br>지난번 ${P.avg}점보다 낮아요` : vs === "same" ? `<br>지난번 ${P.avg}점과 비슷해요` : vs === "none" ? "" : `<br>지난번 ${P.avg}점 → 이번 ${S.avg}점`}</p></div></div>
     ${fresh.length ? `<div class="card won"><div class="eyebrow">이번에 새로 이룬 것</div>${fresh.map(mileHTML).join("")}</div>` : ""}
     <button class="btn pri coachbtn" id="sCoach">▶ 코칭 받으며 영상 보기</button>
+    ${sess.items.some(x => offPlayer(x.D)) ? `<p class="hint">선수가 아닌 곳을 비추는 장면이 있을 수 있어요. 홈에서 같은 영상을 다시 골라 '다시 분석'을 누르면 고쳐져요.</p>` : ""}
     <button class="btn reelbtn" id="sReel">샷 골라 보기 · 하이라이트 저장</button>
     ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `${GOAL}%를 세 번 연속, 합쳐 ${GRAD_SUM}구 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}</p>${plan[0] && plan[0].id === top.id ? drillHTML(plan[0], 0) : ""}</div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
@@ -455,6 +456,18 @@ export function renderSession(sess, hooks) {
 // 친 공 (2026-12-24): 종류마다 속도(보통·최고), 구질, 들어갔는지. 값은 리포트가 준 S.air 그대로
 // 공 속도·구질이 안 나온 이유 (2026-12-24, 친구 아이폰에서 안 나옴). airV = 친 공 계산 판(2 = 1초 30장·HDR 영상도 됨, 3 = 카카오톡이 24장으로 줄인 영상도 됨)
 export const airOld = (D) => D.cam === undefined || (D.airV || 1) < 3 && clocks(D.fps).length > 1 || (D.airV || 1) < 2 && (D.fps < 45 || !!D.meta && D.meta.color === "canvas" && !D.shots.some(s => s.flight));
+// 선수가 아닌 곳(네트 기둥에 건 통 등)으로 튀었던 옛 결과 (2026-12-25). trk 2 = 사람다운 것을 고르는 새 찾기(analysis.js searchFull). 0.6초 안에 골반이 키의 2배 넘게 옮겨 가면 튄 것
+export function offPlayer(D) {
+  if (!D || !D.pose || D.trk >= 2) return false;
+  const L = D.kp.indexOf("l_hip"), R = D.kp.indexOf("r_hip"); let q = null;
+  for (let i = 0; i < D.pose.length; i++) {
+    const a = D.pose[i][L], b = D.pose[i][R]; if (a[0] == null || b[0] == null) continue;
+    const p = [i, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (q && p[0] - q[0] <= 0.6 * D.fps && Math.hypot(p[1] - q[1], p[2] - q[2]) > 2 * D.Hpx) return true;
+    q = p;
+  }
+  return false;
+}
 const AIR_UNSEEN = "이번 영상에서는 친 공이 잘 안 보여서 속도와 구질을 알 수 없었어요.";
 export function airWhy(items) {
   const Ds = items.map(x => x.D).filter(Boolean); if (!Ds.length || Ds.some(D => D.shots.some(s => s.flight))) return "";

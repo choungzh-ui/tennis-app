@@ -20,9 +20,45 @@ export function bodyBbox(pts) {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-// 작은 선수도 찾도록 프레임을 겹치는 타일로 나눠 탐색 (search_full)
+// 앞에서 찾은 선수(prev) 둘레만 512px로 키워 다시 찾기 (look_near)
+function lookNear(detect, src, W, H, prev, tmp) {
+  const [x1, y1, x2, y2] = bodyBbox(prev);
+  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+  const side = Math.max(x2 - x1, y2 - y1) * 1.9 + 40;
+  const x0 = Math.trunc(Math.max(0, cx - side / 2)), y0 = Math.trunc(Math.max(0, cy - side / 2));
+  const x3 = Math.trunc(Math.min(W, cx + side / 2)), y3 = Math.trunc(Math.min(H, cy + side / 2));
+  const cw = x3 - x0, ch = y3 - y0;
+  if (!(cw > 0 && ch > 0)) return null;
+  const scale = 512 / Math.max(cw, ch);
+  const sw = Math.round(cw * scale), sh = Math.round(ch * scale);  // cv2.resize(fx=scale) 크기
+  tmp.width = sw; tmp.height = sh;
+  const c = tmp.getContext("2d");
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = scale > 1 ? "low" : "high";
+  c.drawImage(src, x0, y0, cw, ch, 0, 0, sw, sh);
+  const res = detect(tmp);
+  let bestd = null, got = null;
+  for (let k = 0; k < res.landmarks.length; k++) {
+    const { pts, w } = poseToArrays(res, k, x0, y0, cw, ch);
+    const [bx1, by1, bx2, by2] = bodyBbox(pts);
+    const d = Math.hypot((bx1 + bx2) / 2 - cx, (by1 + by2) / 2 - cy);
+    if (bestd === null || d < bestd) { bestd = d; got = { pts, w }; }
+  }
+  return got && bestd > side * 0.45 ? null : got;
+}
+
+const SURE_VIS = 0.85;  // 관절이 이만큼 또렷하면 사람으로 봄. 아니면 그 둘레를 키워 한 번 더 확인
+const NEAR_VIS = 0.80;  // 키워서 봤을 때 이만큼은 또렷해야 사람
+const visMean = (pts) => pts.reduce((a, p) => a + p[2], 0) / pts.length;
+// 사람다움 (person_like): 네트 기둥에 건 통을 선수로 보지 않게 (2026-12-25)
+export function personLike(pts) {
+  const [, y1, , y2] = bodyBbox(pts), mid = (a, b) => (pts[NI[a]][1] + pts[NI[b]][1]) / 2;
+  const hip = mid("l_hip", "r_hip"), trunk = hip - mid("l_sh", "r_sh"), legs = mid("l_an", "r_an") - hip;
+  return visMean(pts) ** 4 * (y2 - y1) * (0.6 * trunk < legs && legs < 2.4 * trunk ? 1 : 0.3);
+}
+
+// 작은 선수도 찾도록 프레임을 겹치는 타일로 나눠 탐색. 가장 사람다운 것을 고르고, 흐릿하면 다시 확인 (search_full)
 export function searchFull(detect, src, W, H, tmp) {
-  let best = null;
+  let found = [];
   for (const tile of [Math.trunc(H * 0.5), Math.trunc(H * 0.8)]) {
     const step = Math.trunc(tile / 2);
     for (let y0 = 0; y0 < Math.max(1, H - tile + 1); y0 += step) {
@@ -33,44 +69,29 @@ export function searchFull(detect, src, W, H, tmp) {
         const res = detect(tmp);
         for (let k = 0; k < res.landmarks.length; k++) {
           const { pts, w } = poseToArrays(res, k, x0, y0, cw, ch);
-          const [, y1, , y2] = bodyBbox(pts);
-          const score = pts.reduce((a, p) => a + p[2], 0) / pts.length * (y2 - y1);
-          if (best === null || score > best.score) best = { score, pts, w };
+          const [x1, y1, x2, y2] = bodyBbox(pts);
+          found.push({ score: visMean(pts) * (y2 - y1), pts, w, like: personLike(pts), x: (x1 + x2) / 2, y: (y1 + y2) / 2, h: y2 - y1 });
         }
       }
     }
   }
-  return best;
+  const most = (L, k) => L.reduce((a, c) => (c[k] > a[k] ? c : a));
+  while (found.length) {
+    const top = most(found, "like");
+    const near = found.filter(c => Math.hypot(c.x - top.x, c.y - top.y) <= 0.5 * Math.max(c.h, top.h));  // 여러 타일에서 찾은 같은 사람
+    const best = most(near, "score");  // 그중 가장 크고 확실한 것 (예전 규칙)
+    if (visMean(best.pts) >= SURE_VIS) return best;
+    const again = lookNear(detect, src, W, H, best.pts, tmp);
+    if (again && visMean(again.pts) >= NEAR_VIS) return best;
+    found = found.filter(c => !near.includes(c));
+  }
+  return null;
 }
 
 // 한 프레임 처리. state = { prev, lost } 를 이어서 넘긴다.
 export function trackFrame(detect, src, W, H, state, tmp) {
   let got = null;
-  if (state.prev) {
-    const [x1, y1, x2, y2] = bodyBbox(state.prev);
-    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-    const side = Math.max(x2 - x1, y2 - y1) * 1.9 + 40;
-    const x0 = Math.trunc(Math.max(0, cx - side / 2)), y0 = Math.trunc(Math.max(0, cy - side / 2));
-    const x3 = Math.trunc(Math.min(W, cx + side / 2)), y3 = Math.trunc(Math.min(H, cy + side / 2));
-    const cw = x3 - x0, ch = y3 - y0;
-    if (cw > 0 && ch > 0) {
-      const scale = 512 / Math.max(cw, ch);
-      const sw = Math.round(cw * scale), sh = Math.round(ch * scale);  // cv2.resize(fx=scale) 크기
-      tmp.width = sw; tmp.height = sh;
-      const c = tmp.getContext("2d");
-      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = scale > 1 ? "low" : "high";
-      c.drawImage(src, x0, y0, cw, ch, 0, 0, sw, sh);
-      const res = detect(tmp);
-      let bestd = null;
-      for (let k = 0; k < res.landmarks.length; k++) {
-        const { pts, w } = poseToArrays(res, k, x0, y0, cw, ch);
-        const [bx1, by1, bx2, by2] = bodyBbox(pts);
-        const d = Math.hypot((bx1 + bx2) / 2 - cx, (by1 + by2) / 2 - cy);
-        if (bestd === null || d < bestd) { bestd = d; got = { pts, w }; }
-      }
-      if (got && bestd > side * 0.45) got = null;
-    }
-  }
+  if (state.prev) got = lookNear(detect, src, W, H, state.prev, tmp);
   if (!got && (!state.prev || state.lost >= 3)) {
     if (state.lost === 0 || state.lost % 15 === 3) {  // 잃어버리면 가끔만 전체 탐색 (느림)
       const b = searchFull(detect, src, W, H, tmp);

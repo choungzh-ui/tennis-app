@@ -1,11 +1,11 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=6cb62a7b";
-import { findRallies, clock } from "./rally.js?v=6cb62a7b";
-import { findByVideo, combine } from "./rally_vision.js?v=6cb62a7b";
-import { openCoach } from "./coach.js?v=6cb62a7b";
-import { openReel } from "./reel.js?v=6cb62a7b";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=6cb62a7b";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=6cb62a7b";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=e109bac9";
+import { findRallies, clock } from "./rally.js?v=e109bac9";
+import { findByVideo, combine } from "./rally_vision.js?v=e109bac9";
+import { openCoach } from "./coach.js?v=e109bac9";
+import { openReel } from "./reel.js?v=e109bac9";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=e109bac9";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=e109bac9";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -152,9 +152,9 @@ async function checkDupe(files, md) {
     if (md === "clips") {
       const hit = (await Promise.all(files.map(f => libGet("clips", clipKey(f))))).filter(Boolean);
       if (my !== dupeRun || !hit.length) return;
-      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0))), stale = hit.some(h => h.D && airOld(h.D));  // 공 속도·구질이 없는 옛 결과 (2026-12-24)
+      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0))), off = hit.some(h => offPlayer(h.D)), stale = off || hit.some(h => h.D && airOld(h.D));  // 공 속도·구질이 없거나 선수가 아닌 곳을 따라간 옛 결과
       if (hit.length === files.length) {
-        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. ${stale ? "그때는 공 속도와 구질이 안 나왔어요. 다시 분석하면 볼 수 있어요." : "다시 분석하지 않고 그 결과를 바로 보여 드려요."}</span>
+        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. ${off ? "그때는 선수가 아닌 곳을 따라간 장면이 있었어요. 다시 분석하면 고쳐져요." : stale ? "그때는 공 속도와 구질이 안 나왔어요. 다시 분석하면 볼 수 있어요." : "다시 분석하지 않고 그 결과를 바로 보여 드려요."}</span>
           <div class="row" style="margin-top:8px"><button class="btn${stale ? "" : " pri"} sm" id="dupeOpen">${stale ? "지난 결과 보기" : "결과 보기"}</button><button class="btn${stale ? " pri" : ""} sm" id="dupeRedo">${stale ? "다시 분석" : "그래도 다시 분석"}</button></div>`;
         $("dupeOpen").onclick = () => { el.hidden = true; runClips(files); };
         $("dupeRedo").onclick = () => { el.hidden = true; runClips(files, true); };
@@ -162,9 +162,9 @@ async function checkDupe(files, md) {
     } else {
       const f = files[0], ss = (await libAll("sessions")).filter(s => s.kind === "match" && s.fid === fileId(f)).sort((a, b) => b.savedAt - a.savedAt);
       if (my !== dupeRun || !ss.length) return;
-      const old = (await Promise.all(ss[0].clipKeys.map(k => libGet("clips", k)))).some(h => h && h.D && airOld(h.D)); if (my !== dupeRun) return;
+      const was = (await Promise.all(ss[0].clipKeys.map(k => libGet("clips", k)))).filter(h => h && h.D), off = was.some(h => offPlayer(h.D)), old = off || was.some(h => airOld(h.D)); if (my !== dupeRun) return;
       el.innerHTML = `<b>이미 분석한 경기 영상이에요</b><span>랠리 ${ss[0].clipKeys.length}개 결과가 있어요. '랠리 찾기'를 누르면 랠리를 다시 고를 수 있고, 이미 분석한 랠리는 건너뛰어요.</span>
-        <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">지난 결과 보기</button></div>${old ? `<label class="check" style="margin:10px 0 0;font-weight:400"><input type="checkbox" id="redoAll"><span>이미 분석한 랠리도 다시 분석하기 (공 속도와 구질이 나와요)</span></label>` : ""}`;
+        <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">지난 결과 보기</button></div>${old ? `<label class="check" style="margin:10px 0 0;font-weight:400"><input type="checkbox" id="redoAll"><span>이미 분석한 랠리도 다시 분석하기 (${off ? "선수가 아닌 곳을 비추던 장면이 고쳐져요" : "공 속도와 구질이 나와요"})</span></label>` : ""}`;
       $("dupeOpen").onclick = () => { el.hidden = true; openStored(ss[0], keptNow(f)); swapKept(f); };
     }
     el.hidden = false;
