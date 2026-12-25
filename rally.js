@@ -9,11 +9,15 @@ const LOUD_K = 6.0, LOUD_PCT = 90, MIN_SEP = 0.25;
 const SR_SPEC = 22050, RACKET_RATIO = 0.75, RACKET_MAX_RATIO = 3.0;
 
 // mp4 안 AAC 프레임 → ADTS(프레임마다 7바이트 머리) → decodeAudioData (모든 브라우저가 ADTS AAC를 풂)
-function ascOf(trak) {
+export function ascRaw(trak) {
   const e = trak.mdia.minf.stbl.stsd.entries[0];
   const find = (d) => { if (!d) return null; if (d.tag === 5 && d.data) return d.data; for (const c of d.descs || []) { const r = find(c); if (r) return r; } return null; };
   const asc = e && e.esds && find(e.esds.esd);
   if (!asc) throw new Error("소리 형식을 읽지 못했어요 (AAC가 아님). 랠리 찾기는 소리가 녹음된 mp4 영상에서만 돼요.");
+  return asc;
+}
+function ascOf(trak) {
+  const asc = ascRaw(trak);
   return { aot: asc[0] >> 3, sfi: ((asc[0] & 7) << 1) | (asc[1] >> 7), ch: (asc[1] >> 3) & 15 };
 }
 function adts(frames, { aot, sfi, ch }) {

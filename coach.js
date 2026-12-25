@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=3b5fdf69";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=3b5fdf69";
+import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=f845a45b";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=f845a45b";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -22,7 +22,7 @@ const isGround = (k) => k === "포핸드" || isBH(k);
 // 서브·스매시·슬라이스도 채점 (2026-12-19). 발리·드롭샷은 직접 고른 경우만 (슬라이스 기준)
 const isServe = (k) => k === "서브" || k === "스매시", isSliceLike = (k) => ["슬라이스", "발리", "드롭샷"].includes(k);
 const isScoredK = (k) => isGround(k) || isServe(k) || isSliceLike(k);
-const grpOf = (k) => k === "포핸드" ? "포핸드" : isBH(k) ? "백핸드" : isServe(k) ? "서브" : "슬라이스";
+export const grpOf = (k) => k === "포핸드" ? "포핸드" : isBH(k) ? "백핸드" : isServe(k) ? "서브" : "슬라이스";
 const turnDeg = (v) => Math.round(v);  // 네트에서 돈 각도 (리포트 turnR)
 
 // ---------- 코칭 말 (2026-12-19, 사용자 요청: 점수는 말하지 않고 코치처럼 잘한 건 칭찬, 고칠 건 피드백) ----------
@@ -167,6 +167,7 @@ const FH_SHORT = { close: ["한 발 비켜서!"], far: ["한 걸음 더!"], turn
 const FH = { name: FH_NAME, cue: FH_CUE, fixed: FH_FIXED, short: FH_SHORT };
 const SIDE = { "포핸드": FH, "슬라이스": FH, "서브": { name: SV_NAME, cue: SV_CUE, fixed: SV_FIXED, short: SV_SHORT }, "백핸드": { name: { ...FH_NAME, ...BH_NAME }, cue: { ...FH_CUE, ...BH_CUE }, fixed: { ...FH_FIXED, ...BH_FIXED }, short: { ...FH_SHORT, ...BH_SHORT } } };
 for (const G of Object.values(SIDE)) for (const k of ["name", "cue", "fixed", "short"]) G[k] = { ...G[k], ...AIR_SAY[k] };
+export const pointName = (kind, id) => SIDE[grpOf(kind)].name[id];  // 샷 골라 보기에서도 같은 이름 (reel.js)
 Object.assign(SIDE["서브"].cue, { long: "토스는 조금 더 앞으로" }); Object.assign(SIDE["서브"].short, { long: ["토스를 더 앞으로!"] });
 // 무릎은 공 높이에 따라 말이 다름 (2026-12-22, 사용자 '높은 공에도 무릎을 굽히라고 함'). low = 골반보다 낮은 공, mid = 허리 높이. 가슴 쪽 높은 공은 리포트가 무릎을 판정하지 않아 말도 없음.
 const KNEE_FIX = {

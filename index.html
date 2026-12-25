@@ -253,6 +253,18 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .kinds .bar{height:8px;background:rgba(0,0,0,.08);border-radius:99px;overflow:hidden}.kinds .bar i{display:block;height:100%;background:currentColor;border-radius:99px}
 .kinds b{text-align:right}.kinds em{font-style:normal;font-size:12px;color:var(--mute,#6b7280);text-align:right}
 .coach .sc-g{color:#4ade80}.coach .sc-m{color:#fbbf24}.coach .sc-r{color:#f87171}
+/* ───── 샷 골라 보기 ───── */
+.reelbtn{width:100%;margin:8px 0 12px;min-height:48px}
+.rchips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}.rchips::-webkit-scrollbar{display:none}.rchips .chipb{min-height:40px}
+.rstage{position:relative;background:#000;margin-top:10px;overflow:hidden}.rstage canvas{display:block;width:100%;max-height:62vh;object-fit:contain}
+.rstage video{position:absolute;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+.rlist{list-style:none;margin:0;padding:0}.rlist li{display:flex;align-items:center;gap:4px;border-bottom:1px solid #22302a}
+.rlist label{padding:12px 8px 12px 2px;display:flex}.rlist input{width:20px;height:20px;accent-color:var(--ball)}
+.rlist button{flex:1;display:flex;align-items:center;gap:10px;min-height:52px;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:6px 4px;cursor:pointer}
+.rlist button>b{width:48px;font-size:17px;flex:none}.rlist button span{font-size:14px}.rlist small{display:block;color:#9fb2a6;font-size:12px}
+.rlist li.now{background:#1b2a23}.rlist li.off{opacity:.45}
+.rout{margin-top:14px}.rout .hint{color:#9fb2a6}.rout .btn.pri{background:var(--ball);border-color:var(--ball);color:var(--brand)}.rout video{width:100%;border-radius:12px;background:#000;margin-top:10px}
+.rbar{height:8px;border-radius:99px;background:#22302a;overflow:hidden;margin:10px 0 6px}.rbar i{display:block;height:100%;width:0;background:var(--ball)}
 .install{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:12px}
 .install img{border-radius:10px;flex:none}.install div{flex:1}.install b{display:block;font-size:15px}.install span{font-size:13px;color:var(--muted)}
 .install .x{border:0;background:none;color:var(--muted);font-size:16px;padding:6px;cursor:pointer}
@@ -449,7 +461,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 3b5fdf69</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 f845a45b</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -493,6 +505,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <button class="btn pri" id="wGo">시작하기</button>
   <button class="btn" id="wSkip" style="width:100%;margin-top:8px;background:none;border:0;color:var(--muted)">건너뛰기 (설정에서 언제든 바꿀 수 있어요)</button>
 </div></div>
+<div class="sheet coach" id="reel" hidden></div>
 <div class="dim" id="dim" hidden></div>
 <div class="bottom" id="shotSheet" hidden></div>
 <div class="bottom" id="shareSheet" hidden>
@@ -513,6 +526,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=3b5fdf69"></script>
+<script type="module" src="app.js?v=f845a45b"></script>
 </body>
 </html>

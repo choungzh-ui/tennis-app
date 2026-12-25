@@ -1,10 +1,11 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=3b5fdf69";
-import { findRallies, clock } from "./rally.js?v=3b5fdf69";
-import { findByVideo, combine } from "./rally_vision.js?v=3b5fdf69";
-import { openCoach } from "./coach.js?v=3b5fdf69";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=3b5fdf69";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=3b5fdf69";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=f845a45b";
+import { findRallies, clock } from "./rally.js?v=f845a45b";
+import { findByVideo, combine } from "./rally_vision.js?v=f845a45b";
+import { openCoach } from "./coach.js?v=f845a45b";
+import { openReel } from "./reel.js?v=f845a45b";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=f845a45b";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=f845a45b";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -618,6 +619,8 @@ const hooks = {
   refresh: () => openSession(true),  // 샷 종류를 고치면 점수·요약 다시
   coach: (ci = null, i = null) => { if (!sess) return; if (okItems().some(x => !x.url)) { toast(NO_VIDEO); return; } document.querySelectorAll(".bottom").forEach(b => { b.hidden = true; b.querySelectorAll("video").forEach(v => v.pause()); }); $("dim").hidden = true;
     openCoach(sess, (k) => { const x = okItems()[k]; return { D: x.D, url: x.url, label: x.label }; }, ci == null ? null : { ci, i }); },
+  reel: () => { if (!sess) return; if (okItems().some(x => !x.url)) { toast(NO_VIDEO); return; }
+    openReel(sess, (k) => { const x = okItems()[k]; return { D: x.D, url: x.url, label: x.label, video: () => videoOf(x) }; }, toast); },
   openDetail: (ci) => { const x = okItems()[ci]; if (!x) return; viewStack = [{ kind: "one", i: items.indexOf(x) }]; show(viewStack[0]); },
   openAll: () => { viewStack = [{ kind: "all" }]; show(viewStack[0]); },
   shotImg: (ci, i) => {
@@ -640,10 +643,13 @@ $("sShare").onclick = () => { if (sess) openShare(sess, hooks).catch(e => toast(
 
 // ---------- 자세한 리포트 (기존 리포트 화면) ----------
 let viewStack = [];  // [{kind: "all"} | {kind: "one", i}]
+async function videoOf(x) {  // 지난 결과: 저장한 영상을 다시 엶
+  if (!x.V && x.vfile) { const V0 = await openVideo(x.vfile); x.V = x.seg ? segment(V0, x.seg[0], x.seg[1]) : V0; }
+  return x.V;
+}
 async function fullOf(x) {
   if (x.full) return x.full;
-  if (!x.V && x.vfile) { const V0 = await openVideo(x.vfile); x.V = x.seg ? segment(V0, x.seg[0], x.seg[1]) : V0; }  // 지난 결과: 저장한 영상으로 사진 다시
-  if (!x.V) return x.D;  // 영상을 저장 못 한 지난 결과: 저장된 사진(샷마다 2장)만
+  if (!await videoOf(x)) return x.D;  // 영상을 저장 못 한 지난 결과: 저장된 사진(샷마다 2장)만
   $("vTitle").textContent = `${x.label} · 사진 만드는 중…`;
   const D = { ...x.D, shots: x.D.shots.map(s => ({ ...s })) };
   await photos(x.V, D.shots);
@@ -710,6 +716,7 @@ $("vSave").onclick = async () => {
 const LAYERS = [  // 위에 있는 것부터 [열려 있나, 닫기]
   [() => [...document.querySelectorAll(".bottom")].some(b => !b.hidden), () => $("dim").click()],
   [() => !$("coach").hidden, () => { const b = $("cClose"); if (b) b.click(); else $("coach").hidden = true; }],
+  [() => !$("reel").hidden, () => $("rClose").click()],
   [() => !$("viewer").hidden, () => $("vBack").click()],
   [() => !$("sess").hidden, () => $("sClose").click()],
 ];

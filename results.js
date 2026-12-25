@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=3b5fdf69";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=f845a45b";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -397,6 +397,7 @@ export function renderSession(sess, hooks) {
       <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${vs === "up" ? `<br>▲ 지난번 ${P.avg}점보다 올랐어요` : vs === "down" ? `<br>지난번 ${P.avg}점보다 낮아요` : vs === "same" ? `<br>지난번 ${P.avg}점과 비슷해요` : vs === "none" ? "" : `<br>지난번 ${P.avg}점 → 이번 ${S.avg}점`}</p></div></div>
     ${fresh.length ? `<div class="card won"><div class="eyebrow">이번에 새로 이룬 것</div>${fresh.map(mileHTML).join("")}</div>` : ""}
     <button class="btn pri coachbtn" id="sCoach">▶ 코칭 받으며 영상 보기</button>
+    <button class="btn reelbtn" id="sReel">샷 골라 보기 · 하이라이트 저장</button>
     ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `${GOAL}%를 세 번 연속, 합쳐 ${GRAD_SUM}구 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}</p>${plan[0] && plan[0].id === top.id ? drillHTML(plan[0], 0) : ""}</div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
     <div class="card"><div class="eyebrow">과제 체크</div>
@@ -436,6 +437,7 @@ export function renderSession(sess, hooks) {
   $("sDetail").onclick = () => multi ? hooks.openAll() : hooks.openDetail(0);
   if (brag) $("sBrag").onclick = () => openShare(sess, hooks);
   $("sCoach").onclick = () => hooks.coach();
+  $("sReel").onclick = () => hooks.reel();
   body.querySelectorAll("[data-grad]").forEach(b => b.onclick = () => {
     const [from, to] = b.dataset.grad.split(":"), s = taskState();
     s.done = s.done.filter(d => d.id !== from).concat([{ id: from, date: sess.date }]); s.cur = s.cur.map(id => id === from ? to : id);

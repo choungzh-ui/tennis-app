@@ -1,7 +1,7 @@
 // 친 뒤의 공: 코트 선 → 카메라 자리, 화면 속 공 궤적 → 3D 궤적 → 속도·구질·네트 여유·떨어질 자리 (2026-12-24).
 // PC flight.py와 같은 계산(바꾸면 같이). 이유·좌표·근거는 flight.py 맨 위와 CLAUDE.md '친 뒤의 공'.
-import { courtLines, shrink } from "./court.js?v=3b5fdf69";
-import { slowFps } from "./ball.js?v=3b5fdf69";
+import { courtLines, shrink } from "./court.js?v=f845a45b";
+import { slowFps } from "./ball.js?v=f845a45b";
 
 const FOC = 0.835, W2 = 10.97, L2 = 11.885, SV = 6.40, FIT_MIN = 0.6, RMS_MAX = 2.5, N_MIN = 10, N_MIN_SLOW = 6, LAND_MAX = 12, KMH_MIN = 35, KMH_MAX = 220, CT_MAX = 0.35;
 const SEG = [[[0, 0], [0, L2]], [[1.37, 0], [1.37, L2]], [[9.60, 0], [9.60, L2]], [[W2, 0], [W2, L2]], [[0, L2], [W2, L2]], [[1.37, SV], [9.60, SV]], [[W2 / 2, 0], [W2 / 2, SV]]];
