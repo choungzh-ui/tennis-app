@@ -1,6 +1,6 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=7f39f447";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=422a6313";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -468,15 +468,15 @@ function airHTML(S, items) {
 function proHTML(S) {
   const R = S.pro || []; if (!R.length && !S.basis) return "";
   const row = (r) => {
-    const p = (v) => Math.max(0, Math.min(100, (v - r.lo) / (r.hi - r.lo) * 100)), P = r.pros.map(x => x[1]), a = p(Math.min(...P)), b = p(Math.max(...P)), ok = r.me >= Math.min(...P), w = Math.max(3, b - a);
-    return `<li><div class="spread"><b>${esc(r.label)}</b><span class="${ok ? "sc-g" : ""}">나 <b>${esc(r.meT)}</b>${ok ? " · 선수 수준" : ""}</span></div>
+    const p = (v) => Math.max(0, Math.min(100, (v - r.lo) / (r.hi - r.lo) * 100)), P = r.pros.map(x => x[1]), a = p(Math.min(...P)), b = p(Math.max(...P)), ok = r.near ? Math.abs(r.me - P[0]) <= r.near : r.me >= Math.min(...P), w = Math.max(3, b - a);
+    return `<li><div class="spread"><b>${esc(r.label)}</b><span class="${ok ? "sc-g" : ""}">나 <b>${esc(r.meT)}</b>${ok ? r.near ? " · 선수와 비슷" : " · 선수 수준" : ""}</span></div>
       <div class="ptrack" role="img" aria-label="나 ${esc(r.meT)}, ${esc(r.pros.map(x => x[0] + " " + x[2]).join(", "))}"><i style="left:${Math.min(97, Math.max(0, (a + b) / 2 - w / 2))}%;width:${w}%"></i><u style="left:${p(r.me)}%"></u></div>
       <div class="pnames">${r.pros.map(x => `${esc(x[0])} ${esc(x[2])}`).join(" · ")}</div></li>`;
   };
   const by = [...new Set(R.map(r => r.kind))];
   return `<div class="card pro"><div class="eyebrow">선수와 비교</div>
     ${by.map(k => `<h3>${esc(k)} <em>${Math.max(...R.filter(r => r.kind === k).map(r => r.n))}구의 중간값</em></h3><ul>${R.filter(r => r.kind === k).map(row).join("")}</ul>`).join("")}
-    ${R.length ? `<p class="hint" style="margin:8px 0 0">점 = 나, 초록 = 선수들. 선수만큼 해야 합격인 건 아니에요. 합격선은 더 낮고, 선수 값까지 가면 그 항목이 만점이에요.</p>` : `<p class="hint">이번 영상에는 선수 값과 견줄 샷이 없었어요.</p>`}
+    ${R.length ? `<p class="hint" style="margin:8px 0 0">점 = 나, 초록 = 선수들. 선수만큼 해야 합격인 건 아니에요. 합격선은 더 낮고, 선수 값까지 가면 그 항목이 만점이에요.${R.some(r => r.near) ? " 거리는 클수록 좋은 게 아니라 선수와 비슷할수록 좋아요." : ""}</p>` : `<p class="hint">이번 영상에는 선수 값과 견줄 샷이 없었어요.</p>`}
     ${S.basis ? `<details><summary>평가 기준은 어디서 왔나요?</summary>${S.basis.map(([t, L]) => `<h3>${esc(t)}</h3><ul class="basis">${L.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ul>`).join("")}<p class="hint">선수 이름은 자료를 밝히려고 적었어요. 선수나 대회와 관계가 있는 앱은 아니에요.</p></details>` : ""}</div>`;
 }
 // ---------- 공이 어디로 갔나요? (2026-12-24, 네트·아웃 판정의 정답 모으기) ----------
