@@ -1,6 +1,6 @@
 // analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
 // 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
-import { clocks, follow, same } from "./flight.js?v=aa3a3e19";
+import { clocks, follow, same } from "./flight.js?v=0daa54f4";
 const fin = Number.isFinite;
 
 // RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))

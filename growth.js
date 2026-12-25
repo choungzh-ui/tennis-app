@@ -70,6 +70,8 @@ const localDay = (iso) => { const d = new Date(iso); return isNaN(d) ? null : dk
 export function weekOf(date) { const [y, m, d] = date.split("-").map(Number), t = new Date(y, m - 1, d); t.setDate(t.getDate() - (t.getDay() + 6) % 7); return dkey(t); }  // 그 주 월요일
 const addWeek = (w, k) => { const [y, m, d] = w.split("-").map(Number); return dkey(new Date(y, m - 1, d + 7 * k)); };
 export const WEEK_GOAL = 3;  // 한 주 훈련 목표(날). 추정
+// 저장하는 파일 이름 끝에 붙이는 시각(월일-시분초). 찍은 날만 쓰면 같은 날 만든 영상·이미지가 서로 덮어써짐
+export function stamp(d = new Date()) { const p = (n) => String(n).padStart(2, "0"); return `저장${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
 export function week(H, P, today = dkey(new Date())) {
   const w = weekOf(today), days = new Set(P.filter(p => weekOf(p.date) === w).map(p => p.date));
   const act = new Set([...P.map(p => p.date), ...H.map(e => e.date)].filter(Boolean).map(weekOf));  // 영상은 찍은 날로만 셈 (2026-12-24, 올린 날도 세서 영상 하나로 '2주 연속'이 나오던 것)

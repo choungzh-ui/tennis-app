@@ -1,9 +1,10 @@
 // 샷 골라 보기 · 하이라이트 저장 (2026-12-25). 새 측정 없음: 결과 요약(sess.summary.shots)에 이미 있는 종류·점수·고칠 점·친 공 값으로 고름.
 // 미리보기와 저장한 영상은 같은 함수(paint)로 그려서 보이는 그대로 저장됨. 저장 = 프레임을 풀어(video.js) 그리고 H.264로 압축, 소리는 원본 그대로 이어 붙임(다시 압축 안 함).
-import { frames } from "./video.js?v=aa3a3e19";
-import { ascRaw } from "./rally.js?v=aa3a3e19";
-import { makeMp4 } from "./mp4.js?v=aa3a3e19";
-import { grpOf, pointName } from "./coach.js?v=aa3a3e19";
+import { frames } from "./video.js?v=0daa54f4";
+import { ascRaw } from "./rally.js?v=0daa54f4";
+import { makeMp4 } from "./mp4.js?v=0daa54f4";
+import { grpOf, pointName } from "./coach.js?v=0daa54f4";
+import { stamp } from "./growth.js?v=0daa54f4";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -262,7 +263,7 @@ export function openReel(sess, clip, toast = () => {}) {
       const r = await makeReel(f, clip, o, { alive: () => making === me, onProgress: (q) => { if (making !== me) return; const b = $("rBar"); if (b) { b.style.width = Math.round(100 * q) + "%"; $("rMsg").textContent = `영상 만드는 중… ${Math.round(100 * q)}%`; } } });
       if (!r || making !== me) return;
       console.log(`하이라이트 ${r.frames}장 ${((performance.now() - t0) / 1000).toFixed(1)}초`);
-      const file = new File([r.blob], `테니스_${st.cond === "best" ? "하이라이트" : "샷모음"}_${sess.date || ""}.mp4`, { type: "video/mp4" });
+      const file = new File([r.blob], `테니스_${st.cond === "best" ? "하이라이트" : "샷모음"}_${sess.date ? sess.date + "_" : ""}${stamp()}.mp4`, { type: "video/mp4" });
       url = URL.createObjectURL(file);
       const share = navigator.canShare && navigator.canShare({ files: [file] });
       $("rOut").innerHTML = `<b>영상이 준비됐어요</b><video src="${url}" controls playsinline></video>

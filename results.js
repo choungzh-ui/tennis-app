@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=aa3a3e19";
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=aa3a3e19";
+import { clocks } from "./flight.js?v=0daa54f4";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=0daa54f4";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -735,7 +735,7 @@ export async function openShare(sess, hooks) {
   sheet(el, true);
   let cv = await draw();
   $("sharePhoto").onchange = async () => { cv = await draw(); };
-  const fileOf = () => new Promise(r => cv.toBlob(b => r(new File([b], `테니스리포트_${sess.date}.png`, { type: "image/png" })), "image/png"));
+  const fileOf = () => new Promise(r => cv.toBlob(b => r(new File([b], `테니스리포트_${sess.date}_${stamp()}.png`, { type: "image/png" })), "image/png"));
   const text = `${sess.name ? sess.name + "의 " : ""}테니스 스윙 ${md(sess.date)} · 평균 ${sess.summary.avg ?? "–"}점`;
   $("shareGo").onclick = async () => {
     const f = await fileOf();
