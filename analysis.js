@@ -199,6 +199,16 @@ export function findShots(P, fps, Hpx, hand, Hs = null) {
 }
 
 // 정면 영상에서 공이 비주력 쪽 0.2H 넘는 자리에서 맞았으면 백핸드 (analyze.py ball_side와 같음, 2026-12-22)
+// 스윙 후보에서 공을 못 찾았을 때 대신 볼 순간 = 0.9초 안의 다음으로 빠른 봉우리 (analyze.py second_peak와 같음, 2026-12-25)
+export function secondPeak(v, peak, picked, fps) {
+  const r = Math.trunc(0.13 * fps), gap = Math.trunc(0.9 * fps); let best = null;
+  for (let f = Math.max(0, peak - gap); f < Math.min(v.length, peak + gap + 1); f++) {
+    if (Math.abs(f - peak) <= r || v[f] < Math.max(1.5, 0.8 * v[peak]) || v[f] < Math.max(...v.slice(Math.max(0, f - r), f + r + 1))) continue;
+    if (picked.some(p => p !== peak && Math.abs(f - p) <= 0.5 * fps)) continue;
+    if (best === null || v[f] > v[best]) best = f;
+  }
+  return best;
+}
 export const isFront = (view, net) => !!view && Math.abs(view.yaw) <= (net ? 45 : 30);  // analyze.py is_front와 같음 (2026-12-23)
 export function ballSide(kind, P, c, ball, Hpx, front, hand) {
   if (kind !== "포핸드" || !ball || !front) return kind;

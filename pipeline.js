@@ -1,11 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=422a6313";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=422a6313";
-import * as A from "./analysis.js?v=422a6313";
-import * as B from "./ball.js?v=422a6313";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=422a6313";
-import * as F from "./flight.js?v=422a6313";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=1d7a7d60";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=1d7a7d60";
+import * as A from "./analysis.js?v=1d7a7d60";
+import * as B from "./ball.js?v=1d7a7d60";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=1d7a7d60";
+import * as F from "./flight.js?v=1d7a7d60";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -29,7 +29,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=422a6313", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=1d7a7d60", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -97,7 +97,8 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   // 샷마다 그 순간 키 h로 찾음(measure_shots와 같음, 2026-12-24)
   const mk = (c0, h) => ({ c0, h, w: B.ballWindow(hip, c0, fps, h, n, W, H), store: new Map(), blobs: {}, yel: new Map(), bc: null });
   const side = (c, prev, h) => A.turnedSide(P, Wd, c, prev, view, fps, h, hand);  // 백핸드 쪽으로 돌아 있었으면 서브가 아님 (measure_shots와 같음)
-  const BW = picked.map((c, i) => ({ ...mk(side(c, i ? picked[i - 1] : null, Hs[c]) === "백핸드" ? c : A.serveTop(P, c, fps, Hs[c], hand), Hs[c]), peak: c, vp: v[c] }));
+  const cand = (c, i, h) => ({ ...mk(side(c, i ? picked[i - 1] : null, h) === "백핸드" ? c : A.serveTop(P, c, fps, h, hand), h), peak: c, vp: v[c] });
+  const BW = picked.map((c, i) => cand(c, i, Hs[c]));
   const wrXY = P.map(fr => [fr[A.NI[hand + "_wr"]][0], fr[A.NI[hand + "_wr"]][1]]);
   const finish = (x) => { if (x.bc === null && x.w) x.bc = B.ballContact(x.blobs, hip, x.c0, fps, x.h, wrXY, (f) => x.yel.get(f), W, H) || undefined; x.yel.clear(); x.store.clear(); };
   let colorPath = null;
@@ -135,8 +136,11 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   }
   // 못 찾은 샷만 0.25초 앞, 그다음 0.25초 뒤에서 다시 (2026-12-24, analyze.py measure_shots와 같음). 영상은 한 번만 더 읽음
   const again = [-0.25, 0.25].flatMap(dt => BW.filter(x => !x.bc).map(x => ({ ...mk(Math.max(0, Math.min(n - 1, x.c0 + Math.trunc(dt * fps))), x.h), of: x, dt })));
-  await lookFor(again);
+  // 그래도 없으면 두 번째로 빠른 순간을 보통 후보처럼 (2026-12-25, secondPeak). 영상은 같이 읽고, 판단은 위의 다시 찾기 다음에
+  const second = BW.map((x, i) => { const p = x.bc ? null : A.secondPeak(v, x.peak, picked, fps); return p === null ? null : { ...cand(p, i, x.h), of: x }; }).filter(Boolean);
+  await lookFor([...again, ...second]);
   for (const y of again) if (!y.of.bc && y.bc && y.bc[2] && Math.abs(y.bc[0] - y.c0) <= lim && !far(y.bc, y.h) && (y.bc[0] - y.of.c0) * y.dt >= 0 && BW.every(x => !x.bc || Math.abs(x.bc[0] - y.bc[0]) > 0.5 * fps)) y.of.bc = y.bc;
+  for (const { of, peak, h, c0, bc, vp } of second) if (!of.bc && bc && Math.abs(bc[0] - c0) <= lim && !far(bc, h) && BW.every(x => !x.bc || Math.abs(x.bc[0] - bc[0]) > 0.5 * fps)) Object.assign(of, { peak, c0, bc, vp });
   const dbgBlobs = !debug ? null : (BW.map(x => ({ c0: x.c0, roi: x.w && x.w.roi, blobs: Object.fromEntries(Object.entries(x.blobs).map(([f, bs]) => [f, bs.map(b => [Math.round(b[0] * 10) / 10, Math.round(b[1] * 10) / 10, b[2]])])) })));
   const pre = Math.trunc(1.05 * fps), post = Math.trunc(0.2 * fps);
   // 공을 못 찾은 후보 중 손목이 너무 빠르거나(5H/초↑, 추적 오류) 느린 것(2.5H/초↓, 걷기·라켓 돌려놓기)은 샷이 아님 (analyze.py FAST_NOISE·SLOW_NOISE와 같음)
