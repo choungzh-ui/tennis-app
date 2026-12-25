@@ -1151,38 +1151,37 @@ const RES_LOSS = 15, RES_CAP = 69;  // 추정
 // 점수의 핵심 항목 (2026-12-21): 이 항목을 못 재면 점수를 내지 않음(내역만). 옆 앵글 백핸드처럼 과제 항목 없이 나머지로 100점 환산하면 영상끼리 비교가 안 됨.
 //  포핸드는 핵심 항목 없음(2026-12-23, 팔꿈치를 뺀 뒤): 옆 촬영도 거리·어깨를 뺀 네 항목이 60점이라 점수가 남.
 const CORE = { "백핸드": "space", "슬라이스": "space" };
+// 합격선 턱 없애기 (2026-12-25, 사용자 '같은 샷의 점수가 분석할 때마다 덜 흔들리게'): 합격선 바로 옆 값은 다시 분석할 때 조금만 달라져도 항목 점수가 반 토막 났음 → 선 ± SOFT 안에서는 서서히 바뀜.
+//  SOFT = 같은 영상을 선수를 자르는 크기만 1.90 → 1.95배로 바꿔 다시 분석했을 때 그 값이 달라진 크기의 90백분위(131구). 합격·지적·달성률·과제 미달은 예전처럼 선 하나로 판정(failOf), 점수만 바뀜.
+const SOFT = { space: 0.003, height: 0.005, finish: 0.005, knee: 0.009, turn: 1.6, head: 0.007, reach: 0.01, ext: 1.8, toss: 0.005, trophy: 0.007, sknee: 0.018, follow: 0.006, tilt: 0.005, leap: 0.008 };
+// 값 x의 점수 f(x)에서 합격선 T의 턱을 없앰: T ± w 안은 양쪽 끝 점수를 곧게 이음. 밖은 f 그대로
+const soft = (f, x, w, ...Ts) => { for (const T of Ts) if (w && Math.abs(x - T) < w) return f(T - w) + (f(T + w) - f(T - w)) * (x - T + w) / (2 * w); return f(x); };
 function itemScores(s, m) {
-  const it = {}, lo = num("thLo"), hi = m.spHi, SV = svStd(s.kind), SV_EX = svEx(s.kind);
-  if (!m.spHold && m.sp != null) it.space = spJudge(m) === "close" ? clamp01(1 - (lo - m.sp) / 0.15) : m.sp > hi ? clamp01(1 - (m.sp - hi) / 0.15) : 1;  // 기준 밖 0.15H에서 0
-  if (m.ht != null && !lowDone(m)) it.height = m.ht < 0.4 ? clamp01(1 - (0.4 - m.ht) / 0.2) : m.ht > 0.8 ? clamp01(1 - (m.ht - 0.8) / 0.2) : 1;      // 0.2 / 1.0에서 0
-  if (m.fin != null) it.finish = m.fin >= FIN_OK ? 1 : clamp01(1 - (FIN_OK - m.fin) / 0.15);                   // 어깨보다 0.15H 아래에서 0
-  if (m.knee != null && m.kneeStd != null) it.knee = m.knee <= m.kneeStd ? 1 : clamp01(1 - (m.knee - m.kneeStd) / 0.1);  // 공 높이에 맞춘 기준 + 0.1에서 0, 높은 공은 안 봄
-  if (m.turn != null) it.turn = m.turn >= TURN_OK ? 1 : clamp01((m.turn - TURN_ZERO) / (TURN_OK - TURN_ZERO));   // 네트에서 40°만 돎 = 0
-  if (m.head != null) it.head = headJ(m.head) !== "bad" ? 1 : clamp01(1 - (m.head - 0.06) / 0.08);  // 0.14H에서 0 (애매함은 아래에서 평균)
-  const v = m.sv;  // 서브·스매시: 기준 안 1, 아래 '0점 지점'까지 선형 (추정)
+  const it = {}, lo = num("thLo") - SP_MID, mid = num("thLo") + SP_MID, hi = m.spHi, SV = svStd(s.kind), EX = svEx(s.kind);
+  const F = (v) => Math.min(FAIL_MAX, clamp01(v));  // 못 넘은 항목은 최대 절반
+  // 0점이 되는 곳: 거리 기준 밖 0.15H, 높이 0.2·1.0, 피니시 어깨 아래 0.15H, 무릎 기준 + 0.1(높은 공은 안 봄), 어깨 40°, 머리 0.14H. 애매한 거리·머리는 평균 점수
+  if (!m.spHold && m.sp != null) it.space = soft(x => x < lo ? F(1 - (num("thLo") - x) / 0.15) : x < mid ? SP_MID_SCORE : x > hi ? F(1 - (x - hi) / 0.15) : 1, m.sp, SOFT.space, lo, mid, hi);
+  if (m.ht != null && !lowDone(m)) it.height = soft(x => x < 0.4 ? F(1 - (0.4 - x) / 0.2) : x > 0.8 ? F(1 - (x - 0.8) / 0.2) : 1, m.ht, SOFT.height, 0.4, 0.8);
+  if (m.fin != null) it.finish = soft(x => x >= FIN_OK ? 1 : F(1 - (FIN_OK - x) / 0.15), m.fin, SOFT.finish, FIN_OK);
+  if (m.knee != null && m.kneeStd != null) it.knee = soft(x => x <= m.kneeStd ? 1 : F(1 - (x - m.kneeStd) / 0.1), m.knee, SOFT.knee, m.kneeStd);
+  // 어깨·서브 항목: 기준을 넘으면 85%, 선수 평균(TURN_PRO)·'아주 좋음'(SV_EX)까지 가면 100%
+  const pro = (TURN_PRO[s.kind] || TURN_PRO["포핸드"])[0], up = (x, T, ex) => SV_PASS + (1 - SV_PASS) * clamp01((x - T) / (ex - T));
+  if (m.turn != null) it.turn = soft(x => x >= TURN_OK ? up(x, TURN_OK, pro) : F((x - TURN_ZERO) / (TURN_OK - TURN_ZERO)), m.turn, SOFT.turn, TURN_OK);
+  if (m.head != null) it.head = soft(x => x <= HEAD_OK ? 1 : x >= HEAD_BAD ? F(1 - (x - 0.06) / 0.08) : HEAD_MID_SCORE, m.head, SOFT.head, HEAD_OK, HEAD_BAD);
+  const v = m.sv;
   if (v) {
-    if (v.reach != null) it.reach = v.reach >= SV.reach ? 1 : clamp01((v.reach - 0.10) / (SV.reach - 0.10));  // 코 위 0.10H에서 0
-    if (v.ext != null) it.ext = v.ext >= SV.ext ? 1 : clamp01((v.ext - 130) / (SV.ext - 130));                // 130°에서 0
-    if (v.toss != null) it.toss = v.toss >= SV.toss ? 1 : clamp01((v.toss - 0.05) / (SV.toss - 0.05));       // 코 위 0.05H에서 0
-    if (v.trophy != null) it.trophy = v.trophy >= SV.trophy ? 1 : clamp01(1 + v.trophy / 0.15);              // 어깨 아래 0.15H에서 0
-    if (v.sknee != null) it.sknee = v.sknee <= SV.knee ? 1 : clamp01((0.95 - v.sknee) / (0.95 - SV.knee));   // 0.95(거의 안 굽힘)에서 0
-    if (v.follow != null) it.follow = v.follow >= SV.follow ? 1 : clamp01(1 + v.follow / 0.2);               // 골반 위 0.2H에서 0
-    if (v.tilt != null) it.tilt = v.tilt >= SV.tilt ? 1 : clamp01(v.tilt / SV.tilt);                          // 수평(0)에서 0
-    if (v.leap != null) it.leap = v.leap >= SV.leap ? 1 : clamp01((v.leap + 0.02) / (SV.leap + 0.02));        // 발이 그대로(−0.02)에서 0
-  }
-  // 기준을 못 넘은 항목은 최대 절반 (2026-12-21, 위 WEIGHTS 설명. 이전: 팔꿈치 60%·서브 90%·나머지 제한 없음)
-  for (const k in it) if (it[k] < 1) it[k] = Math.min(it[k], FAIL_MAX);
-  if (it.space != null && spJudge(m) === "mid") it.space = SP_MID_SCORE;  // 애매한 거리는 평균만 (못 넘은 것으로 보지 않음)
-  if (it.head != null && headJ(m.head) === "mid") it.head = HEAD_MID_SCORE;
-  // 어깨 돌리기: 기준을 넘으면 85%, 선수 평균까지 가면 100% (2026-12-24, TURN_PRO)
-  if (it.turn === 1) it.turn = SV_PASS + (1 - SV_PASS) * clamp01((m.turn - TURN_OK) / ((TURN_PRO[s.kind] || TURN_PRO["포핸드"])[0] - TURN_OK));
-  // 서브 항목: 기준을 넘으면 85%, '아주 좋음'(SV_EX)까지 가면 100% (2026-12-21)
-  if (v) {
-    const ex = { reach: [v.reach, SV.reach, SV_EX.reach], ext: [v.ext, SV.ext, SV_EX.ext], toss: [v.toss, SV.toss, SV_EX.toss], trophy: [v.trophy, SV.trophy, SV_EX.trophy],
-      sknee: [v.sknee == null ? null : -v.sknee, -SV.knee, -SV_EX.knee], follow: [v.follow, SV.follow, SV_EX.follow], tilt: [v.tilt, SV.tilt, SV_EX.tilt], leap: [v.leap, SV.leap, SV_EX.leap] };
-    for (const k in ex) if (it[k] === 1) { const [x, a, b] = ex[k]; it[k] = SV_PASS + (1 - SV_PASS) * clamp01((x - a) / (b - a)); }
+    const Z = { reach: 0.10, ext: 130, toss: 0.05, trophy: -0.15, sknee: -0.95, follow: -0.2, tilt: 0, leap: -0.02 };  // 0점이 되는 값
+    for (const k in Z) { const n = k === "sknee" ? "knee" : k, g = k === "sknee" ? -1 : 1, x = v[k]; if (x == null) continue;
+      const T = g * SV[n]; it[k] = soft(y => y >= T ? up(y, T, g * EX[n]) : F((y - Z[k]) / (T - Z[k])), g * x, SOFT[k], T); }
   }
   return it;
+}
+// 항목마다 합격선을 못 넘었는지 (애매함은 못 넘은 것으로 안 봄)
+function failOf(s, m) {
+  const v = m.sv, S = svStd(s.kind), j = spJudge(m), o = { space: j === "close" || j === "far", height: m.ht < 0.4 || m.ht > 0.8, finish: m.fin < FIN_OK, knee: m.knee > m.kneeStd, turn: m.turn < TURN_OK, head: headJ(m.head) === "bad" };
+  if (v) for (const k of ["reach", "ext", "toss", "trophy", "follow", "tilt", "leap"]) o[k] = v[k] < S[k];
+  if (v) o.sknee = v.sknee > S.knee;
+  return o;
 }
 function score(s, m) {
   if (s.excl || !isScored(s)) return null;
@@ -1195,13 +1194,13 @@ function score(s, m) {
   keys.forEach(k => { loss[k] = 100 * W[k] * (1 - it[k]) / avail; });
   const drill = {};  // 훈련법별로 잃은 점수
   const add = (id, v) => { if (v > 0) drill[id] = (drill[id] || 0) + v; };
-  const spMid = spJudge(m) === "mid";
-  if (loss.space && !spMid) add(m.sp > m.spHi ? "far" : "close", loss.space);
-  if (loss.height) add(m.ht > 0.8 ? "high" : "low", loss.height);
-  if (loss.finish) add("finish", loss.finish); if (loss.knee) add("knee", loss.knee);
-  if (loss.turn && it.turn < SV_PASS) add("turn", loss.turn); if (loss.head && headJ(m.head) === "bad") add("head", loss.head);
+  const failed = failOf(s, m);  // 합격선 판정 (점수는 선 둘레에서 서서히 바뀌므로 점수로 판정하지 않음)
+  const spj = spJudge(m); if (loss.space && (spj === "far" || spj === "close")) add(spj, loss.space);
+  if (loss.height && failed.height) add(m.ht > 0.8 ? "high" : "low", loss.height);
+  if (loss.finish && failed.finish) add("finish", loss.finish); if (loss.knee && failed.knee) add("knee", loss.knee);
+  if (loss.turn && failed.turn) add("turn", loss.turn); if (loss.head && headJ(m.head) === "bad") add("head", loss.head);
   // 서브 항목은 기준을 못 넘은 경우만 훈련 순위에 (기준은 넘고 '아주 좋음'에 못 미친 15%는 점수에만, 2026-12-21)
-  const svL = (k) => it[k] != null && it[k] < SV_PASS ? loss[k] || 0 : 0;
+  const svL = (k) => it[k] != null && failed[k] ? loss[k] || 0 : 0;
   add("reach", svL("reach") + svL("ext")); for (const k of ["toss", "trophy", "sknee", "follow", "tilt", "leap"]) add(k, svL(k));
   const ref = [];
   if (avail < full) ref.push(`${full}점 중 ${avail}점어치 항목만 측정`);
@@ -1209,7 +1208,7 @@ function score(s, m) {
   // 친 공이 네트에 걸리거나 나갔으면 (2026-12-24): 자세 점수에서 RES_LOSS점을 빼고 RES_CAP점('보통')까지만. 들어간 공·모르는 공은 자세 점수 그대로(더 주지 않음)
   const base = Math.round(100 * got / avail), air = m.air && AIR_BAD.includes(m.air.res) ? m.air.res : null, last = air ? Math.max(0, Math.min(RES_CAP, base - RES_LOSS)) : base;
   if (air) add(air, base - last);
-  const fh = s.kind === "포핸드", bh = isBH(s.kind), miss = (k) => it[k] != null && it[k] < 1 && !(k === "space" && spMid), has = (id) => CUR_TASKS.includes(id);
+  const fh = s.kind === "포핸드", bh = isBH(s.kind), miss = (k) => it[k] != null && !!failed[k], has = (id) => CUR_TASKS.includes(id);
   const taskFail = (bh && has("bhSpace") && miss("space"))
     || ((fh || bh) && ((has("space") && miss("space")) || (has("finish") && miss("finish")) || (has("knee") && miss("knee"))));
   return { s, score: last, base, air, it, W, keys, avail, got, loss, drill, ref, partial: avail + (lowDone(m) && W.height ? W.height : 0) < full / 2 || (CORE[wkey(s)] && it[CORE[wkey(s)]] == null), noCore: !!(CORE[wkey(s)] && it[CORE[wkey(s)]] == null), taskFail };
@@ -1340,7 +1339,7 @@ function renderSummary() {
   $("items").innerHTML = st.length ? st.map(x => `<div class="item"><div class="lab"><b>${esc(ITEMS[x.k].label)}</b><span>평균 ${Math.round(100 * x.avg)}% · 샷당 −${x.loss.toFixed(1)}점 · ${x.n}구 측정</span></div>
     <div class="ibar"><div style="width:${Math.round(100 * x.avg)}%" class="${gradeCls(100 * x.avg)}"></div></div></div>`).join("")
     + `<p class="hint"><b>종류별 평균</b> ${kindStats(all).map(k => `${esc(k.kind)} ${k.avg == null ? "–" : k.avg + "점"} (${k.scored}/${k.n}구)`).join(" · ")}</p>`
-    + `<p class="hint">항목 점수 100% = 기준 안. 샷당 −점수 = 그 항목 때문에 샷 점수(100점)에서 평균 몇 점이 깎였는지. 배점: 포핸드 ${Object.entries(WEIGHTS["포핸드"]).map(([k, v]) => ITEMS[k].short + " " + v).join(" · ")}, 백핸드 ${Object.entries(WEIGHTS["백핸드"]).map(([k, v]) => ITEMS[k].short + " " + v).join(" · ")}.</p>`
+    + `<p class="hint">항목 점수 100% = 기준 안(기준선 바로 옆은 조금 깎여요). 샷당 −점수 = 그 항목 때문에 샷 점수(100점)에서 평균 몇 점이 깎였는지. 배점: 포핸드 ${Object.entries(WEIGHTS["포핸드"]).map(([k, v]) => ITEMS[k].short + " " + v).join(" · ")}, 백핸드 ${Object.entries(WEIGHTS["백핸드"]).map(([k, v]) => ITEMS[k].short + " " + v).join(" · ")}.</p>`
     : `<p class="hint">점수를 낸 그라운드 스트로크가 없어요.</p>`;
 
   const AS = airStats(all);
