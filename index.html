@@ -312,6 +312,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <label class="drop" id="drop"><input type="file" id="file" accept="video/*,.mp4,.mov" multiple>
       <span class="big" id="dropTxt">영상 고르기</span><small id="fileInfo">갤러리에서 고르세요 (여러 개 가능)</small></label>
     <label class="recent" id="recent" hidden><input type="file" id="file2" accept="application/octet-stream" multiple>파일 앱에서 고르기</label>
+    <input type="file" id="file3" accept="video/*,.mp4,.mov" multiple hidden>
     <div class="angle" id="dupe" hidden></div>
     <div class="angle" id="angle" hidden></div>
     <button class="btn pri" id="go" disabled>분석 시작</button>
@@ -457,12 +458,15 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <button class="btn" id="installBtn" data-install style="margin-bottom:14px">홈 화면에 추가</button>
     <h2>이 폰의 채점 속도</h2>
     <p class="muted" id="speedInfo" style="margin:0 0 14px"></p>
+    <h2>다시 보려고 남겨 둔 영상</h2>
+    <p class="muted" id="vidInfo" style="margin:0 0 8px"></p>
+    <button class="btn" id="vidClear" style="margin-bottom:14px">남겨 둔 영상 지우기</button>
     <h2>이 앱에 대해</h2>
     <p class="muted" style="margin:0">개인 연습용 앱이에요. 영상은 이 폰 안에서만 채점하고 어디에도 올리지 않아요.</p>
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 0daa54f4</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 6cb62a7b</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -527,6 +531,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=0daa54f4"></script>
+<script type="module" src="app.js?v=6cb62a7b"></script>
 </body>
 </html>

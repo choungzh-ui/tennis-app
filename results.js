@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=0daa54f4";
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=0daa54f4";
+import { clocks } from "./flight.js?v=6cb62a7b";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=6cb62a7b";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -843,7 +843,7 @@ async function thenNow(H, ups, lib) {
   }
 }
 // 백업: 기록·훈련·과제·설정·정답·고친 내용 (영상·사진·결과 저장본은 뺌). 불러오기 = 기록은 합치고, 과제·설정은 이 폰에 없을 때만 넣음
-const BK_SKIP = [D_KEY, "tennis-speed", "tennis-install-hide"];
+const BK_SKIP = [D_KEY, "tennis-speed", "tennis-install-hide", "tennis-videos"];
 async function backupSave() {
   const data = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("tennis-") && !BK_SKIP.includes(k)) data[k] = localStorage.getItem(k);
   const f = new File([JSON.stringify({ app: "tennis-coach", v: 1, saved: new Date().toISOString(), data })], `테니스_기록백업_${today().replace(/-/g, "")}.json`, { type: "application/json" });
