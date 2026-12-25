@@ -137,6 +137,11 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .badge.ok{background:#dcfce7;color:var(--good)}.badge.no{background:#fee2e2;color:var(--bad)}.badge.na{background:#eef1ec;color:var(--muted)}
 .delta{font-size:12px;font-weight:700;margin-left:6px}
 .delta.up{color:var(--good)}.delta.down{color:var(--bad)}
+.fold{padding:0}.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px 16px;min-height:52px}.fold>summary::-webkit-details-marker{display:none}
+.fold>summary b{flex:none;font-size:15px}.fold>summary span{flex:1;min-width:0;text-align:right;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fold>summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.fold[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.fold>div{padding:0 16px 16px}.fold .drill{padding:0}.more{font-size:13px;font-weight:700;color:var(--muted);margin:18px 2px 8px}
+.focus .cue{font-size:17px;font-weight:800;color:var(--brand);margin:10px 0 6px}.focus .drill p{font-size:13px}.focus .drill details{border-color:#f0d9b0}.focus .drill .steps{margin-bottom:10px}
+.tmore summary::after,.tpick summary::after{content:"▾";margin-left:6px;color:var(--muted)}.tmore[open] summary::after,.tpick[open] summary::after{content:"▴"}.task details.tmore{margin-top:6px}.task .tmore summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--brand2);min-height:32px;display:flex;align-items:center}
 .pts{list-style:none;margin:0;padding:0}
 .pts li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .pts li:first-child{border-top:0}
@@ -294,7 +299,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     </div>
     <label class="drop" id="drop"><input type="file" id="file" accept="video/*,.mp4,.mov" multiple>
       <span class="big" id="dropTxt">영상 고르기</span><small id="fileInfo">갤러리에서 고르세요 (여러 개 가능)</small></label>
-    <p class="hint" id="galHint" hidden style="margin:10px 0 0;text-align:center"><b>갤러리 앱에서 고르려면</b><br>갤러리에서 영상을 고르고 → 공유 → '테니스 코치'<span id="galFirst" hidden><br>(먼저 이 앱을 홈 화면에 추가해야 보여요)</span><span id="galAgain" hidden><br>(목록에 없으면 홈 화면 아이콘을 지우고 다시 추가해 주세요)</span></p>
     <label class="recent" id="recent" hidden><input type="file" id="file2" accept="application/octet-stream" multiple>파일 앱에서 고르기</label>
     <div class="angle" id="dupe" hidden></div>
     <div class="angle" id="angle" hidden></div>
@@ -445,7 +449,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 1d7a7d60</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 bc575227</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -509,6 +513,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=1d7a7d60"></script>
+<script type="module" src="app.js?v=bc575227"></script>
 </body>
 </html>

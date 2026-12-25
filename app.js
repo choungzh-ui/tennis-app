@@ -1,10 +1,10 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=1d7a7d60";
-import { findRallies, clock } from "./rally.js?v=1d7a7d60";
-import { findByVideo, combine } from "./rally_vision.js?v=1d7a7d60";
-import { openCoach } from "./coach.js?v=1d7a7d60";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=1d7a7d60";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=1d7a7d60";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=bc575227";
+import { findRallies, clock } from "./rally.js?v=bc575227";
+import { findByVideo, combine } from "./rally_vision.js?v=bc575227";
+import { openCoach } from "./coach.js?v=bc575227";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=bc575227";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=bc575227";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -92,6 +92,7 @@ const mode = () => document.querySelector("input[name=mode]:checked").value;
 let picked = [], pickRun = 0;
 // 안드로이드 (2026-12-24): 웹페이지가 갤러리 앱을 콕 집어 열 수는 없음. 고르는 창은 브라우저마다 달라서 형식 값을 바꿔 두 번 고쳤지만 사용자 폰에서는 카메라만 나왔음.
 //  → '영상 고르기' = 영상 형식 하나만(크롬은 폰 영상 목록이 바로 열림), 파일 앱은 아래 링크(file2). 갤러리 앱은 갤러리 쪽에서 공유 → 테니스 코치(sw.js·takeShared). 영상이 아닌 파일은 고른 뒤에 거름.
+//  공유로 고르는 법을 화면에 적어 뒀던 것은 뺌 (2026-12-25, 사용자 '굳이 설명 안 해도 될 것 같아'). 기능은 그대로
 const ANDROID = /Android/i.test(navigator.userAgent);
 { // 맨 아래 버전 옆에 브라우저 이름 (폰 화면 캡처만 보고도 어느 브라우저 문제인지 알 수 있게)
   const u = navigator.userAgent, m = /SamsungBrowser\/(\d+)/.exec(u), e = /Edg\w*\/(\d+)/.exec(u), f = /Firefox\/(\d+)/.exec(u), c = /(?:Chrome|CriOS)\/(\d+)/.exec(u), s = /Version\/([\d.]+).*Safari/.exec(u);
@@ -99,8 +100,7 @@ const ANDROID = /Android/i.test(navigator.userAgent);
 }
 const pickHint = () => mode() === "match" ? "경기 전체 영상 하나를 고르세요 (소리가 없어도 돼요, 대신 더 오래 걸려요)" : ANDROID ? "폰에 있는 영상에서 고르세요 (여러 개 가능)" : "갤러리에서 고르세요 (여러 개 가능)";
 if (ANDROID) {
-  $("file").accept = "video/*"; $("recent").hidden = $("galHint").hidden = false;
-  $(matchMedia("(display-mode: standalone)").matches ? "galAgain" : "galFirst").hidden = false;
+  $("file").accept = "video/*"; $("recent").hidden = false;
 }
 $("fileInfo").textContent = pickHint();
 document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
