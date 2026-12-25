@@ -1,5 +1,6 @@
 // analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
 // 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
+import { clocks, follow, same } from "./flight.js?v=f2df29f8";
 const fin = Number.isFinite;
 
 // RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))
@@ -216,8 +217,54 @@ function pairContact(tracks, hip, wr, c0, Hpx, yel, r = 1) {
   return [Math.floor(c[1] + 0.5), c[2]];
 }
 
+// 메신저가 24장으로 줄인 영상(장면 간격이 2칸·3칸 번갈아)의 접촉 (2026-12-25, analyze.py uneven_contact와 숫자가 같아야 함. 이유·근거는 거기). [접촉 프레임, [x, y]] 또는 null
+function smoothTracks(B, h, r, tau, last) {
+  const out = [], used = new Set(), key = (a, b) => a.join() + "|" + b.join();
+  for (const f of Object.keys(B).map(Number).sort((a, b) => a - b)) for (const b of B[f]) for (const g of [1, 2]) for (const b2 of B[f + g] || []) {
+    const k1 = [f, b[0], b[1]], k2 = [f + g, b2[0], b2[1]], v = Math.hypot(b2[0] - b[0], b2[1] - b[1]) / (tau(f + g) - tau(f));
+    if (used.has(key(k1, k2)) || !(v > .015 * r * h && v < .45 * r * h)) continue;
+    const t = follow(B, [k1, k2], last, h, r, tau);
+    if (t.length >= 3) { out.push(t); for (let i = 1; i < t.length; i++) used.add(key(t[i - 1], t[i])); }
+  }
+  return out;
+}
+function lineAt(q, x, tau) {  // 점들의 직선(시각 tau)으로 때 x의 자리와 속도 [x, y, vx, vy]
+  const T = q.map(p => tau(p[0])), m = T.reduce((a, b) => a + b, 0) / T.length, s = T.reduce((a, b) => a + (b - m) ** 2, 0);
+  const [a, b] = [1, 2].map(c => { const mv = q.reduce((z, p) => z + p[c], 0) / q.length, k = T.reduce((z, u, i) => z + (u - m) * (q[i][c] - mv), 0) / s; return [mv + k * (x - m), k]; });
+  return [a[0], b[0], a[1], b[1]];
+}
+export function unevenContact(blobs, hip, wr, c0, fps, h) {
+  const r = slowFps(fps), last = Math.max(0, ...Object.keys(blobs).map(Number)), ok = (p) => fin(p[0]) && fin(p[1]), end = (t) => t[t.length - 1]; let best = null;
+  const dw = (p) => { const w = wr[p[0]]; return ok(w) ? Math.hypot(p[1] - w[0], p[2] - w[1]) : 0; }, dh = (p) => Math.hypot(p[1] - hip[p[0]][0], p[2] - hip[p[0]][1]);
+  const pace = (t, tau) => Math.hypot(end(t)[1] - t[0][1], end(t)[2] - t[0][2]) / (tau(end(t)[0]) - tau(t[0][0])), far = (t, f) => Math.max(...t.map(f));
+  for (const u0 of clocks(fps)) {
+    const tau = u0 || same, L = smoothTracks(blobs, h, r, tau, last);
+    for (const u of L) {  // 나가는 공: 빠르고 몸에서 멀어짐
+      if (pace(u, tau) < .18 * h || far(u, dh) <= dh(u[0]) + .15 * h || far(u, dw) < .6 * h) continue;
+      for (const t0 of L) {  // 들어오는 공
+        const t = t0.filter(p => p[0] < u[0][0]); if (t.length < 3 || u[0][0] - end(t)[0] > 4) continue;
+        const near = far(t, dw) < .45 * h;  // 내내 손목 근처면 라켓일 수 있음 → 천천히 곧게 오는 것만 공으로 봄
+        if (near && (t.length < 5 || pace(t, tau) > .16 * h || far(t, p => { const q = lineAt(t, tau(p[0]), tau); return Math.hypot(q[0] - p[1], q[1] - p[2]); }) > .03 * h)) continue;
+        const a = tau(end(t)[0]); let m = null;
+        for (let i = 0; i <= Math.trunc((tau(u[0][0]) - a) * 8 + .5); i++) {
+          const p = lineAt(t.slice(-4), a + i / 8, tau), q = lineAt(u.slice(0, 3), a + i / 8, tau), d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+          if (!m || d < m[0]) m = [d, a + i / 8, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, p, q];
+        }
+        const [d, x, mx, my, p, q] = m;
+        if (d > .2 * h || Math.hypot(q[2] - p[2], q[3] - p[3]) < .15 * h || p[2] * q[2] + p[3] * q[3] > .5 * Math.hypot(p[2], p[3]) * Math.hypot(q[2], q[3])) continue;  // 안 만남·방향이나 빠르기가 안 바뀜(맞지 않고 지나간 공)
+        let k = end(t)[0]; for (let f = k + 1; f <= u[0][0]; f++) if (Math.abs(tau(f) - x) < Math.abs(tau(k) - x)) k = f;
+        const w = wr[k]; if (ok(w) && Math.hypot(mx - w[0], my - w[1]) > .6 * h) continue;
+        const sc = d / h + .02 * (u[0][0] - end(t)[0]) + .02 * Math.abs(k - c0) - .03 * (Math.min(t.length, 5) + Math.min(u.length, 6)) - (dh(t[0]) - dh(end(t)) >= .3 * h ? .1 : 0) + (near ? .1 : 0);
+        if (!best || sc < best[0]) best = [sc, k, [mx, my]];
+      }
+    }
+  }
+  return best && best.slice(1);
+}
+
 // 접촉 프레임·공 위치·짝으로 찾았나 (contact_from). Hpx = 그 순간의 키(analysis.js heightTrack). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
 export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
+  if (clocks(fps).length > 1) { const b = unevenContact(blobs, hip, wr, c0, fps, Hpx); return b && [b[0], b[1][0] >= 0 && b[1][0] < W && b[1][1] >= 0 && b[1][1] < H ? b[1] : null, true]; }
   const r = slowFps(fps), vmax = 0.35 * r * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
     for (const [x, y] of blobs[f]) {

@@ -204,8 +204,11 @@ function runs(V, S, want) {
 
 // 프레임 반복자: want(i)가 true인 프레임을 화면 표시 순서대로 하나씩. want는 시작할 때 모든 번호로 한 번 물어봄(도중에 바뀌면 안 됨).
 // 돌려주는 값: canvas·ctx = (회전 적용한) 전체 크기 캔버스. raw = true면 원본 VideoFrame(frame)도 넘기고, 캔버스는 읽을 때만 그림(그리는 데 시간이 걸려서). frame은 다음 프레임으로 넘어갈 때 닫음.
+// 디코더가 멈추거나(12초 동안 한 장도 안 나옴) 브라우저가 거둬 가면(오래 안 보이는 화면) 새로 열어 마지막으로 준 다음 프레임부터 이어 감 (2026-12-25). 한 장도 못 나가고 3번 실패하면 오류.
+const STALL_MS = 12000;
 export async function* frames(V, want = () => true, raw = false) {
-  const S = [...V.dec].sort((a, b) => a.dts - b.dts), R = runs(V, S, want);
+  const S = [...V.dec].sort((a, b) => a.dts - b.dts);
+  let R = runs(V, S, want);
   if (!R.length) return;
   const cv = document.createElement("canvas");
   cv.width = V.W; cv.height = V.H;
@@ -220,30 +223,55 @@ export async function* frames(V, want = () => true, raw = false) {
     hdrGain(V, f, ctx);
   };
   const queue = [];
-  let wake = null, decErr = null;
+  let wake = null, decErr = null, dec = null, last = -1, tries = 0, idle = 0;  // last = 마지막으로 지나간 프레임, idle = 프레임을 기다린 시간(ms)
   const ring = () => { if (wake) { wake(); wake = null; } };
-  const dec = new VideoDecoder({
-    output: (f) => { queue.push(f); ring(); },
-    error: (e) => { decErr = e; ring(); },
-  });
-  dec.configure(V.config);
+  const open = () => {
+    const me = new VideoDecoder({
+      output: (f) => { if (me !== dec) { f.close(); return; } queue.push(f); ring(); },
+      error: (e) => { if (me === dec) { decErr = e; ring(); } },
+    });
+    dec = me; me.configure(V.config);
+  };
   let r = 0, k = R[0][0], flushing = false;
+  open();
+  const again = async (why) => {  // 이어 갈 프레임이 남았으면 true
+    console.warn(`영상 읽기 다시 시작 (${last + 1}번째 장면부터)`, why);
+    const old = dec; dec = null; queue.splice(0).forEach(f => f.close());
+    try { if (old && old.state !== "closed") old.close(); } catch (e) {}
+    await new Promise(ok => setTimeout(ok, (document.hidden ? 5000 : 300) * tries));
+    decErr = null; idle = 0; flushing = false;
+    R = runs(V, S, (i) => i > last && want(i));
+    if (!R.length) return false;
+    r = 0; k = R[0][0];
+    try { open(); } catch (e) { decErr = e; }
+    return true;
+  };
   try {
     while (true) {
+      if (decErr || idle > STALL_MS) {
+        if (++tries > 3) throw new Error("영상 디코딩 실패: " + (decErr ? decErr.message : "영상 읽기가 멈췄어요"));
+        if (!await again(decErr || "멈춤")) break;
+        continue;
+      }
       while (!flushing && r < R.length && k < R[r][1] && dec.decodeQueueSize < 4 && queue.length < 4) {
         const s = S[k++];
-        dec.decode(new EncodedVideoChunk({ type: s.is_sync ? "key" : "delta", timestamp: Math.round(s.cts * 1e6 / V.tr.timescale), duration: Math.round(s.duration * 1e6 / V.tr.timescale), data: await V.data(s) }));
+        const chunk = new EncodedVideoChunk({ type: s.is_sync ? "key" : "delta", timestamp: Math.round(s.cts * 1e6 / V.tr.timescale), duration: Math.round(s.duration * 1e6 / V.tr.timescale), data: await V.data(s) });
+        if (decErr) break;
+        try { dec.decode(chunk); } catch (e) { decErr = e; }
       }
       if (!flushing && r < R.length && k >= R[r][1]) {  // 이 묶음 끝 → 남은 프레임을 다 받고 다음 묶음으로
         flushing = true;
-        dec.flush().then(() => { r++; if (r < R.length) k = R[r][0]; flushing = false; ring(); }, (e) => { decErr = decErr || e; ring(); });
+        const me = dec;
+        me.flush().then(() => { if (me !== dec) return; r++; if (r < R.length) k = R[r][0]; flushing = false; ring(); }, (e) => { if (me === dec) { decErr = decErr || e; ring(); } });
       }
-      if (decErr) throw new Error("영상 디코딩 실패: " + decErr.message);
+      if (decErr) continue;
       if (queue.length) {
         const f = queue.shift();
         const i = V.idxOf.get(f.timestamp);
+        idle = 0;
         try {
-          if (i != null && want(i)) {
+          if (i != null && i > last && want(i)) {
+            last = i; tries = 0;
             if (raw) {
               let drawn = false;
               const get = (x) => { if (!drawn) { draw(f); drawn = true; } return x; };
@@ -255,10 +283,12 @@ export async function* frames(V, want = () => true, raw = false) {
         continue;
       }
       if (r >= R.length) break;
+      const t0 = performance.now();
       await new Promise(done => { wake = done; setTimeout(done, 50); });
+      if (!document.hidden) idle += Math.min(1000, performance.now() - t0);  // 화면을 꺼 둔 동안·페이지가 얼었다 깨어난 시간은 세지 않음
     }
   } finally {
     queue.forEach(f => f.close());
-    if (dec.state !== "closed") dec.close();
+    if (dec && dec.state !== "closed") dec.close();
   }
 }

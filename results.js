@@ -1,6 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=f845a45b";
+import { clocks } from "./flight.js?v=f2df29f8";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo } from "./growth.js?v=f2df29f8";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -452,8 +453,8 @@ export function renderSession(sess, hooks) {
 }
 
 // 친 공 (2026-12-24): 종류마다 속도(보통·최고), 구질, 들어갔는지. 값은 리포트가 준 S.air 그대로
-// 공 속도·구질이 안 나온 이유 (2026-12-24, 친구 아이폰에서 안 나옴). airV = 친 공 계산 판(2 = 1초 30장·HDR 영상도 됨)
-export const airOld = (D) => D.cam === undefined || (D.airV || 1) < 2 && (D.fps < 45 || !!D.meta && D.meta.color === "canvas" && !D.shots.some(s => s.flight));
+// 공 속도·구질이 안 나온 이유 (2026-12-24, 친구 아이폰에서 안 나옴). airV = 친 공 계산 판(2 = 1초 30장·HDR 영상도 됨, 3 = 카카오톡이 24장으로 줄인 영상도 됨)
+export const airOld = (D) => D.cam === undefined || (D.airV || 1) < 3 && clocks(D.fps).length > 1 || (D.airV || 1) < 2 && (D.fps < 45 || !!D.meta && D.meta.color === "canvas" && !D.shots.some(s => s.flight));
 const AIR_UNSEEN = "이번 영상에서는 친 공이 잘 안 보여서 속도와 구질을 알 수 없었어요.";
 export function airWhy(items) {
   const Ds = items.map(x => x.D).filter(Boolean); if (!Ds.length || Ds.some(D => D.shots.some(s => s.flight))) return "";
@@ -461,11 +462,11 @@ export function airWhy(items) {
   if (!Ds.some(D => D.cam)) return "공 속도와 구질은 네트 기둥 옆에서, 코트 옆줄이 보이게 찍은 영상에서만 나와요.";
   return AIR_UNSEEN;
 }
-const FPS_TIP = "1초 30장짜리 영상이라 일부 샷에서만 나와요. 메신저로 받은 영상이면 원본 화질로 다시 받아 보고, 찍을 때는 카메라를 60fps로 맞춰 주세요.";
+const FPS_TIP = "1초에 담긴 장면이 적은 영상이라 일부 샷에서만 나와요. 메신저로 받은 영상이면 원본 화질로 다시 받아 보고, 찍을 때는 카메라를 60fps로 맞춰 주세요.";
 // 왜 안 나왔는지 물어볼 때 바로 알 수 있게 영상 크기·초당 장수를 같이 보여 줌
 const vidInfo = (items) => { const D = (items.find(x => x.D) || {}).D; return D ? ` (영상 ${D.W}×${D.H}, 1초 ${Math.round(D.fps)}장)` : ""; };
 function airHTML(S, items) {
-  const A = S.air || [], why = A.length ? "" : airWhy(items), tip = (A.length || why === AIR_UNSEEN) && items.some(x => x.D && x.D.fps < 45) ? ` ${FPS_TIP}` : "";
+  const A = S.air || [], why = A.length ? "" : airWhy(items), all = A.reduce((a, k) => a + k.n, 0) >= items.reduce((a, x) => a + (x.D ? x.D.shots.length : 0), 0), tip = (A.length || why === AIR_UNSEEN) && !all && items.some(x => x.D && x.D.fps < 45) ? ` ${FPS_TIP}` : "";
   if (!A.length) return why ? `<p class="hint" style="margin:0">${why}${tip}${vidInfo(items)}</p>` : "";
   const SP = ["탑스핀", "플랫", "슬라이스"], RS = [["in", "들어감", "g"], ["net", "네트", "r"], ["long", "길게", "r"], ["wide", "옆으로", "r"]], unsure = A.reduce((a, k) => a + k.n - RS.reduce((b, r) => b + (k.res[r[0]] || 0), 0), 0);
   return `${A.map(k => `<div class="air"><div class="spread"><b>${esc(k.kind)}</b><span><b class="kmh">${k.kmh}</b> km/h <em>${k.n > 1 ? `최고 ${k.max} · ` : ""}${k.n}구</em></span></div>

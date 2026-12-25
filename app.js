@@ -1,11 +1,11 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=f845a45b";
-import { findRallies, clock } from "./rally.js?v=f845a45b";
-import { findByVideo, combine } from "./rally_vision.js?v=f845a45b";
-import { openCoach } from "./coach.js?v=f845a45b";
-import { openReel } from "./reel.js?v=f845a45b";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=f845a45b";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=f845a45b";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=f2df29f8";
+import { findRallies, clock } from "./rally.js?v=f2df29f8";
+import { findByVideo, combine } from "./rally_vision.js?v=f2df29f8";
+import { openCoach } from "./coach.js?v=f2df29f8";
+import { openReel } from "./reel.js?v=f2df29f8";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr } from "./keep.js?v=f2df29f8";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld } from "./results.js?v=f2df29f8";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -295,21 +295,29 @@ document.addEventListener("visibilitychange", checkVersion); window.addEventList
 let busy = false, stop = false, wake = null, workT0 = 0;
 // 화면에는 쉬운 말만 (분석 방법은 보여 주지 않음, 2026-12-19 사용자 요청). 원래 문구는 개발용 콘솔에.
 const FRIENDLY = [["영상 여는", "영상 여는 중…"], ["분석 모델", "준비 중… (처음 한 번만 조금 걸려요)"], ["자세", "스윙 보는 중…"], ["공 찾는", "공 맞힌 순간 찾는 중…"], ["사진", "장면 고르는 중…"], ["리포트", "채점하는 중…"], ["소리", "랠리 찾는 중…"], ["타구음", "랠리 찾는 중…"]];
+let beat = 0;  // 마지막으로 진행이 보인 때
 function status(t) {
+  beat = performance.now();
   const m = /^(\d+\/\d+) · (.*)$/.exec(t), body = m ? m[2] : t, f = FRIENDLY.find(([p]) => body.startsWith(p));
   $("status").textContent = (m ? `영상 ${m[1]} · ` : "") + (f ? f[1] : body);
   if (Q.get("src") || Q.get("match")) console.log(t);
 }
-const setBar = (p) => { $("barFill").style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%"; bgProgress(Math.max(0, Math.min(1, p))); };
+const setBar = (p) => { beat = performance.now(); $("barFill").style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%"; bgProgress(Math.max(0, Math.min(1, p))); };
 async function startWork(t, steps = true) {
   $("lastCard").hidden = true; restoredShort = null;
   bgStart(t);
-  busy = true; stop = false; workT0 = performance.now();
+  busy = true; stop = false; workT0 = beat = performance.now(); plan = null;
   $("work").hidden = false; $("workTitle").textContent = t; setBar(0); status("");
   $("go").disabled = true; $("goRally").disabled = true; $("cancel").disabled = false;
   $("work").scrollIntoView({ behavior: "smooth", block: "start" });
   try { wake = await navigator.wakeLock.request("screen"); } catch (e) { wake = null; }
 }
+// 1분 넘게 아무 진행이 없으면 알림 (화면이 켜져 있을 때만). 끝낸 영상은 저장돼 있어 다시 시작하면 이어서 함
+setInterval(() => {
+  if (!busy || stop) { $("workSlow").hidden = true; return; }
+  if (document.visibilityState !== "visible") { beat = performance.now(); return; }
+  $("workSlow").hidden = performance.now() - beat < 60000;
+}, 3000);
 function endWork(done = true) {
   bgEnd(done && !stop);
   busy = false; $("work").hidden = true; $("go").disabled = !picked.length; $("goRally").disabled = false;
@@ -348,21 +356,29 @@ async function analyzeInto(V, name, i, N, extra = {}) {
     return await analyzeOnce(V, name, i, N, extra, "CPU");
   }
 }
+// 이번에 할 일의 양 (2026-12-25): w = 영상마다 길이(이미 분석한 것은 0). 진행 막대와 남은 시간은 새로 분석할 것만으로 셈
+// (전에는 영상 수로만 나눠, 4개 중 3개가 끝난 영상이면 한참 '분석 준비 중'이고 남은 시간도 약 4배로 나왔음)
+let plan = null;
+function setPlan(w) { plan = { w, sum: w.reduce((a, x) => a + x, 0) || 1, t0: null, d0: 0 }; }
+const planAt = (i, p = 0) => (plan.w.slice(0, i).reduce((a, x) => a + x, 0) + plan.w[i] * p) / plan.sum;
+const clk = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 async function analyzeOnce(V, name, i, N, extra, delegate) {
-  const base = i / N, span = 1 / N;
+  const pre = N > 1 ? `${i + 1}/${N} · ` : "", len = V.ts[V.n - 1];
   const D = await analyze(V, {
     name, hand: settings.hand, delegate, debug: !!Q.get("cmp"),
-    onStatus: (t) => status((N > 1 ? `${i + 1}/${N} · ` : "") + t),
+    onStatus: (t) => { const m = /^자세 찾는 중 (\d+)\//.exec(t); status(pre + (m ? `스윙 보는 중… ${clk(V.ts[m[1] - 1])} / ${clk(len)}` : t)); },
     onProgress: (p) => {
       if (stop) throw new Error(STOPPED);
-      const done = base + span * 0.85 * p, el = (performance.now() - workT0) / 1000;
+      const done = planAt(i, p), now = performance.now();
       setBar(done);
-      if (done > 0.02) $("workTitle").textContent = `분석 중 · 남은 시간 약 ${fmtSec(el / done * (1 - done))}`;
+      if (plan.t0 == null || done < plan.d0) { plan.t0 = now; plan.d0 = done; }  // 처음 준비(모델 받기·사본)는 빼고 셈. 다시 하기로 뒤로 가면 거기부터
+      const el = (now - plan.t0) / 1000, r = done - plan.d0;
+      $("workTitle").textContent = el > 4 && r > 0 ? `분석 중 · 남은 시간 약 ${fmtSec(el / r * (1 - done))}` : "분석 중 · 남은 시간 계산 중";
     },
   });
   Object.assign(D.meta, extra);
   ran.vid += D.n / D.fps; D.meta.st.forEach((x, k) => ran.st[k] += x);
-  setBar(base + span);
+  setBar(planAt(i, 1));
   return D;
 }
 function keep(D, V, url, label, sub, vfile = null, seg = null) {
@@ -377,14 +393,15 @@ async function runClips(files, force = false) {
   items = []; match = null; title = files.length > 1 ? `${new Date().toISOString().slice(0, 10)} 영상 ${files.length}개` : "";
   sessDate = videoDate(files[0].name, files[0].lastModified);  // 영상을 열면 찍은 날로 다시 (아래)
   sessKey = "clips:" + files.map(f => f.name).sort().join("|");
-  const dates = [];
+  const dates = [], olds = await Promise.all(files.map(f => force ? null : libGet("clips", clipKey(f)).catch(() => null)));
+  setPlan(files.map((f, i) => olds[i] ? 0 : f.size));  // 영상마다 길이 대신 크기 (열기 전이라)
   for (let i = 0; i < files.length && !stop; i++) {
     const f0 = files[i], name = f0.name.replace(/\.[^.]+$/, "");
     try {
-      const old = force ? null : await libGet("clips", clipKey(f0)).catch(() => null), f = old ? keptNow(f0) : await getKept(f0, i, files.length);
+      const old = olds[i], f = old ? keptNow(f0) : await getKept(f0, i, files.length);
       const V = await openVideo(f);
       dates.push(videoDate(f.name, f.lastModified, V.created));
-      if (old) { keep({ ...old.D }, V, urlOf(f), name, old.sub, f); setBar((i + 1) / files.length); status(`이미 분석한 영상 ${i + 1}/${files.length}`); if (f === f0) swapKept(f0); continue; }
+      if (old) { keep({ ...old.D }, V, urlOf(f), name, old.sub, f); setBar(planAt(i, 1)); status(`이미 분석한 영상 ${i + 1}/${files.length}`); if (f === f0) swapKept(f0); continue; }
       const D = await analyzeInto(V, name, i, files.length);
       keep(D, V, urlOf(f), name, `${(D.n / D.fps).toFixed(0)}초`, f);
       analyzed++; clipSave(items[items.length - 1]);
@@ -530,14 +547,16 @@ $("goRally").onclick = async () => {
   items = []; title = match.stem;
   sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
   sessKey = "match:" + match.stem + (match.by === "video" ? ":v" : ":") + sel.map(s => s.no).join(",");
+  const olds = await Promise.all(sel.map(s => redo ? null : libGet("clips", clipKey(match.file, [s.a, s.b])).catch(() => null)));
+  setPlan(sel.map((s, i) => olds[i] ? 0 : s.b - s.a));
   for (let i = 0; i < sel.length && !stop; i++) {
     const s = sel[i], no = String(s.no).padStart(2, "0");
     try {
       const V = segment(match.V, s.a, s.b);
-      const old = redo ? null : await libGet("clips", clipKey(match.file, [s.a, s.b])).catch(() => null);
+      const old = olds[i];
       // 서브 리턴 (2026-12-21): 경기 영상이면 이 랠리의 타구음 시각을 영상 첫 프레임 기준 초로 넘김 → 리포트가 첫 샷이 리턴인지 봄
       const ret = (D) => { D.match = $("isMatch").checked; D.hits = (s.hs || []).map(h => Math.round((h - (D.t0 || 0)) * 1000) / 1000).filter(h => h >= 0); return D; };
-      if (old) { keep(ret({ ...old.D }), V, urlOf(match.file), old.label, old.sub, match.file, [s.a, s.b]); setBar((i + 1) / sel.length); status(`이미 분석한 랠리 ${i + 1}/${sel.length}`); continue; }
+      if (old) { keep(ret({ ...old.D }), V, urlOf(match.file), old.label, old.sub, match.file, [s.a, s.b]); setBar(planAt(i, 1)); status(`이미 분석한 랠리 ${i + 1}/${sel.length}`); continue; }
       const D = ret(await analyzeInto(V, `${match.stem}_랠리${no}`, i, sel.length, { rally: s.no, start: clock(s.a) }));
       keep(D, V, urlOf(match.file), `랠리 ${no}`, `${clock(s.a)} · ${(s.b - s.a).toFixed(0)}초`, match.file, [s.a, s.b]);
       analyzed++; clipSave(items[items.length - 1]);

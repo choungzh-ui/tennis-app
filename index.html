@@ -333,6 +333,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <div class="spread"><span id="workTitle">분석 중</span><button class="btn sm" id="cancel">멈추기</button></div>
     <div class="bar"><i id="barFill"></i></div>
     <div id="status"></div>
+    <p class="hint" id="workSlow" style="margin:10px 0 0;color:#b45309" hidden>1분 넘게 진행이 없어요. 계속 그대로면 '멈추기'를 누르고, 안 되면 앱을 새로 고친 뒤 같은 영상을 다시 골라 주세요. 끝낸 영상은 이어서 해요.</p>
     <p class="hint" style="margin:10px 0 0">화면을 끄거나 다른 앱을 써도 계속 분석해요. 끝나면 '딩동' 소리가 나요. 브라우저 창만 닫지 마세요.</p>
   </div>
 
@@ -461,7 +462,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 f845a45b</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 f2df29f8</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -526,6 +527,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=f845a45b"></script>
+<script type="module" src="app.js?v=f2df29f8"></script>
 </body>
 </html>

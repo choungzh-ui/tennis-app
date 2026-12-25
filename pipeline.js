@@ -1,11 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=f845a45b";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=f845a45b";
-import * as A from "./analysis.js?v=f845a45b";
-import * as B from "./ball.js?v=f845a45b";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=f845a45b";
-import * as F from "./flight.js?v=f845a45b";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=f2df29f8";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=f2df29f8";
+import * as A from "./analysis.js?v=f2df29f8";
+import * as B from "./ball.js?v=f2df29f8";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=f2df29f8";
+import * as F from "./flight.js?v=f2df29f8";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -29,7 +29,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=f845a45b", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=f2df29f8", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -80,7 +80,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     if (done % 10 === 0) {
       const sec = (performance.now() - t0) / 1000;
       log(`자세 찾는 중 ${done}/${n} 프레임 · ${sec.toFixed(0)}초 · 남은 시간 약 ${Math.round(sec / done * (n - done))}초`);
-      onProgress(done / n);
+      onProgress(0.85 * done / n);  // 자세 85% · 공 8% · 사진과 친 공 7% (공·사진 단계에서도 진행이 보이고 멈출 수 있게, 2026-12-25)
     }
   }
   for (let i = 0; i < n; i++) if (!P[i]) { P[i] = nanRow(); Wd[i] = nanRow(); }
@@ -106,6 +106,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     const inWin = (i) => L.some(x => x.w && i >= x.w.a - 2 && i <= x.w.b + 2);
     if (L.some(x => x.w)) for await (const item of frames(V, inWin, true)) {
       const i = item.i;
+      onProgress(0.85 + 0.08 * i / n);
       for (const x of L) {
         if (!x.w || i < x.w.a - 2 || i > x.w.b + 2) continue;
         const px = await roiPix(item, V, x.w.roi);
@@ -172,6 +173,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     return { s, c, h, xy, feet: [m(near.map(a => a.reduce((t, p) => t + p[0], 0) / a.length)), m(near.map(a => Math.max(...a.map(p => p[1]))))],
       roi: F.roiOf(cam, xy, h, W, H), a: Math.max(0, c - 1), b: Math.min(n - 3, c + Math.trunc(0.8 * fps), (i + 1 < shots.length ? shots[i + 1].contact : n) - 5) + 2, store: new Map(), blobs: {} };
   }).filter(Boolean);
+  const step = (i) => onProgress(0.93 + 0.07 * i / n);
   await photos(V, shots, FW.length ? { want: (i) => FW.some(x => i >= x.a && i <= x.b), on: async (i, item) => {
     for (const x of FW) if (i >= x.a && i <= x.b) {
       const q = await roiPix(item, V, x.roi), p = x.store.get(i - 4), m = x.store.get(i - 2);
@@ -179,7 +181,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
       if (p) { x.blobs[i - 2] = B.ballBlobs(p, m, q, x.roi[0], x.roi[1], x.h, big); x.store.delete(i - 4); }
       if (i === x.b) x.store.clear();
     }
-  } } : null);
+  } } : null, step);
   tm.push(performance.now());
   for (const x of FW) x.s.flight = F.flight(cam, x.blobs, x.c, V.ts, x.xy, !!x.s.ball, x.feet, x.h, fps, W, H);
   const r1 = (x) => fin(x) ? Math.round(x * 10) / 10 : null;
@@ -190,7 +192,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     pose: P.map(fr => fr.map(p => [r1(p[0]), r1(p[1]), fin(p[2]) ? Math.round(p[2] * 100) / 100 : 0])),
     world: Wd.map(fr => fr.map(p => p.map(x => fin(x) ? Math.round(x * 1e4) / 1e4 : null))),
     speed: v.map(x => fin(x) ? Math.round(x * 100) / 100 : 0),
-    view, net, cam, airV: 2, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
+    view, net, cam, airV: 3, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
     meta: { app: "web-2", delegate, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100, st: [tm[0] - t0, tm[1] - tm[0], tm[2] - tm[1]].map(x => Math.round(x / 100) / 10) },
   };
   if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });
@@ -199,7 +201,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
 
 // 샷 구간 사진만 잘라서 저장 (PC와 같이 360px JPEG). 종합 리포트에서 랠리 리포트를 열 때 다시 부른다.
 // also = {want(i), on(i, item)}: 같은 읽기에서 다른 계산도 같이 (친 뒤의 공)
-export async function photos(V, shots, also = null) {
+export async function photos(V, shots, also = null, step = () => {}) {
   log("사진 만드는 중…");
   const need = new Map();
   shots.forEach(s => { s.imgs = []; for (let f = s.a; f <= s.b; f++) need.set(f, (need.get(f) || []).concat([s])); });
@@ -207,6 +209,7 @@ export async function photos(V, shots, also = null) {
   const oc = out.getContext("2d");
   if (need.size || also) for await (const item of frames(V, (i) => need.has(i) || !!also && also.want(i), !!also)) {
     const i = item.i;
+    step(i);
     if (also && also.want(i)) await also.on(i, item);
     for (const s of need.get(i) || []) {
       const [x0, y0, w, h] = s.box;
