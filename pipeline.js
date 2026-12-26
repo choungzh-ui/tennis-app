@@ -1,11 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=8117d75f";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=8117d75f";
-import * as A from "./analysis.js?v=8117d75f";
-import * as B from "./ball.js?v=8117d75f";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=8117d75f";
-import * as F from "./flight.js?v=8117d75f";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=b61396b6";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=b61396b6";
+import * as A from "./analysis.js?v=b61396b6";
+import * as B from "./ball.js?v=b61396b6";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=b61396b6";
+import * as F from "./flight.js?v=b61396b6";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -29,7 +29,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=8117d75f", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=b61396b6", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -176,11 +176,12 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   grays.length = 0;
   const foot = ["l", "r"].flatMap(s => ["an", "heel", "ft"].map(k => A.NI[`${s}_${k}`])), big = 3500 * (Math.max(W, H) / 1920) ** 2;
   const FW = !cam ? [] : shots.map((s, i) => {
-    const c = s.contact, h = Hs[c], near = P.slice(Math.max(0, c - 3), c + 4).map(fr => foot.map(k => fr[k])).filter(a => a.every(p => fin(p[0]) && fin(p[1])));
+    const c = s.contact, h = Hs[c], feetIn = (a, b) => P.slice(Math.max(0, a), Math.max(0, b)).map(fr => foot.map(k => fr[k])).filter(a => a.every(p => fin(p[0]) && fin(p[1]))), near = feetIn(c - 3, c + 4);
     const xy = s.ball || [wrXY[c][0], wrXY[c][1] - 0.2 * h];
     if (!near.length || !xy.every(fin) || !s.ball && s.kind !== "서브/스매시") return null;
     const m = (a) => { const b = a.sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
-    return { s, c, h, xy, feet: [m(near.map(a => a.reduce((t, p) => t + p[0], 0) / a.length)), m(near.map(a => Math.max(...a.map(p => p[1]))))],
+    const mx = (a) => a.reduce((t, p) => t + p[0], 0) / a.length, my = (a) => Math.max(...a.map(p => p[1])), stand = s.kind === "서브/스매시" ? feetIn(c - Math.trunc(fps + 0.5), c - Math.trunc(0.4 * fps + 0.5)).map(a => [mx(a), my(a)]) : [];  // 뛰기 전 발 (flight.js standY)
+    return { s, c, h, xy, stand, feet: [m(near.map(a => a.reduce((t, p) => t + p[0], 0) / a.length)), m(near.map(a => Math.max(...a.map(p => p[1]))))],
       roi: F.roiOf(cam, xy, h, W, H), a: Math.max(0, c - 1), b: Math.min(n - 3, c + Math.trunc(0.8 * fps), (i + 1 < shots.length ? shots[i + 1].contact : n) - 5) + 2, store: new Map(), blobs: {} };
   }).filter(Boolean);
   const step = (i) => onProgress(0.93 + 0.07 * i / n);
@@ -193,7 +194,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     }
   } } : null, step);
   tm.push(performance.now());
-  for (const x of FW) x.s.flight = F.flight(cam, x.blobs, x.c, V.ts, x.xy, !!x.s.ball, x.feet, x.h, fps, W, H);
+  for (const x of FW) x.s.flight = F.flight(cam, x.blobs, x.c, V.ts, x.xy, !!x.s.ball, x.feet, x.h, fps, W, H, x.stand);
   const r1 = (x) => fin(x) ? Math.round(x * 10) / 10 : null;
   name = name || V.name.replace(/\.[^.]+$/, "");
   const D = {

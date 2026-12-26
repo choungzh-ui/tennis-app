@@ -1,7 +1,7 @@
 // 친 뒤의 공: 코트 선 → 카메라 자리, 화면 속 공 궤적 → 3D 궤적 → 속도·구질·네트 여유·떨어질 자리 (2026-12-24).
 // PC flight.py와 같은 계산(바꾸면 같이). 이유·좌표·근거는 flight.py 맨 위와 CLAUDE.md '친 뒤의 공'.
-import { courtLines, shrink } from "./court.js?v=8117d75f";
-import { slowFps } from "./ball.js?v=8117d75f";
+import { courtLines, shrink } from "./court.js?v=b61396b6";
+import { slowFps } from "./ball.js?v=b61396b6";
 
 const FOC = 0.835, W2 = 10.97, L2 = 11.885, SV = 6.40, FIT_MIN = 0.6, RMS_MAX = 2.5, N_MIN = 10, N_MIN_SLOW = 6, FREE = 0.02, LAND_MAX = 12, KMH_MIN = 35, KMH_MAX = 220, CT_MAX = 0.35;
 const SEG = [[[0, 0], [0, L2]], [[1.37, 0], [1.37, L2]], [[9.60, 0], [9.60, L2]], [[W2, 0], [W2, L2]], [[0, L2], [W2, L2]], [[1.37, SV], [9.60, SV]], [[W2 / 2, 0], [W2 / 2, SV]]];
@@ -242,9 +242,11 @@ function fit(cam, W, H, T, XY, xy0, r0, yPrior, free = 0) {  // free > 0 = 접�
   return { cost: best.c, kmh: Math.hypot(x[3], x[4], x[5]) * 3.6, ct: x[6], ct_sd: sd[6], net: L[0], net_sd: S[0], land: [L[1], L[2]], land_sd: [S[1], S[2]], rms: Math.sqrt(med(T.map((_, i) => (e[2 * i] * ns) ** 2 + (e[2 * i + 1] * ns) ** 2))) };
 }
 function groundY(cam, x, y, W, H) { const q = cam.q, d = back3(rot(q[3], q[4], q[5]), [(x - W / 2) / q[6], (y - H / 2) / q[6], 1]); return d[2] < 0 ? q[1] + d[1] * (-q[2] / d[2]) : NaN; }
+// 서브: 뛰기 전 발 → 네트까지 거리 (flight.py stand_y)
+export function standY(cam, pts, W, H) { const s = pts.map(([x, y]) => groundY(cam, cam.flip ? W - 1 - x : x, y, W, H)).filter(fin).sort((a, b) => a - b), n = s.length; return n >= 6 && s[Math.trunc(.9 * n)] - s[Math.trunc(.1 * n)] < 1 ? s[n >> 1] : null; }
 // 샷 하나 (flight.py flight). B = {프레임: 공 후보}
-export function flight(cam, B, c, ts, xy, sure, feet, h, fps, W, H) {
-  const fx = (x) => cam.flip ? W - 1 - x : x, r = slowFps(fps), y0 = groundY(cam, fx(feet[0]), feet[1], W, H), k = Math.max(W, H) / 1920, C = clocks(fps), many = C.length > 1, L = [];
+export function flight(cam, B, c, ts, xy, sure, feet, h, fps, W, H, stand = []) {
+  const fx = (x) => cam.flip ? W - 1 - x : x, r = slowFps(fps), yf = groundY(cam, fx(feet[0]), feet[1], W, H), ys = standY(cam, stand, W, H), y0 = ys != null && !(yf <= ys) ? ys : yf, k = Math.max(W, H) / 1920, C = clocks(fps), many = C.length > 1, L = [];
   if (!(y0 > 0 && y0 < 25)) return null;
   for (const u of C) {
     const tau = u || same, t = track(B, c + 1, xy, Math.min(ts.length - 1, c + Math.trunc(.8 * fps)), h, r, tau, many ? .12 * h : 0).filter(p => p[0] >= c + (r < 3 ? 2 : 1));
