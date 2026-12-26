@@ -1,11 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=d674374c";
-import { findRallies, clock } from "./rally.js?v=d674374c";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=d674374c";
-import { openCoach } from "./coach.js?v=d674374c";
-import { openReel } from "./reel.js?v=d674374c";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=d674374c";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=d674374c";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=3d30eef5";
+import { findRallies, clock } from "./rally.js?v=3d30eef5";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=3d30eef5";
+import { openCoach } from "./coach.js?v=3d30eef5";
+import { openReel } from "./reel.js?v=3d30eef5";
+import { stamp } from "./growth.js?v=3d30eef5";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=3d30eef5";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=3d30eef5";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -542,6 +543,8 @@ function showRallies() {
     const sel = segs.filter((_, i) => $("rs" + i).checked), sec = sel.reduce((a, s) => a + s.b - s.a, 0);
     $("goRally").textContent = sel.length ? `선택한 랠리 ${sel.length}개 분석 (영상 ${(sec / 60).toFixed(1)}분)` : "랠리를 골라 주세요";
     $("goRally").disabled = !sel.length || busy;
+    $("cutGo").hidden = !sel.length; $("cutGo").textContent = `선택한 랠리 ${sel.length}개 폰에 저장 (약 ${mbTxt(match.file.size * sec / dur)})`;
+    $("cutOut").hidden = true;  // 고른 것이 바뀌면 다시 묻기
   };
   segs.forEach((_, i) => $("rs" + i).onchange = upd);
   const setAll = (fn) => { segs.forEach((_, i) => $("rs" + i).checked = fn(i)); upd(); };
@@ -549,6 +552,42 @@ function showRallies() {
   document.querySelectorAll("[data-play]").forEach(b => b.onclick = () => preview(segs[+b.dataset.play], b));
   upd();
   $("rallyCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+// 고른 랠리를 원본 화질 그대로 폰에 저장 (2026-12-26, cut.js). 하나로 이어 붙이거나 랠리마다 파일 하나씩
+const mbTxt = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + "GB" : Math.max(1, Math.round(n / 1e6)) + "MB";
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let cutUrls = [], cutJob = 0;
+const saveFile = (f) => { const u = URL.createObjectURL(f), a = document.createElement("a"); cutUrls.push(u); a.href = u; a.download = f.name; a.click(); };
+$("cutGo").onclick = () => {
+  const m = match, sel = m.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked), el = $("cutOut"); if (!sel.length) return;
+  el.hidden = false; cutJob++;
+  if (sel.length === 1) return makeCut(m, sel, false);
+  el.innerHTML = `<b>어떻게 저장할까요?</b><div class="row" style="margin-top:8px"><button class="btn" id="cutOne" style="flex:1">하나로 이어서</button><button class="btn" id="cutEach" style="flex:1">랠리마다 따로</button></div>`;
+  $("cutOne").onclick = () => makeCut(m, sel, true); $("cutEach").onclick = () => makeCut(m, sel, false);
+  requestAnimationFrame(() => el.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+};
+async function makeCut(m, sel, one) {
+  const el = $("cutOut"), me = ++cutJob, live = () => me === cutJob && match === m, files = [];
+  cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
+  el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
+  try {
+    const { cutVideo } = await import("./cut.js?v=3d30eef5");
+    const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
+    let mute = false;
+    for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }
+    if (!live()) return;
+    const size = files.reduce((a, f) => a + f.size, 0), n = files.length, can = navigator.canShare && navigator.canShare({ files }), what = `${n > 1 ? `영상 ${n}개 · ` : ""}${mbTxt(size)}${mute ? " · 소리 없는 영상이에요" : ""}`;
+    if (!IOS) for (let i = 0; i < n; i++) {
+      if (n > 1) el.innerHTML = `<b>저장하는 중… ${i + 1}/${n}</b><p class="hint" style="margin:6px 0 0">'여러 파일 다운로드'를 물으면 '허용'을 눌러 주세요.</p>`;
+      saveFile(files[i]); if (i + 1 < n) await new Promise(r => setTimeout(r, 700)); if (!live()) return;
+    }
+    el.innerHTML = `<b>${IOS ? "영상이 준비됐어요" : "폰에 저장하고 있어요"}</b><p class="hint" style="margin:4px 0 8px">${what}<br>${IOS ? "아래 단추를 누르고 '비디오 저장'을 고르면 사진 앱에 들어가요." : "폰 위쪽 알림에서 끝났는지 볼 수 있어요. 끝나면 '다운로드' 폴더와 갤러리에서 보여요."}</p>
+      <div class="row">${can ? `<button class="btn${IOS ? " pri" : ""}" id="cutShare" style="flex:1">${IOS ? "사진 앱에 저장 · 공유" : "공유하기"}</button>` : ""}<button class="btn" id="cutAgain" style="flex:1">${IOS ? "파일로 저장" : "다시 저장"}</button></div>`;
+    if (can) $("cutShare").onclick = () => navigator.share({ files }).catch(e => { if (e.name !== "AbortError") toast(IOS ? "공유하지 못했어요. '파일로 저장'을 눌러 주세요." : "영상이 커서 바로 공유하지 못했어요. 저장된 영상을 갤러리에서 공유해 주세요."); });
+    $("cutAgain").onclick = async () => { for (const f of files) { saveFile(f); await new Promise(r => setTimeout(r, 700)); } };
+  } catch (e) {
+    console.error(e); if (live()) el.innerHTML = `<b>영상을 저장하지 못했어요</b><p class="hint" style="margin:4px 0 0">${esc(errMsg(e, m.file))}</p>`;
+  }
 }
 // 미리 보기 영상은 누른 랠리 바로 아래에서 재생 (2026-12-26, 사용자 '맨 위에서 재생돼 항상 스크롤을 올려야 함'). 같은 ▶(■)를 다시 누르면 닫힘
 function closePreview() {

@@ -343,6 +343,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <ul class="list" id="rallyList"></ul>
     <label class="check"><input type="checkbox" id="isMatch" checked><span>경기 영상이에요<span class="hint">상대 서브를 받은 첫 샷에 서브 리턴 코칭을 해요. 레슨·연습이면 꺼 주세요.</span></span></label>
     <button class="btn pri" id="goRally">선택한 랠리 분석</button>
+    <button class="btn" id="cutGo" style="width:100%;margin-top:8px">선택한 랠리 폰에 저장</button>
+    <div id="cutOut" style="margin-top:10px" hidden></div>
   </div>
 
   <div class="card" id="work" hidden>
@@ -410,7 +412,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
       <li><b>채점받기</b>
         <ul>
           <li><b>짧은 영상</b>: 갤러리에서 하나 또는 여러 개 고르기</li>
-          <li><b>경기 통째로</b>: 긴 영상을 고르면 랠리 목록이 나와요. ▶로 보고 랠리가 아닌 건 체크 빼기</li>
+          <li><b>경기 통째로</b>: 긴 영상을 고르면 랠리 목록이 나와요. ▶로 보고 랠리가 아닌 건 체크 빼기. 고른 랠리만 <b>폰에 저장</b>할 수도 있어요</li>
           <li>처음 한 번은 준비하느라 조금 걸려요. 와이파이에서 시작하세요</li>
         </ul></li>
       <li><b>결과 보기</b>
@@ -479,7 +481,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div></details>
 </section>
 </main>
-<footer><span id="ver">버전 d674374c</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 3d30eef5</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -544,6 +546,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=d674374c"></script>
+<script type="module" src="app.js?v=3d30eef5"></script>
 </body>
 </html>

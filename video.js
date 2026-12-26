@@ -103,11 +103,11 @@ export async function openVideo(input) {
     }
     return cache.buf.subarray(s.offset - cache.o, s.offset - cache.o + s.size);
   };
-  const cts0 = Math.min(...samples.map(s => s.cts));
+  const cts0 = samples.reduce((a, s) => Math.min(a, s.cts), Infinity);  // 펼쳐 넘기면 약 35분(12만 장)부터 넘쳐서 못 열었음 (2026-12-26)
   // 촬영 시각 (2026-12-20): moov/mvhd creation_time (1904년부터 초, UTC). 0이거나 이상한 값(2010년 전·미래)이면 null
   let created = null;
   try { const ct = mp4.moov.mvhd.creation_time, ms = Date.UTC(1904, 0, 1) + ct * 1000; if (ct && ms > Date.UTC(2010, 0, 1) && ms < Date.now() + 864e5) created = ms; } catch (e) {}
-  const whole = { src, name: src.name, mp4, info, samples, tr, config, fps, W, H, rot, data, cts0, dur: durS, created };
+  const whole = { src, name: src.name, mp4, info, samples, tr, config, fps, W, H, rot, data, cts0, dur: durS, created, head: ab };  // head = 원본 머리말(랠리 저장 cut.js가 씀)
   return Object.assign(whole, view(whole, samples, 0));
 }
 
