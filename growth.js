@@ -53,6 +53,9 @@ export function modeInfo(e) {
   return { mode: per >= 2 ? "prac" : "game", sure: false };
 }
 export const modeOf = (e) => modeInfo(e).mode;
+// 찍은 자리 (2026-12-26): 옆에서 찍은 영상(골반 방향 44~70°)과 네트 옆(4~28°)은 같은 동작도 값이 다르게 나올 수 있어 서로 비교하지 않음. 모르면 네트 옆으로 봄
+export const placeOf = (e) => Math.abs(e.yaw ?? 0) > 35 ? "side" : "net";
+const kin = (e) => modeOf(e) + placeOf(e);  // 비교할 수 있는 묶음
 export const bothModes = (H) => new Set(H.map(modeOf)).size > 1;
 // 지금 = 뒤에서부터 30구 이상, 처음 = 그 앞 기록을 앞에서부터 30구까지 '날' 단위로 모음(겹치지 않게)
 function part(E) {
@@ -64,7 +67,7 @@ function part(E) {
 }
 // 연습보다 게임에서 확실히 떨어지는 것: 최근 성공률이 우연이 아니라고 볼 만큼(1.96배) 낮은 항목, 차이가 큰 순. 게임이 목표를 넘었어도 넣음(87 → 73%도 떨어진 것)
 export function gaps(skills) {
-  return skills.filter(s => s.both).map(s => ({ id: s.id, prac: s.by.prac.now, game: s.by.game.now })).filter(g => g.prac.n >= STAGE_N && g.game.n >= STAGE_N && cmpRate(g.prac, g.game) === "down").sort((a, b) => (b.prac.pct - b.game.pct) - (a.prac.pct - a.game.pct));
+  return skills.filter(s => s.both && s.by.prac.place === s.by.game.place).map(s => ({ id: s.id, prac: s.by.prac.now, game: s.by.game.now })).filter(g => g.prac.n >= STAGE_N && g.game.n >= STAGE_N && cmpRate(g.prac, g.game) === "down").sort((a, b) => (b.prac.pct - b.game.pct) - (a.prac.pct - a.game.pct));
 }
 
 // 한 항목의 성장. H = 시간순 기록, ck(e) = 항목별 {ok, n, pct}
@@ -83,11 +86,50 @@ export function skill(id, H0, ck, graduated = false) {
     stage = Math.max(stage, k);
   });
   // 지금·처음은 연습끼리, 게임끼리. 화면에 먼저 나오는 것(mode) = 가장 최근에 잰 쪽
-  const by = { prac: part(E.filter(x => x.m === "prac")), game: part(E.filter(x => x.m === "game")) }, both = by.prac.n >= 3 && by.game.n >= 3;  // 한쪽이 1~2구면 없는 것으로 봄(잘못 본 서브 1구가 '연습 0%'로 나오던 것)
+  // 찍은 자리가 다른 기록은 빼고, 그 종류를 가장 최근에 찍은 자리의 것끼리만
+  const same = (m) => { const X = E.filter(x => x.m === m), pl = X.length ? placeOf(X[X.length - 1].e) : null; return { ...part(X.filter(x => placeOf(x.e) === pl)), place: pl }; };
+  const by = { prac: same("prac"), game: same("game") }, both = by.prac.n >= 3 && by.game.n >= 3;  // 한쪽이 1~2구면 없는 것으로 봄(잘못 본 서브 1구가 '연습 0%'로 나오던 것)
   const mode = both ? E[E.length - 1].m : by.game.n > by.prac.n ? "game" : "prac", me = by[mode];
   if (graduated) stage = 4;
   const nx = stage < 0 ? 9 : stage + 1, best = Math.max(...Object.values(by).filter(p => p.now && (p.n >= STAGE_N || !both)).map(p => p.now.pct), -1), below = stage > 0 && stage < 4 && best >= 0 && best < STAGES[stage].min;  // below = 지금은 최고 단계보다 낮음
   return { id, n, stage, ups, below, need: stage < 0 ? STAGE_N - n : 0, by, mode, both, firstNeed: me.firstNeed, first: me.first, now: me.now, cmp: me.cmp, next: nx <= 3 ? { k: nx, pct: reach(STAGES[nx].min), name: STAGES[nx].name, need: Math.max(0, GATE[nx] - n) } : nx === 4 ? { k: 4, pct: GOAL, name: STAGES[4].name } : null };
+}
+
+// ---------- 졸업과 게임 별 (2026-12-26, 사용자 '졸업 기준이 너무 과하면 성취감을 느끼기 힘들 것 같아') ----------
+// 졸업 = 연습한 날 3번 연속 70% 이상 + 합 25구. 게임만으로 더 많이 채웠으면(게임만 올리는 사람, 서브) 게임으로 셈. 게임 성적은 졸업을 막지 않음
+// 게임 별 = 게임한 날 2번 연속 70% 이상 + 합 20구. 한 번 받으면 안 없어짐(그 뒤 떨어져도). 모의 계산(12주, 주 1번): 진짜 75%면 99%·약 4주, 60%면 16~39%. '최근 20구 70%' 하나로는 60%인 사람도 80% 넘게 받았음
+// 날 = 같은 날 기록을 합쳐 5구 이상 판정한 날. 예전엔 연습·게임을 섞어 셌음
+export const GRAD = { k: 3, n: 25 }, STAR = { k: 2, n: 20 };
+export function daysOf(id, H, ck, mode = null) {
+  const by = new Map();
+  for (const e of H) { if (mode && modeOf(e) !== mode) continue; const c = ck(e)[id]; if (!c || !c.n) continue; const d = by.get(e.date) || { date: e.date, n: 0, ok: 0 }; d.n += c.n; d.ok += okN(c); d.key = e.key; by.set(e.date, d); }
+  return [...by.values()].sort((a, b) => a.date.localeCompare(b.date)).map(d => ({ ...d, pct: Math.round(100 * d.ok / d.n) }));
+}
+// 채운 칸: 마지막 날부터 거꾸로 70% 이상이 이어진 날 수와 샷 수
+function run(D, need) {
+  let k = 0, n = 0; for (let i = D.length - 1; i >= 0 && D[i].pct >= GOAL; i--) { k++; n += D[i].n; }
+  return { k: Math.min(k, need.k), of: need.k, more: Math.max(0, need.n - n), met: k >= need.k && n >= need.n, last: D.length ? D[D.length - 1] : null };
+}
+export function gradOf(id, H, ck) {
+  const [P, G] = ["prac", "game"].map(m => { const D = daysOf(id, H, ck, m); return { D, r: run(D.filter(d => d.n >= MIN_N), GRAD) }; });
+  const mode = P.r.met ? "prac" : G.r.met || G.r.k > P.r.k || (!P.r.last && G.r.last) ? "game" : "prac", { D, r } = mode === "prac" ? P : G;
+  const z = D[D.length - 1], lastDate = H.length ? H[H.length - 1].date : null;
+  return { ...r, mode, short: z && z.date === lastDate && z.n < MIN_N ? z.n : 0 };
+}
+// got = 처음 받은 날 {date, key}. saved = 전에 받아 둔 별(기록을 지우거나 채점 기준이 바뀌어도 남김, 단 그 기록을 연습으로 고쳤으면 다시 봄)
+export function starOf(id, H, ck, saved = null) {
+  const D = daysOf(id, H, ck, "game").filter(d => d.n >= MIN_N); let got = null;
+  for (let i = 1; i <= D.length && !got; i++) if (run(D.slice(0, i), STAR).met) got = { date: D[i - 1].date, key: D[i - 1].key };
+  if (!got && saved) { const e = H.find(x => x.key === saved.key); if (!e || modeOf(e) === "game") got = saved; }
+  return { ...run(D, STAR), got };
+}
+// 이번에 좋아진 점 한 가지 (새로 이룬 것이 없는 날에도 하나는 보여 줌): 지난번보다 는 항목 → 없으면 오늘 가장 잘 된 항목
+export function brightOf(e, prev, ck) {
+  const c = ck(e), p = prev ? ck(prev) : {}, ids = ["space", "finish", "knee", "head", "serve"].filter(id => c[id] && c[id].n >= 3 && c[id].pct != null);
+  const up = ids.filter(id => p[id] && p[id].pct != null && /^up/.test(cmpRate({ n: p[id].n, ok: okN(p[id]) }, { n: c[id].n, ok: okN(c[id]) }))).sort((a, b) => (c[b].pct - p[b].pct) - (c[a].pct - p[a].pct))[0];
+  if (up) return { id: up, pct: c[up].pct, before: p[up].pct, sure: cmpRate({ n: p[up].n, ok: okN(p[up]) }, { n: c[up].n, ok: okN(c[up]) }) === "up" };
+  const top = ids.filter(id => c[id].n >= MIN_N && c[id].pct >= GOAL).sort((a, b) => c[b].pct - c[a].pct)[0];
+  return top ? { id: top, pct: c[top].pct, n: c[top].n, ok: okN(c[top]) } : null;
 }
 
 // ---------- 주간 리듬 ----------
@@ -107,17 +149,20 @@ export function week(H, P, today = dkey(new Date())) {
 
 // ---------- 성취 (기록에서 계산) ----------
 // key = 그 성취가 나온 분석 기록 → 결과 화면 '이번에 새로 이룬 것'
-export function milestones(H, P, skills, done, labelOf) {
+export function milestones(H, P, skills, done, labelOf, stars = [], ck = null) {
   const out = [], add = (date, key, icon, t, s = "") => out.push({ date, key, icon, t, s });
   if (H.length) add(H[0].date, H[0].key, "🎬", "첫 영상 분석", "여기서부터 시작이에요");
   let n = 0; const marks = [100, 300, 500, 1000, 2000, 5000];
   for (const e of H) { const b = n; n += e.shots || 0; const m = marks.filter(v => b < v && n >= v).pop(); if (m) add(e.date, e.key, "🎾", `샷 ${m}구 돌파`, "지금까지 분석한 샷"); }
   for (const s of skills) for (const u of s.ups) add(u.date, u.key, ["", "🌱", "🌿", "🎯"][u.k], `${labelOf(s.id)} · ${STAGES[u.k].name}`, u.k === 3 ? `최근 ${u.n}구 성공률 ${u.pct}%, 목표 ${GOAL}%를 넘었어요` : `최근 ${u.n}구 성공률 ${u.pct}%`);
-  for (const d of done) add(d.date, d.key || null, "🎓", `${labelOf(d.id)} 졸업`, d.note || "연습한 날 3번 연속 목표 달성");
+  for (const d of done) add(d.date, d.key || null, "🎓", `${labelOf(d.id)} 졸업`, d.note || "3번 연속 목표 달성");
+  for (const s of stars) add(s.date, s.key, "🌟", `${labelOf(s.id)} · 게임 별`, "게임에서도 2번 연속 목표 달성");
+  // 항목 최고 기록 (2026-12-26): 10구 이상 판정한 같은 종류·같은 자리 기록끼리, 앞 기록이 2개 이상 있을 때 5%p 넘게 새로 쓴 것. 한 기록에 하나만(가장 크게 넘은 것)
+  if (ck) { const T = {}; for (const e of comparable(H)) { let w = null; for (const s of skills) { const c = ck(e)[s.id]; if (s.id === "bhSpace" || !c || c.n < STAGE_N || c.pct == null) continue; const k = s.id + kin(e), b = T[k] || (T[k] = { v: 0, n: 0 }), d = c.pct - b.v; if (b.n >= 2 && d >= 5 && (!w || d > w.d)) w = { id: s.id, d, pct: c.pct, v: b.v }; b.v = Math.max(b.v, c.pct); b.n++; } if (w) add(e.date, e.key, "🏅", `${labelOf(w.id)} 최고 기록 ${w.pct}%`, `이전 최고 ${w.v}%`); } }
   // 최고 점수: 5구 이상 점수 낸 기록끼리, 앞 기록이 2개 이상 있을 때 3점 넘게 새로 쓴 것
-  // 연습은 연습끼리, 게임은 게임끼리 (2026-12-26)
-  const B = { prac: { v: null, n: 0 }, game: { v: null, n: 0 } }, two = bothModes(comparable(H));
-  for (const e of comparable(H)) { if (e.avg == null || (e.scored || 0) < MIN_N) continue; const m = modeOf(e), b = B[m]; if (b.n >= 2 && e.avg >= b.v + 3) add(e.date, e.key, "⭐", `${two ? MODES[m] + " " : ""}최고 점수 ${e.avg}점`, `이전 최고 ${b.v}점`); b.v = b.v == null ? e.avg : Math.max(b.v, e.avg); b.n++; }
+  // 연습은 연습끼리, 게임은 게임끼리, 찍은 자리도 같은 것끼리 (2026-12-26)
+  const B = {}, two = bothModes(comparable(H));
+  for (const e of comparable(H)) { if (e.avg == null || (e.scored || 0) < MIN_N) continue; const m = modeOf(e), b = B[kin(e)] || (B[kin(e)] = { v: null, n: 0 }); if (b.n >= 2 && e.avg >= b.v + 3) add(e.date, e.key, "⭐", `${two ? MODES[m] + " " : ""}최고 점수 ${e.avg}점`, `이전 최고 ${b.v}점`); b.v = b.v == null ? e.avg : Math.max(b.v, e.avg); b.n++; }
   const pd = [...new Set(P.map(p => p.date))].sort(); for (const m of [3, 10, 30, 50, 100]) if (pd.length >= m) add(pd[m - 1], null, "💪", `훈련 ${m}일째`, "꾸준함이 실력이에요");
   const W = week(H, P).weeks; let run = 0; W.forEach((w, i) => { run = i && addWeek(W[i - 1], 1) === w ? run + 1 : 1; if ([2, 4, 8, 12, 26, 52].includes(run)) add(w, null, "🔥", `${run}주 연속`, "한 주도 쉬지 않았어요"); });
   return out.sort((a, b) => a.date.localeCompare(b.date));

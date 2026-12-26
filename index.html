@@ -200,6 +200,11 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .badge.go{background:#fff4e5;color:var(--warn)}
 .sk{padding:12px 0;border-top:1px solid var(--line)}.sk .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.sk .lab{font-weight:700;font-size:14px}.sk .v{font-weight:800}.sk .sub{font-size:13px;color:var(--muted)}.sk .stage em{display:none}.sk .sub b{color:var(--ink,#16211b)}
 .grsum{margin:2px 0 10px;font-size:15px}
+/* 졸업·게임 별 칸 (2026-12-26) */
+.star{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--muted)}.star b,.goal .star b{display:block;flex:none;width:74px;font-size:13px;color:var(--ink)}.star.got span{color:var(--good);font-weight:700}
+.bx{display:inline-flex;gap:4px;flex:none}.bx i{width:16px;height:16px;border-radius:5px;border:2px solid #b9c4bb;background:#fff}.bx i.on{background:var(--brand2);border-color:var(--brand2)}
+.morestar{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.morestar small{color:var(--muted);font-size:13px}
+.bright{display:flex;flex-direction:column;gap:2px;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#f1f8d2;font-size:14px}.bright b{font-size:13px;color:var(--good)}
 .mile{display:flex;gap:12px;align-items:center;padding:8px 0}.mile i{font-style:normal;flex:none;width:40px;height:40px;border-radius:50%;background:#f1f8d2;display:grid;place-items:center;font-size:20px}.mile b{display:block}.mile span{font-size:13px;color:var(--muted)}
 .won{border-color:#bef264;background:#fbfee9}@media (prefers-reduced-motion:no-preference){.won .mile i{animation:pop .5s .2s both}@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.2)}100%{transform:none}}}
 .drill>ol{margin:0 0 12px}.saynext{margin:10px 0 0;font-size:14px}
@@ -472,7 +477,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 b61396b6</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 a7863371</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -537,6 +542,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=b61396b6"></script>
+<script type="module" src="app.js?v=a7863371"></script>
 </body>
 </html>
