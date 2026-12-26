@@ -1,6 +1,6 @@
 // analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
 // 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
-import { clocks, follow, same } from "./flight.js?v=57ac4d70";
+import { clocks, follow, same } from "./flight.js?v=c8337d5e";
 const fin = Number.isFinite;
 
 // RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))
@@ -26,6 +26,47 @@ export function grayAndYellow(rgba, w, h) {
   return { gray, col };
 }
 
+// 폰 크롬이 주는 RGB에서 원본 밝기·색차를 되살림 (2026-12-26, 이유는 video.js roiPix). c = RGBA(w·h, 둘 다 짝수)
+// 필요한 2×2 칸만 그때그때 계산(lazy). 결과 b = 밝기 w·h개 + 색차(U, V 번갈아) w·h/2개 (w·h는 짝수)
+export function unmix(c, w, h, m) {
+  const [kr, kb] = m === "bt601" ? [0.299, 0.114] : [0.2126, 0.0722], kg = 1 - kr - kb, n = w * h, b = new Uint8ClampedArray(n * 1.5), ok = new Uint8Array(n >> 2);
+  const su = 224 / 255 / (2 * (1 - kb)), sv = 224 / 255 / (2 * (1 - kr)), gu = 2 * (1 - kb) * kb / kg * 255 / 224, gv = 2 * (1 - kr) * kr / kg * 255 / 224;
+  const lazy = (X, Y) => {
+    const x = X & ~1, y = Y & ~1, id = (y * w >> 2) + (x >> 1);
+    if (ok[id]) return;
+    ok[id] = 1;
+    const p0 = y * w + x; let u = 0, v = 0, k = 0, ua = 0, va = 0;
+    for (let j = 0; j < 4; j++) {
+      const q = 4 * (p0 + (j & 1) + (j >> 1) * w), R = c[q], G = c[q + 1], B = c[q + 2], l = kr * R + kg * G + kb * B;
+      ua += B - l; va += R - l;
+      if (R && G && B && R < 255 && G < 255 && B < 255) { u += B - l; v += R - l; k++; }
+    }
+    if (!k) { u = ua; v = va; k = 4; }  // 네 점이 다 잘렸으면 있는 대로
+    const U = Math.round(u / k * su + 128), S = Math.round(v / k * sv + 128), z = n + (y >> 1) * w + x;
+    b[z] = U; b[z + 1] = S;
+    for (let j = 0; j < 4; j++) {
+      const p = p0 + (j & 1) + (j >> 1) * w, q = 4 * p, R = c[q], G = c[q + 1], B = c[q + 2];
+      b[p] = Math.round((R && B && R < 255 && B < 255 || !G || G > 254 ? kr * R + kg * G + kb * B : G + gu * (U - 128) + gv * (S - 128)) * 219 / 255 + 16);
+    }
+  };
+  return { b, lazy, src: c };
+}
+// 색차를 2×2에 그대로 편 그림인가 (사이를 부드럽게 이은 그림이면 되살릴 수 없음): 한 칸 네 점의 색차가 반올림(±0.6)보다 크게 다른 칸이 거의 없어야 함
+export function blocky(c, w, h, m) {
+  const [kr, kb] = m === "bt601" ? [0.299, 0.114] : [0.2126, 0.0722], kg = 1 - kr - kb; let n = 0, bad = 0;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9, ok = true;
+    for (let j = 0; j < 4 && ok; j++) {
+      const q = 4 * ((y + (j >> 1)) * w + x + (j & 1)), R = c[q], G = c[q + 1], B = c[q + 2], l = kr * R + kg * G + kb * B;
+      ok = R > 0 && G > 0 && B > 0 && R < 255 && G < 255 && B < 255;
+      u0 = Math.min(u0, B - l); u1 = Math.max(u1, B - l); v0 = Math.min(v0, R - l); v1 = Math.max(v1, R - l);
+    }
+    if (ok) { n++; if (u1 - u0 > 2.5 || v1 - v0 > 2.5) bad++; }
+  }
+  return n > 0 && bad / n < 0.002;
+}
+const unmixAll = (c, w, h, m) => { const u = unmix(c, w, h, m); for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) u.lazy(x, y); return u.b; };
+
 // ---- 필요한 점만 계산 (2026-12-24, 분석 속도): P = video.js roiPix. 노란 점은 화면의 1%도 안 되고, 회색은 그 둘레에서만 필요함. 값은 위 grayAndYellow를 네모 전체에 한 것과 같음.
 const sat = (x) => x < 0 ? 0 : x > 255 ? 255 : x;
 const isYel = (r, g, b) => {
@@ -40,6 +81,17 @@ const rgbOf = (T, y, u, v) => { const f = T.fy[y]; return [sat(f + T.rv[v]), sat
 export function yellowIdx(P) {
   const { w, h } = P, out = [];
   if (P.rgba) { const c = P.rgba; for (let p = 0, q = 0; p < w * h; p++, q += 4) if (isYel(c[q], c[q + 1], c[q + 2])) out.push(p); return out; }
+  if (P.lazy) {  // RGB에서 되살리는 영상(폰 크롬): 노랑일 수 있는 점만 되살려 같은 계산. 여유는 모든 색으로 확인(노란 색 170만 개 중 잘못 버림 0)
+    const { T, b, ox, oy, src, L: [A, B] } = P, W = A.stride;
+    for (let y = 0; y < h; y++) for (let x = 0, X = ox, q = 4 * ((y + oy) * W + ox); x < w; x++, X++, q += 4) {
+      const r = src[q], g = src[q + 1], bl = src[q + 2], v = r > g ? r : g, d = v - bl;
+      if (v < 98 || d * 255 < 59 * v - 640 || (r > g ? g - bl < 0.7 * d - 3 : r - bl < 0.31 * d - 3)) continue;  // 색상 22~50 = 빨강이 크면 (G−B)/d ≥ 0.72, 초록이 크면 (R−B)/d ≥ 0.32
+      P.lazy(X, y + oy);
+      const z = B.offset + ((y + oy) >> 1) * W + (X & ~1);
+      if (isYel(...rgbOf(T, b[(y + oy) * W + X], b[z], b[z + 1]))) out.push(y * w + x);
+    }
+    return out;
+  }
   const { T, b, ox, oy, cs, L: [A, B, C] } = P, tab = T.yel;  // tab[u<<8|v]: 0 아직 모름, 1 어떤 밝기여도 노랑 아님, 2 노랑일 수 있음
   for (let y = 0; y < h; y++) {
     const ry = A.offset + (y + oy) * A.stride + ox, cy = (y + oy) >> 1, ru = B.offset + cy * B.stride, rv = C.offset + cy * C.stride;
@@ -55,6 +107,7 @@ export function yellowIdx(P) {
 function grayAt(P, x, y) {
   if (P.rgba) { const q = (y * P.w + x) * 4, c = P.rgba; return (c[q] * 9798 + c[q + 1] * 19235 + c[q + 2] * 3735 + 16384) >> 15; }
   const { T, b, cs, L } = P, X = x + P.ox, Y = y + P.oy, cx = (X >> 1) * cs, cy = Y >> 1;
+  if (P.lazy) P.lazy(X, Y);
   const f = T.fy[b[L[0].offset + Y * L[0].stride + X]], u = b[L[1].offset + cy * L[1].stride + cx], v = b[L[2].offset + cy * L[2].stride + cx];
   return (sat(f + T.rv[v]) * 9798 + sat(f + T.gu[u] + T.gv[v]) * 19235 + sat(f + T.bu[u]) * 3735 + 16384) >> 15;
 }
@@ -135,7 +188,16 @@ const splitHits = (t, Hpx, r = 1) => {
 export const ballArea = ([cx, cy], Hpx, W, H) => [Math.max(0, cx - 1.3 * Hpx), Math.max(0, cy - 1.3 * Hpx), Math.min(W, cx + 1.3 * Hpx), Math.min(H, cy + 0.8 * Hpx)].map(Math.trunc);
 // area 부분의 노란 정도 = min(R, G) − B, 0 미만은 0 (yellowness). P = roiPix, area는 그 네모(rx0, ry0에서 시작) 안에 있음
 export function yellowness(P, [rx0, ry0], [x0, y0, x1, y1]) {
-  const w = x1 - x0, h = y1 - y0, d = new Uint8Array(w * h);
+  const w = x1 - x0, h = y1 - y0;
+  if (P.lazy) {  // 몇 장만 쓰이므로 그 자리의 색만 복사해 두고, 처음 쓸 때 계산
+    const W = P.L[0].stride, H = P.src.length / 4 / W, ax = (x0 - rx0 + P.ox) & ~1, ay = (y0 - ry0 + P.oy) & ~1, aw = Math.min(W - ax, (x1 - rx0 + P.ox - ax + 1) & ~1), ah = Math.min(H - ay, (y1 - ry0 + P.oy - ay + 1) & ~1);
+    if (aw > 0 && ah > 0) {
+      const c = new Uint8Array(aw * ah * 4), { T, m } = P, ox = x0 - rx0 + P.ox - ax, oy = y0 - ry0 + P.oy - ay; let d = null;
+      for (let y = 0; y < ah; y++) { const q = 4 * ((y + ay) * W + ax); c.set(P.src.subarray(q, q + 4 * aw), 4 * y * aw); }
+      return { w, h, x0, y0, get d() { return d || (d = yellowness({ T, b: unmixAll(c, aw, ah, m), ox, oy, cs: 2, L: [{ offset: 0, stride: aw }, { offset: aw * ah, stride: aw }, { offset: aw * ah + 1, stride: aw }] }, [0, 0], [0, 0, w, h]).d); } };
+    }
+  }
+  const d = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const X = x + x0 - rx0, Y = y + y0 - ry0; let r, g, b;
     if (P.rgba) { const q = (Y * P.w + X) * 4; r = P.rgba[q]; g = P.rgba[q + 1]; b = P.rgba[q + 2]; }

@@ -1,11 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=57ac4d70";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=57ac4d70";
-import * as A from "./analysis.js?v=57ac4d70";
-import * as B from "./ball.js?v=57ac4d70";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=57ac4d70";
-import * as F from "./flight.js?v=57ac4d70";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=c8337d5e";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=c8337d5e";
+import * as A from "./analysis.js?v=c8337d5e";
+import * as B from "./ball.js?v=c8337d5e";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=c8337d5e";
+import * as F from "./flight.js?v=c8337d5e";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -55,7 +55,7 @@ export async function eachPose(V, delegate, want, state, step) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=57ac4d70", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=c8337d5e", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");

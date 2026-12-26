@@ -1,6 +1,7 @@
 // mp4/mov 파일 → 프레임을 화면 표시 순서대로 하나씩 (WebCodecs + mp4box.js).
 // 시각(ts)은 각 프레임의 표시 시각 - 첫 프레임 표시 시각. PC(OpenCV CAP_PROP_POS_MSEC)와 같은 기준
 // (12/18 랠리24 1192프레임 비교: OpenCV ts = ffmpeg 표시 시각 - 첫 프레임 시각, 차이 0).
+import { blocky, unmix } from "./ball.js?v=c8337d5e";
 import { createFile, DataStream, Endianness, MP4BoxBuffer } from "https://cdn.jsdelivr.net/npm/mp4box@2.6.0/dist/mp4box.all.mjs";
 
 // moov·trak 안의 udta(사용자 메타데이터)를 'free'로 바꿔 건너뛰게 함 (화면·시간 정보와 무관).
@@ -143,7 +144,7 @@ export function segment(V, a, b) {
 //   R = fY + (v·14684)>>16, G = fY + (u·−1755)>>16 + (v·−4369)>>16, B = fY + (u·17295)>>16   (BT.709 제한 범위)
 // 계수는 12/18 랠리24 10프레임에서 찾았고, 다른 랠리 2개(경기·연습) 24프레임 7,465만 값에서 불일치 0.
 // 이전 시도(실수 계산 + 반올림 보정)는 채널마다 30% 픽셀이 ±1 달라, 공 덩어리가 쪼개지거나 순서가 바뀌어 다른 공 궤적을 골랐음.
-// BT.601 영상 계수는 FFmpeg 표 비율로 환산한 근사값(검증 영상 없음). 회전 영상·원본 픽셀을 못 받는 경우는 캔버스 값(근사).
+// BT.601 영상 계수는 FFmpeg 표 비율로 환산한 근사값(검증 영상 없음). 원본 픽셀을 못 받으면 RGB에서 되살리고(아래 unmixable), 그것도 안 되면 캔버스 값(근사).
 const MAT = { bt709: [9539, 14684, -1755, -4369, 17295], bt601: [9539, 13073, -3224, -6665, 16516] };
 // 8비트 값마다 미리 계산한 표: fy, R+=rv[V], G+=gu[U]+gv[V], B+=bu[U]
 const TAB = Object.fromEntries(Object.entries(MAT).map(([k, [cy, crv, cgu, cgv, cbu]]) => {
@@ -162,7 +163,24 @@ export async function roiPix(item, V, roi) {
     return { w, h, T: TAB[mname], b, ox: x0 - ax, oy: y0 - ay, cs: nv ? 2 : 1, L: [P[0], P[1], nv ? { offset: P[1].offset + 1, stride: P[1].stride } : P[2]],
       how: "yuv-" + mname + (mname === "bt601" ? "-approx" : "") + (f.colorSpace && f.colorSpace.fullRange ? "-full?" : "") };
   }
+  const g = item.ctx, m = f && !V.rot && V.gain < 1.05 && w > 0 && h > 0 && unmixable(f, V);  // g를 먼저 부르면 그림이 그려지고 V.gain(HDR)도 정해짐
+  if (m) {
+    const ax = x0 & ~1, ay = y0 & ~1, bw = Math.min(V.W - ax, (x1 - ax + 1) & ~1), bh = Math.min(V.H - ay, (y1 - ay + 1) & ~1);
+    if (!(bw % 2 || bh % 2)) {
+      const c = g.getImageData(ax, ay, bw, bh).data;
+      if (V.blocky === undefined) V.blocky = blocky(c, bw, bh, m);  // 영상마다 한 번. 색차를 부드럽게 이어 그리는 브라우저면 예전처럼 캔버스 값 그대로
+      if (V.blocky) return { w, h, T: TAB[m], m, ...unmix(c, bw, bh, m), ox: x0 - ax, oy: y0 - ay, cs: 2,
+        L: [{ offset: 0, stride: bw }, { offset: bw * bh, stride: bw }, { offset: bw * bh + 1, stride: bw }], how: "rgb-" + m };
+    }
+  }
   return { w, h, rgba: item.ctx.getImageData(x0, y0, w, h).data, how: "canvas" };
+}
+// 폰 크롬은 원본 밝기·색차 대신 RGB로 바꾼 그림만 줌(format RGBA) → 그 RGB에서 원본 값을 되살려 PC와 같은 계산을 함 (2026-12-26).
+// 갤럭시 S23+는 색차를 2×2에 그대로 펴고(보간 없음) 반올림만 하므로, 0·255에서 잘리지 않은 점은 정확히 되살아남(장면 4개에서 색차가 다른 칸 2개뿐).
+function unmixable(f, V) {
+  const c = f.colorSpace || {}, r = f.visibleRect;
+  if (c.fullRange || r && (r.width !== V.W || r.height !== V.H)) return null;
+  return ["smpte170m", "bt470bg"].includes(c.matrix) ? "bt601" : !c.matrix || c.matrix === "bt709" ? "bt709" : null;
 }
 
 // HDR 영상(아이폰 기본 설정)은 브라우저가 캔버스에 어둡게 그림(보통 영상의 약 0.7배) → 노란 공·흰 선 기준에 못 미쳐 공을 놓침 (2026-12-24).
