@@ -157,7 +157,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 <div id="shots"></div>
 
 <h2>샷 종류 확인</h2>
-<p>자동 분류(포핸드·양손/한손 백핸드·슬라이스·서브·스매시)가 맞는지 직접 확인해서 정확도를 재요. 점수와 피드백은 종류마다 다른 기준으로 매겨요(발리·드롭샷은 직접 골랐을 때만).</p>
+<p>자동 분류(포핸드·양손/한손 백핸드·슬라이스·서브·스매시·공 넘기기)가 맞는지 직접 확인해서 정확도를 재요. 점수와 피드백은 종류마다 다른 기준으로 매겨요(발리·드롭샷은 직접 골랐을 때만).</p>
 <div id="kindacc"></div>
 
 <h2>용어와 설정</h2>
@@ -203,7 +203,7 @@ const RAW = /*__DATA__*/null;
 const MULTI = Array.isArray(RAW.clips);
 // 현재 과제: 폰 앱이 그 사람의 과제를 넘김(RAW.tasks, 빈 배열 = 아직 과제 없음). PC 리포트는 없으니 지금 과제 '거리(포·백)' (2026-12-23, 전에는 팔꿈치·백핸드 거리)
 const CUR_TASKS = Array.isArray(RAW.tasks) ? RAW.tasks : ["space"];
-const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "발리", "드롭샷", "서브", "스매시", "기타"];
+const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "발리", "드롭샷", "서브", "스매시", "공 넘기기", "기타"];
 // 점수·피드백은 현재 과제인 포핸드·백핸드(양손·한손)만. 나머지 종류는 분류만 하고 채점에서 뺀다 (2026-12-19).
 const SP_YAW = 30, SP_YAW_NET = 45;  // 공과 몸 사이 거리는 골반 방향 ±30° 안에서만 판정 (추정 기준)
 const FIN_OK = 0, FIN_MIN = -0.2, KNEE_OK = 0.92;
@@ -615,9 +615,27 @@ function refineKind(s0) {
   if (k !== "포핸드" && k !== "백핸드") return k;
   const two = k === "백핸드" && twoHands(c);
   if (k === "백핸드" && !two) { const d = cutDrop(c); return d != null && d >= CUT_DROP ? "슬라이스" : "한손 백핸드"; }
+  if (k === "포핸드" && passBall(s0, c)) return "공 넘기기";
   const drop = wristDrop(c);
   if (drop != null && drop >= SLICE_DROP) return "슬라이스";
   return two ? "양손 백핸드" : "포핸드";
+}
+// 공 넘기기 = 점수가 끝난 뒤 상대에게 살살 넘겨주는 공 (2026-12-26). 스윙이 아니라서 점수·코칭·과제에서 뺌. 다 넘어야 함:
+//  계산한 공 속도 68km/h 미만(속도를 모르면 판정 안 함), 맞기 0.8초 전부터 손이 골반보다 0.20H 넘게 안 올라가고, 맞은 뒤 0.5초까지 좌우로 0.52H 안에서만 움직임(스윙이 작음),
+//  맞을 때 두 발 사이 0.30H 미만(서서 침), 0.6초 전부터 0.55H 넘게 뛰지 않음.
+//  사진으로 정한 20구 중 18구가 걸림(2구는 속도를 못 구함), 규칙을 만들 때 안 본 포핸드 627구 중 걸린 것은 3구(모두 살살 친 공). 근거는 CLAUDE.md '12/25 영상으로 고친 것'
+function passBall(s0, c) {
+  const v = s0.flight && s0.flight.kmh; if (v == null || v >= 68) return false;
+  const t = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, H = Hs(c), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / H;
+  const hip = (f) => { const l = pt(f, "l_hip"), r = pt(f, "r_hip"); return l && r ? [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2] : null; }, h0 = hip(c); if (!h0) return false;
+  const up = [], xs = [], feet = [], mv = [];
+  for (let f = Math.max(0, c - Math.ceil(1.6 * D.fps)); f < D.n && f <= c + D.fps; f++) {
+    const s = t(f) - t(c), q = hip(f), w = pt(f, h + "_wr"), a = pt(f, "l_an"), b = pt(f, "r_an");
+    if (s >= -0.8 && s <= 0.5 && q && w) { xs.push((w[0] - q[0]) / H); if (s <= 0) up.push((q[1] - w[1]) / H); }
+    if (Math.abs(s) <= 0.12 && a && b) feet.push(dist(a, b));
+    if (s >= -0.6 && s <= 0 && q) mv.push(dist(q, h0));
+  }
+  return up.length > 5 && feet.length > 2 && Math.max(...up) < 0.20 && Math.max(...xs) - Math.min(...xs) < 0.52 && median(feet) < 0.30 && Math.max(...mv) < 0.55;
 }
 // 한 손 백핸드의 슬라이스 (2026-12-24, 사용자 '한 손 슬라이스가 한손 백핸드로 나오는 것도 고쳐줘'):
 // 손 높이(골반 기준)의 중앙값을 맞히기 전(0.25~0.05초 전)과 맞힌 뒤(0.03~0.15초 뒤)로 비교해 0.03H 이상 내려갔으면 슬라이스.
@@ -798,7 +816,7 @@ function feedback(s, m, C) { const L = fbList(s, m, C); airFb(L, s, m); return L
 function fbList(s, m, C) {
   const out = [];
   if (SERVE_KINDS.includes(s.kind)) { serveFb(out, s, m); return out; }
-  if (!isScored(s)) { out.push({ id: "na", type: "n", title: `${s.kind}: 점수와 피드백을 하지 않아요.`, why: "종류를 알 수 없는 샷이에요. 종류가 틀렸으면 아래 '샷 종류'에서 고쳐 주세요." }); return out; }
+  if (!isScored(s)) { out.push({ id: "na", type: "n", title: `${s.kind}: 점수와 피드백을 하지 않아요.`, why: (s.kind === "공 넘기기" ? "공을 살살 넘겨준 것으로 보여서 채점하지 않았어요." : "종류를 알 수 없는 샷이에요.") + " 종류가 틀렸으면 '샷 종류'에서 고쳐 주세요." }); return out; }
   if (s.kind === "포핸드") {
     if (m.holdS != null && m.holdS >= 0.2) out.push({ id: "early", type: "g", title: "일찍 준비했어요", why: `라켓을 뒤로 빼고 ${m.holdS.toFixed(2)}초 기다렸어요. 서두르지 않고 칠 여유가 있었다는 뜻이에요.` });
   }
@@ -1298,7 +1316,7 @@ function airStats(rows) {
 }
 // 샷 종류별 평균 점수 (2026-12-19)
 function kindStats(rows) {
-  const order = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "발리", "드롭샷", "서브", "스매시", "기타"];
+  const order = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "발리", "드롭샷", "서브", "스매시", "공 넘기기", "기타"];
   return order.map(kind => { const xs = rows.filter(x => x.s.kind === kind), sc = xs.filter(x => x.sc); return { kind, n: xs.length, scored: sc.length, avg: sc.length ? Math.round(mean(sc.map(x => x.sc.score))) : null }; }).filter(k => k.n);
 }
 // ---------- 요약 ----------

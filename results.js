@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=e109bac9";
-import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=e109bac9";
+import { clocks } from "./flight.js?v=6fe960b7";
+import { GOAL, MIN_N, STAGES, TASK_FB, WEEK_GOAL, cmpRate, cmpAvg, comparable, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=6fe960b7";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -479,7 +479,7 @@ const FPS_TIP = "1초에 담긴 장면이 적은 영상이라 일부 샷에서�
 // 왜 안 나왔는지 물어볼 때 바로 알 수 있게 영상 크기·초당 장수를 같이 보여 줌
 const vidInfo = (items) => { const D = (items.find(x => x.D) || {}).D; return D ? ` (영상 ${D.W}×${D.H}, 1초 ${Math.round(D.fps)}장)` : ""; };
 function airHTML(S, items) {
-  const A = S.air || [], why = A.length ? "" : airWhy(items), all = A.reduce((a, k) => a + k.n, 0) >= items.reduce((a, x) => a + (x.D ? x.D.shots.length : 0), 0), tip = (A.length || why === AIR_UNSEEN) && !all && items.some(x => x.D && x.D.fps < 45) ? ` ${FPS_TIP}` : "";
+  const A = S.air || [], why = A.length ? "" : airWhy(items), all = A.reduce((a, k) => a + k.n, 0) >= S.shots.filter(x => x.kind !== "공 넘기기").length, tip = (A.length || why === AIR_UNSEEN) && !all && items.some(x => x.D && x.D.fps < 45) ? ` ${FPS_TIP}` : "";
   if (!A.length) return why ? `<p class="hint" style="margin:0">${why}${tip}${vidInfo(items)}</p>` : "";
   const SP = ["탑스핀", "플랫", "슬라이스"], RS = [["in", "들어감", "g"], ["net", "네트", "r"], ["long", "길게", "r"], ["wide", "옆으로", "r"]], unsure = A.reduce((a, k) => a + k.n - RS.reduce((b, r) => b + (k.res[r[0]] || 0), 0), 0);
   return `${A.map(k => `<div class="air"><div class="spread"><b>${esc(k.kind)}</b><span><b class="kmh">${k.kmh}</b> km/h <em>${k.n > 1 ? `최고 ${k.max} · ` : ""}${k.n}구</em></span></div>
@@ -585,7 +585,7 @@ function openShot(x, hooks) {
 // 거리(가까움/알맞음/멂) = tennis-labels { "영상|샷번호": { sp: {auto, v, truth}, contact } }. 판정 기준 확인용(점수에는 안 씀). 팔꿈치 답(el)은 12/23부터 안 받음(전에 답한 것은 파일에 남음).
 const L_KEY = "tennis-labels";
 const loadL = () => { const v = load(L_KEY); return v && !Array.isArray(v) ? v : {}; };  // load()의 기본값은 배열이라 객체로
-const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "서브", "스매시", "발리", "드롭샷"];
+const KINDS = ["포핸드", "양손 백핸드", "한손 백핸드", "슬라이스", "서브", "스매시", "발리", "드롭샷", "공 넘기기"];
 let sessNow = null;
 const spAuto = (x) => x.m.spJ ?? null;  // 리포트 판정 그대로 (mid = 애매함)
 const SP_TXT = { close: "가까움", mid: "가까움과 알맞음 사이", ok: "알맞음", far: "멂" };

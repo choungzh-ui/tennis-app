@@ -82,6 +82,7 @@ button{font:inherit;cursor:pointer}
 .chip.warn{background:#fef3c7;color:var(--warn)}
 .chip.bad{background:#fee2e2;color:var(--bad)}
 video.prev{width:100%;border-radius:10px;background:#000;margin-top:8px}
+.list li.prevrow{display:block;border-top:0;padding-top:0}.prevrow video.prev{margin-top:0}
 .steps-guide{counter-reset:g;list-style:none;padding:0;margin:0}
 .steps-guide>li{counter-increment:g;position:relative;padding:0 0 14px 40px}
 .steps-guide>li::before{content:counter(g);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;display:grid;place-items:center;font-size:14px}
@@ -466,7 +467,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div>
 </section>
 </main>
-<footer><span id="ver">버전 e109bac9</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 6fe960b7</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -531,6 +532,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=e109bac9"></script>
+<script type="module" src="app.js?v=6fe960b7"></script>
 </body>
 </html>

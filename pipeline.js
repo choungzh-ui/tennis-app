@@ -1,11 +1,11 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=e109bac9";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=e109bac9";
-import * as A from "./analysis.js?v=e109bac9";
-import * as B from "./ball.js?v=e109bac9";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=e109bac9";
-import * as F from "./flight.js?v=e109bac9";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=6fe960b7";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=6fe960b7";
+import * as A from "./analysis.js?v=6fe960b7";
+import * as B from "./ball.js?v=6fe960b7";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=6fe960b7";
+import * as F from "./flight.js?v=6fe960b7";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -29,7 +29,7 @@ export async function getLandmarker(delegate) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=e109bac9", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=6fe960b7", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -95,12 +95,13 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   // 2차 디코딩: 스윙마다 접촉 ±0.35초에서 공 찾기 (ball_contact). 프레임 f의 후보는 f-2, f, f+2가 필요 → 5프레임만 들고 있음
   const hip = A.hipTrack(P);
   // 샷마다 그 순간 키 h로 찾음(measure_shots와 같음, 2026-12-24)
-  const mk = (c0, h) => ({ c0, h, w: B.ballWindow(hip, c0, fps, h, n, W, H), store: new Map(), blobs: {}, yel: new Map(), bc: null });
+  const mk = (c0, h) => ({ c0, h, more: {}, w: B.ballWindow(hip, c0, fps, h, n, W, H), store: new Map(), blobs: {}, yel: new Map(), bc: null });
   const side = (c, prev, h) => A.turnedSide(P, Wd, c, prev, view, fps, h, hand);  // 백핸드 쪽으로 돌아 있었으면 서브가 아님 (measure_shots와 같음)
   const cand = (c, i, h) => ({ ...mk(side(c, i ? picked[i - 1] : null, h) === "백핸드" ? c : A.serveTop(P, c, fps, h, hand), h), peak: c, vp: v[c] });
   const BW = picked.map((c, i) => cand(c, i, Hs[c]));
   const wrXY = P.map(fr => [fr[A.NI[hand + "_wr"]][0], fr[A.NI[hand + "_wr"]][1]]);
-  const finish = (x) => { if (x.bc === null && x.w) x.bc = B.ballContact(x.blobs, hip, x.c0, fps, x.h, wrXY, (f) => x.yel.get(f), W, H) || undefined; x.yel.clear(); x.store.clear(); };
+  const ankY = P.map(fr => Math.max(fr[A.NI.l_an][1], fr[A.NI.r_an][1]));  // 아래쪽 발목 (못 보면 NaN)
+  const finish = (x) => { if (x.bc === null && x.w) x.bc = B.ballContact(x.blobs, hip, x.c0, fps, x.h, wrXY, (f) => x.yel.get(f), W, H, x.more, ankY) || undefined; x.yel.clear(); x.store.clear(); };
   let colorPath = null;
   const lookFor = async (L) => {
     const inWin = (i) => L.some(x => x.w && i >= x.w.a - 2 && i <= x.w.b + 2);
@@ -127,10 +128,10 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   await lookFor(BW);
   const lim = Math.trunc(0.3 * fps);
   const mid = P.map(fr => ["l_sh", "r_sh", "l_hip", "r_hip"].reduce((a, k) => a + fr[A.NI[k]][0], 0) / 4), front = A.isFront(view, net);
-  // 믿을 수 없는 공 위치: 정면에서 공이 손목과 몸 가운데에 둘 다 붙어 있음 = 이미 맞고 몸 앞을 지나가는 공(onBody), 또는 라켓이 닿을 수 없는 곳(REACH) (analyze.py measure_shots와 같음)
+  // 믿을 수 없는 공 위치: 정면에서 공이 손목과 몸 가운데에 둘 다 붙어 있음 = 이미 맞고 몸 앞을 지나가는 공(onBody), 또는 라켓이 닿을 수 없는 곳(REACH), 또는 바닥에 튄 공(2026-12-26) (analyze.py measure_shots와 같음)
   const wd = (b) => Math.hypot(b[1][0] - wrXY[b[0]][0], b[1][1] - wrXY[b[0]][1]);
   const onBody = (b, h) => !!(front && b[1]) && wd(b) < 0.15 * h && Math.abs(b[1][0] - mid[b[0]]) < 0.15 * h;
-  const far = (b, h) => !!b[1] && (wd(b) > 0.7 * h || onBody(b, h));
+  const far = (b, h) => !!b[1] && (wd(b) > 0.7 * h || wd(b) > 0.5 * h && b[1][1] > ankY[b[0]] || onBody(b, h));
   for (const x of BW) {
     x.seen = !!x.bc && Math.abs(x.bc[0] - x.c0) <= lim && onBody(x.bc, x.h);  // 공은 있었으니 샷은 맞음(자리만 못 믿음)
     if (!x.bc || Math.abs(x.bc[0] - x.c0) > lim || far(x.bc, x.h)) x.bc = null;
@@ -142,12 +143,19 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   await lookFor([...again, ...second]);
   for (const y of again) if (!y.of.bc && y.bc && y.bc[2] && Math.abs(y.bc[0] - y.c0) <= lim && !far(y.bc, y.h) && (y.bc[0] - y.of.c0) * y.dt >= 0 && BW.every(x => !x.bc || Math.abs(x.bc[0] - y.bc[0]) > 0.5 * fps)) y.of.bc = y.bc;
   for (const { of, peak, h, c0, bc, vp } of second) if (!of.bc && bc && Math.abs(bc[0] - c0) <= lim && !far(bc, h) && BW.every(x => !x.bc || Math.abs(x.bc[0] - bc[0]) > 0.5 * fps)) Object.assign(of, { peak, c0, bc, vp });
+  // 그래도 없으면 한 줄로 이어진 궤적이 라켓 곁에서 꺾인 점 (2026-12-26, kinkContact)
+  for (const x of BW) {
+    const k = x.bc ? null : x.more.kink;
+    if (!k || Math.abs(k[1][0] - mid[k[0]]) < 0.15 * x.h && wd(k) < 0.15 * x.h) continue;
+    if (k[1][0] >= 0 && k[1][0] < W && k[1][1] >= 0 && k[1][1] < H && BW.every(y => !y.bc || Math.abs(y.bc[0] - k[0]) > 0.5 * fps)) x.bc = [k[0], k[1], true];
+  }
   const dbgBlobs = !debug ? null : (BW.map(x => ({ c0: x.c0, roi: x.w && x.w.roi, blobs: Object.fromEntries(Object.entries(x.blobs).map(([f, bs]) => [f, bs.map(b => [Math.round(b[0] * 10) / 10, Math.round(b[1] * 10) / 10, b[2]])])) })));
   const pre = Math.trunc(1.05 * fps), post = Math.trunc(0.2 * fps);
   // 공을 못 찾은 후보 중 손목이 너무 빠르거나(5H/초↑, 추적 오류) 느린 것(2.5H/초↓, 걷기·라켓 돌려놓기)은 샷이 아님 (analyze.py FAST_NOISE·SLOW_NOISE와 같음)
-  const anyBall = BW.some(x => x.bc || x.seen);
-  const shots = [];
-  for (const { c0, h, bc, peak } of BW.filter(x => x.bc || x.seen || !(x.vp > 5 || anyBall && x.vp < 2.5))) {
+  // 라켓 곁에 공이 없던 것(빈 스윙·공 줍기, NEAR_BALL)도 샷이 아님 (2026-12-26). 긴 영상에서 고른 랠리면 공이 하나도 안 보여도 뺌(is_rally)
+  const anyBall = /_랠리\d+$/.test(name || (V.name || "").replace(/\.[^.]+$/, "")) || BW.some(x => x.bc || x.seen);
+  let shots = [];
+  for (const { c0, h, bc, peak } of BW.filter(x => x.bc || x.seen || !(x.vp > 5 || anyBall && (x.vp < 2.5 || (x.more.near ?? 9) < B.NEAR_BALL)))) {
     if (!bc && c0 !== peak && shots.length && c0 - shots[shots.length - 1].contact < 1.5 * fps) continue;  // 머리 위로 넘긴 라켓을 내리는 동작이 서브로 보임
     let [c, ball, pair] = bc || [c0, null, false];
     const prev = shots.length ? shots[shots.length - 1].contact : null;
@@ -160,6 +168,8 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     shots.push({ contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind,
       ball, ball_auto: ball != null, ball_frame: ball ? c : null, a, b, box: A.cropBox(P, a, b, Hs[c], W, H), imgs: [] });
   }
+  // 공을 못 찾은 샷 바로 뒤(1.5초 안)에 서브/스매시가 있으면 그 앞은 토스·공 튀기기 (2026-12-26, analyze.py와 같음)
+  shots = shots.filter((s, i) => !(!s.ball && i + 1 < shots.length && shots[i + 1].kind === "서브/스매시" && shots[i + 1].contact - s.contact < 1.5 * fps));
   tm.push(performance.now());
   // 친 뒤의 공 (2026-12-24, analyze.py flights와 같음): 코트 선으로 카메라 자리 → 샷마다 접촉 뒤 0.8초의 공 후보 → 속도·회전·네트 여유·떨어질 자리. 사진 만들 때 같이 읽음
   const cam = shots.length ? F.calibrate(linePts, grays, medianY(P, [A.NI.l_an, A.NI.r_an]), W, H) : null;

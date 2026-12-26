@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=e109bac9";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=e109bac9";
+import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=6fe960b7";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=6fe960b7";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -22,7 +22,7 @@ const isGround = (k) => k === "포핸드" || isBH(k);
 // 서브·스매시·슬라이스도 채점 (2026-12-19). 발리·드롭샷은 직접 고른 경우만 (슬라이스 기준)
 const isServe = (k) => k === "서브" || k === "스매시", isSliceLike = (k) => ["슬라이스", "발리", "드롭샷"].includes(k);
 const isScoredK = (k) => isGround(k) || isServe(k) || isSliceLike(k);
-export const grpOf = (k) => k === "포핸드" ? "포핸드" : isBH(k) ? "백핸드" : isServe(k) ? "서브" : "슬라이스";
+export const grpOf = (k) => k === "포핸드" ? "포핸드" : isBH(k) ? "백핸드" : isServe(k) ? "서브" : k === "공 넘기기" ? k : "슬라이스";
 const turnDeg = (v) => Math.round(v);  // 네트에서 돈 각도 (리포트 turnR)
 
 // ---------- 코칭 말 (2026-12-19, 사용자 요청: 점수는 말하지 않고 코치처럼 잘한 건 칭찬, 고칠 건 피드백) ----------
@@ -229,7 +229,7 @@ function planCoaching(shots, top) {
   const cite = (f) => { const t = f.ref && f.ref.say; if (!t || cited[t]) return ""; cited[t] = 1; return " " + t; };  // 선수 이야기는 같은 말을 한 번만 (2026-12-24)
   for (const x of shots) {
     const s = { talks: [], bad: [], ok: [], fixed: "", short: "", good: "", praise: "", note: "" }; out.set(x, s);
-    if (!isScoredK(x.kind)) { s.note = `${x.kind}는 코칭하지 않아요`; continue; }
+    if (!isScoredK(x.kind)) { s.note = x.kind === "공 넘기기" ? "살살 넘긴 공이라 코칭하지 않아요" : `${x.kind}는 코칭하지 않아요`; continue; }
     const g = grpOf(x.kind), G = SIDE[g], k = (id) => g + id, ids = new Set(x.fb.map(f => f.id)), fbOf = (id) => x.fb.find(f => f.id === id) || {};
     s.bad = need[g].filter(id => ids.has(id)); s.ok = need[g].filter(id => !ids.has(id) && ids.has(okOf(id)));
     const lastOne = !scored.slice(scored.indexOf(x) + 1).some(y => grpOf(y.kind) === g), n = (id) => told[k(id)] || 0;

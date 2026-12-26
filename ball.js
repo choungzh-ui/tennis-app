@@ -1,6 +1,6 @@
 // analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
 // 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
-import { clocks, follow, same } from "./flight.js?v=e109bac9";
+import { clocks, follow, same } from "./flight.js?v=6fe960b7";
 const fin = Number.isFinite;
 
 // RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))
@@ -272,8 +272,39 @@ export function unevenContact(blobs, hip, wr, c0, fps, h) {
   return best && best.slice(1);
 }
 
+// 한 줄로 이어진 공 궤적에서 라켓 손 곁(0.4H 안)인데 속도가 확 바뀐 점 = 맞은 순간 (analyze.py kink_contact와 같음, 2026-12-26). 다른 방법이 모두 못 찾은 샷에만 씀
+export const NEAR_BALL = 0.45;
+function kinkContact(tracks, wr, ank, c0, Hpx, fps, r = 1) {
+  const L = [...tracks], ok = (p) => fin(p[0]) && fin(p[1]); let best = null;
+  for (const t of tracks) for (const u of tracks) {
+    const e = t[t.length - 1], g = u[0][0] - e[0];
+    if (t.length >= 4 && u.length >= 4 && g > 0 && g <= 3 / r && Math.hypot(u[0][1] - e[1], u[0][2] - e[2]) < 0.12 * r * Hpx * g) L.push([...t, ...u]);
+  }
+  for (const t of L) for (let j = 3; j < t.length - 4; j++) {
+    const [f, x, y] = t[j], s = (f - c0) / fps;
+    if (s < -0.13 || s > 0.06 || !ok(wr[f]) || Math.hypot(x - wr[f][0], y - wr[f][1]) > 0.4 * Hpx) continue;
+    const st = []; for (let k = j - 3; k < j + 4; k++) st.push(step(t, k));
+    const a = [0, 1].map(z => med(st.slice(0, 3).map(q => q[z]))), b = [0, 1].map(z => med(st.slice(3).map(q => q[z]))), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d < 0.06 * r * Hpx || Math.hypot(b[0], b[1]) < 0.045 * r * Hpx) continue;
+    if (a[1] > 0 && b[1] < 0 && fin(ank[f]) && y > ank[f] - 0.15 * Hpx) continue;  // 바닥에 튄 공
+    const e = t[Math.min(t.length - 1, j + Math.floor(12 / r))];
+    if (Math.hypot(e[1] - x, e[2] - y) < 0.45 * Hpx) continue;
+    if (!best || d > best[0] + 1e-9) best = [d, f, [x, y]];
+  }
+  return best && [best[1], best[2]];
+}
+// 라켓 손 0.7H 안에 온 노란 것이 손에서 멀어지거나 다가온 거리(H)의 최대값. 공 없는 빈 스윙·공 줍기는 0에 가까움 (analyze.py ball_near와 같음)
+function ballNear(tracks, wr, Hpx) {
+  let m = 0;
+  for (const t of tracks) {
+    const d = t.filter(p => fin(wr[p[0]][0]) && fin(wr[p[0]][1])).map(p => Math.hypot(p[1] - wr[p[0]][0], p[2] - wr[p[0]][1]) / Hpx);
+    if (d.length >= 4 && Math.min(...d) < 0.7) m = Math.max(m, Math.max(...d) - Math.min(...d));
+  }
+  return m;
+}
 // 접촉 프레임·공 위치·짝으로 찾았나 (contact_from). Hpx = 그 순간의 키(analysis.js heightTrack). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
-export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
+// more = 빈 객체를 주면 kink(kinkContact)와 near(ballNear)도 채움. ank = 프레임마다 두 발목 중 아래쪽 y
+export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H, more = null, ank = null) {
   if (clocks(fps).length > 1) { const b = unevenContact(blobs, hip, wr, c0, fps, Hpx); return b && [b[0], b[1][0] >= 0 && b[1][0] < W && b[1][1] >= 0 && b[1][1] < H ? b[1] : null, true]; }
   const r = slowFps(fps), vmax = 0.35 * r * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
@@ -291,6 +322,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H) {
       if (best) best[1].push([f, x, y]); else tracks.push([[f, x, y]]);
     }
   }
+  if (more) { more.kink = kinkContact(tracks, wr, ank, c0, Hpx, fps, r); more.near = ballNear(tracks, wr, Hpx); }
   // 꺾이는 점에서 궤적 나누기 (analyze.py split_turns와 같음, 2026-12-20): 앞·뒤 이동 둘 다 0.03H 이상이고 방향이 70° 넘게(cos < 0.342) 바뀌면 나눔(그 점은 양쪽에)
   const splitTurns = (t) => {
     const pieces = []; let cur = [t[0]];

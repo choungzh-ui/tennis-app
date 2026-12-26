@@ -1,18 +1,22 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=e109bac9";
-import { frames } from "./video.js?v=e109bac9";
-import { getLandmarker } from "./pipeline.js?v=e109bac9";
+import * as A from "./analysis.js?v=6fe960b7";
+import { frames } from "./video.js?v=6fe960b7";
+import { getLandmarker } from "./pipeline.js?v=6fe960b7";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
 const SERVE_TOP = 0.05, SERVE_TOSS = 0.15, CASUAL_STANCE = 0.30, CASUAL_HAND = -0.11;
 const STROKE_SPAN = 0.42, STROKE_PATH = 1.1, WEAK_SPAN = 0.30, WEAK_PATH = 0.65, REAL_V = 1.3, REAL_STANCE = 0.38, FAR_H = 0.78;
-const GAP = 7.0, SERVE_NEW = 5.0, PRE_SERVE = 2.5, PRE_STROKE = 3.8, POST = 3.0;
+const GAP = 7.0, SERVE_NEW = 5.0, PRE_SERVE = 2.5, PRE_STROKE = 2.8, POST = 2.5;
+const FEED_STILL = 0.12, FEED_APART = 0.25, FEED_LEFT = 0.14, FEED_OUT = 0.12, FEED_LOW = -0.10, FEED_HIP = 0.25, FEED_STANCE = 0.26;  // 피드(라켓을 옆에 든 채 서서 떨어뜨려 침)
+const BEND = 0.30, BEND_MIN = 5, HINT_V = 0.6, HIT_NEAR = 0.7, AFTER_FEED = 0.8, AFTER_BEND = 0.4;
+const SWING = new Set(["serve", "stroke", "weak"]);
+export const RULE = 2;  // 저장해 둔 스윙 목록이 이 규칙으로 찾은 것인지 (2026-12-26 피드·공 줍기)
 const fin = Number.isFinite;
 const perc = (a, q) => { const b = [...a].sort((x, y) => x - y), p = (b.length - 1) * q / 100, lo = Math.floor(p); return b[lo] + (b[Math.ceil(p)] - b[lo]) * (p - lo); };
 
-// P = 프레임마다 [[x, y, 신뢰도] × 17] 또는 null(못 찾음) → [{t, kind: "serve"|"stroke"|"weak"}]
+// P = 프레임마다 [[x, y, 신뢰도] × 17] 또는 null(못 찾음) → [{t, kind: "serve"|"stroke"|"weak"|"feed"|"hint"|"bend"|"rise"}]
 export function swings(P, hand = "r", fps = FPS) {
   const n = P.length, rw = hand === "r" ? 6 : 5, lw = hand === "r" ? 5 : 6;
   const mid = (p, a, b) => [(p[a][0] + p[b][0]) / 2, (p[a][1] + p[b][1]) / 2];
@@ -39,9 +43,25 @@ export function swings(P, hand = "r", fps = FPS) {
   });
   const got = [];
   for (const f of d.map((_, i) => i).sort((a, b) => d[b] - d[a])) {
-    if (d[f] < SWING_V) break;
+    if (d[f] < HINT_V) break;
     if (got.every(g => Math.abs(f - g) > SWING_GAP * fps)) got.push(f);
   }
+  const med = (a) => perc(a, 50);
+  const isFeed = (f) => {
+    const Q = [];
+    for (let i = Math.max(0, f - 5); i < f - 1; i++) if (P[i]) Q.push(i);
+    if (Q.length < 3) return false;
+    const h = H[f], r = Q.map(i => [rel[i][0] / h, rel[i][1] / h]), l = Q.map(i => [(P[i][lw][0] - hip[i][0]) / h, (P[i][lw][1] - hip[i][1]) / h]);
+    const side = Q.map(i => Math.sign(P[i][rw - 4][0] - P[i][lw - 4][0]));  // 라켓 쪽 어깨가 있는 방향
+    const c = [med(r.map(q => q[0])), med(r.map(q => q[1]))];
+    return Math.max(...r.map(q => len(q, c))) <= FEED_STILL
+      && Math.max(...r.map((q, k) => len(q, l[k]))) >= FEED_APART
+      && med(l.map((q, k) => q[0] * side[k])) <= FEED_LEFT
+      && med(r.map((q, k) => q[0] * side[k])) >= FEED_OUT
+      && Math.max(...Q.map(i => (mid(P[i], 1, 2)[1] - P[i][rw][1]) / h)) <= FEED_LOW
+      && Math.max(...Q.map(i => len(hip[i], hip[f]) / h)) <= FEED_HIP
+      && med(Q.map(i => Math.abs(P[i][11][0] - P[i][12][0]))) / h <= FEED_STANCE;
+  };
   const out = [];
   for (const f of got.sort((a, b) => a - b)) {
     let top = -Infinity, toss = -Infinity, stance = 0, x0 = Infinity, x1 = -Infinity, path = 0;
@@ -54,74 +74,92 @@ export function swings(P, hand = "r", fps = FPS) {
       if (i > a && P[i - 1]) path += len(rel[i], rel[i - 1]) / H[f];
     }
     const span = x1 - x0;
-    const kind = top >= SERVE_TOP && toss >= SERVE_TOSS ? "serve"
+    let kind = top >= SERVE_TOP && toss >= SERVE_TOSS ? "serve"
+      : isFeed(f) ? "feed"
       : stance < CASUAL_STANCE && toss < CASUAL_HAND ? null  // 서서 공을 넘겨 주는 동작
       : span >= STROKE_SPAN && path >= STROKE_PATH ? "stroke"
       : span >= WEAK_SPAN && path >= WEAK_PATH ? (d[f] >= REAL_V && stance >= REAL_STANCE && toss >= CASUAL_HAND ? "stroke" : "weak") : null;  // 양손 백핸드는 손목이 덜 움직임
-    if (kind) out.push({ t: f / fps, kind, H: H[f] });
+    if ((d[f] < SWING_V || !kind) && kind !== "feed") kind = "hint";
+    out.push({ t: f / fps, kind, H: H[f] });
   }
-  const big = out.filter(s => s.kind !== "weak").map(s => s.H), lim = big.length >= 5 ? FAR_H * perc(big, 50) : 0;
-  return out.filter(s => s.H >= lim).map(({ t, kind }) => ({ t, kind }));
+  const big = out.filter(s => s.kind === "serve" || s.kind === "stroke").map(s => s.H), lim = big.length >= 5 ? FAR_H * perc(big, 50) : 0;
+  const sw = out.filter(s => s.H >= lim).map(({ t, kind }) => ({ t, kind })), bends = [];
+  const low = P.map((p, i) => !!p && (hip[i][1] - p[0][1]) / H[i] < BEND);
+  for (let i = 0; i < n;) {  // 허리를 숙이고 있음 = 공 줍기. 몸을 낮춰 친 샷은 아님
+    let j = i;
+    while (j < n && (low[j] || (j > i && low[j + 1]))) j++;
+    if (j - i >= BEND_MIN && !sw.some(s => (s.kind === "serve" || s.kind === "stroke") && i / fps - 0.4 <= s.t && s.t <= j / fps + 0.4)) bends.push([i / fps, j / fps]);
+    i = Math.max(j, i + 1);
+  }
+  return [...sw.filter(s => !bends.some(([a, b]) => a <= s.t && s.t <= b)), ...bends.flatMap(([a, b]) => [{ t: a, kind: "bend" }, { t: b, kind: "rise" }])]
+    .sort((x, y) => x.t - y.t || (x.kind < y.kind ? -1 : x.kind > y.kind ? 1 : 0));
 }
 
-// 스윙 → 랠리 구간. serveOnly = 서브 뒤에 이어지는 스윙이 없음(폴트·에이스)
-export function group(ev, dur) {
+// 스윙 → 랠리마다 [{t, kind}]. 피드·공 줍기를 사이에 두면 다른 랠리
+export function group(ev) {
   const groups = [];
-  for (const s of ev) {
+  let cut = true, fed = -99;
+  for (const e of ev) {
+    const t = e.t, kind = e.kind === "weak" && t - fed <= GAP - 2 ? "stroke" : e.kind;  // 피드한 공이 돌아와서 친 것
+    if (!SWING.has(kind)) { cut = true; if (kind === "feed") fed = t; continue; }
     const g = groups[groups.length - 1];
-    if (g && s.t - g[g.length - 1].t <= (s.kind === "serve" ? SERVE_NEW : GAP)) g.push(s); else groups.push([s]);
+    if (cut || t - g[g.length - 1].t > (kind === "serve" ? SERVE_NEW : GAP)) { groups.push([{ t, kind }]); cut = false; } else g.push({ t, kind });
   }
-  const segs = [];
-  for (let g of groups) {
-    const i = g.findIndex(s => s.kind !== "weak");
-    if (i < 0) continue;
-    g = g.slice(i);
-    segs.push({ a: Math.max(0, g[0].t - (g[0].kind === "serve" ? PRE_SERVE : PRE_STROKE)), b: Math.min(dur, g[g.length - 1].t + POST), swings: g.length, serveOnly: g.every(s => s.kind === "serve"), hs: [] });
-  }
-  return segs;
+  return groups.map(g => { const i = g.findIndex(s => s.kind !== "weak"); return i < 0 ? null : g.slice(i); }).filter(Boolean);
 }
 
-// 소리로 찾은 랠리 + 화면으로 찾은 스윙 (2026-12-23, rally_vision.py combine과 같음 — 바꾸면 같이). sound = [{a, b}] (여유 pre·post 포함)
+// 작은 움직임(weak·hint) 때 공 맞는 소리가 있으면 스트로크, 소리가 없는 hint는 버림
+export function withHits(ev, hits) {
+  return ev.map(e => (e.kind === "weak" || e.kind === "hint") && hits.some(h => Math.abs(h - e.t) <= HIT_NEAR) ? { t: e.t, kind: "stroke" } : e).filter(e => e.kind !== "hint");
+}
+
+// 소리로 찾은 랠리 + 화면으로 찾은 스윙 (2026-12-23, 앞뒤 다듬기 2026-12-26, rally_vision.py combine과 같음 — 바꾸면 같이). sound = [{a, b}] (여유 pre·post 포함), hits = 타구음 시각.
+// swings 0 = 소리는 났지만 내 스윙이 안 보이는 구간 → keep일 때만 돌려줌
 const LONG = 30.0, LONG_GAP = 4.5, JOIN = 1.0;  // JOIN: 이 초 안에서 맞닿은 구간은 같은 랠리(같은 샷의 소리와 스윙 시각이 조금 다름)
-export function combine(sound, ev, dur, pre = 2.5, post = 2.0) {
-  const core = sound.map(s => [s.a + pre, s.b - post, pre, post, false]);
-  for (const s of group(ev, dur)) {
-    const t0 = ev.find(e => e.t >= s.a && e.kind !== "weak").t;
-    core.push([t0, s.b < dur ? s.b - POST : Math.max(...ev.filter(e => e.t <= s.b).map(e => e.t)), t0 - s.a, POST, s.serveOnly]);
-  }
-  const out = [];
-  for (const c of core.sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
-    const o = out[out.length - 1];
-    if (o && c[0] <= o[1] + JOIN) { if (c[1] > o[1]) { o[1] = c[1]; o[3] = c[3]; } o[4] = o[4] && c[4]; } else out.push([...c]);
-  }
-  const parts = [], todo = out.reverse();
+export function combine(sound, ev, dur, hits = [], keep = false, pre = 2.5, post = 2.0) {
+  ev = withHits(ev, hits.filter(h => sound.some(s => s.a <= h && h <= s.b)));
+  const parts = [], todo = group(ev).map(g => [g, g.every(s => s.kind === "serve")]).reverse();
   while (todo.length) {  // 30초 넘는 랠리는 가장 오래 쉰 곳에서 나눔
-    const c = todo.pop(), ts = [c[0], ...ev.filter(e => c[0] < e.t && e.t < c[1]).map(e => e.t), c[1]];
-    let g = 0, at = 0;
-    for (let i = 1; i < ts.length - 2; i++) if (ts[i + 1] - ts[i] > g) { g = ts[i + 1] - ts[i]; at = i; }
-    if (c[1] - c[0] + c[2] + c[3] > LONG && g >= LONG_GAP) todo.push([ts[at + 1], c[1], PRE_STROKE, c[3], c[4]], [c[0], ts[at], c[2], POST, c[4]]);
-    else parts.push(c);
+    const [g, only] = todo.pop(), head = g[0].kind === "serve" ? PRE_SERVE : PRE_STROKE, last = g[g.length - 1].t;
+    let gap = 0, at = 0;
+    for (let i = 0; i + 1 < g.length; i++) if (g[i + 1].t - g[i].t > gap) { gap = g[i + 1].t - g[i].t; at = i; }
+    if (last - g[0].t + head + POST > LONG && gap >= LONG_GAP) todo.push([g.slice(at + 1), only], [g.slice(0, at + 1), only]);
+    else parts.push([g[0].t, last, head, POST, only]);
   }
-  return parts.map(([a, b, p0, p1, only], i) => {  // 옆 랠리와 여유가 겹치면 가운데에서 나눔
+  const feeds = ev.filter(e => e.kind === "feed").map(e => e.t), mine = [...parts];
+  const near = (x, y, a, b) => x <= b + JOIN && a - JOIN <= y;
+  const quiet = [];
+  for (const s of sound) {
+    const a = s.a + pre, b = s.b - post;
+    if (!mine.some(p => near(p[0], p[1], a, b)) && !quiet.some(p => near(p[0], p[1], a, b)) && !feeds.some(t => near(t, t, a, b))) { quiet.push([a, b]); parts.push([a, b, pre, post, false]); }
+  }
+  parts.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  // 앞뒤 여유를 붙이되 옆 랠리와 겹치면 가운데에서 나눔, 피드·공 줍기는 넘지 않음
+  const after = [...feeds.map(t => [t, t + AFTER_FEED]), ...ev.filter(e => e.kind === "rise").map(e => [e.t, e.t + AFTER_BEND])];
+  const before = [...feeds.map(t => t - 1.6), ...ev.filter(e => e.kind === "bend").map(e => e.t - 0.2)];
+  return parts.map(([a, b, p0, p1, only], i) => {
     const lo = i ? (parts[i - 1][1] + a) / 2 : 0, hi = i + 1 < parts.length ? (b + parts[i + 1][0]) / 2 : dur;
-    const x = Math.max(lo, a - p0, 0), y = Math.min(hi, b + p1, dur);
-    return { a: x, b: y, swings: ev.filter(e => x <= e.t && e.t < y).length, serveOnly: only, hs: [] };
-  }).filter(s => s.swings);  // 소리는 났지만 내 스윙이 없는 구간은 뺌
+    const x = Math.max(lo, a - p0, 0, ...after.filter(w => w[0] < a).map(w => Math.min(w[1], a - 0.6)));
+    const y = Math.min(hi, b + p1, dur, ...before.filter(w => w > b).map(w => Math.max(w, b + 1.0)));
+    return { a: x, b: y, swings: ev.filter(e => SWING.has(e.kind) && x <= e.t && e.t < y).length, serveOnly: only, hs: [] };
+  }).filter(s => keep || s.swings);
 }
 
 // 영상 전체에서 1초 5장 자세 추적 (track_chunk와 같음: 60초마다 새로 시작, 10초마다 전체를 다시 봐서 더 큰 사람이 있으면 옮겨 감)
-export async function trackVideo(V, { delegate = "GPU", onProgress = () => {} } = {}) {
+// only = [{a, b}]이면 그 구간만 봄(소리로 찾은 랠리의 앞뒤를 다듬을 때). 나머지는 null
+export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, only = null } = {}) {
   const L = await getLandmarker(delegate), detect = (cv) => L.detect(cv), tmp = document.createElement("canvas");
   const N = Math.floor(V.dur * FPS), P = new Array(N).fill(null), tick = new Map();
   for (let k = 0, i = 0; k < N; k++) {  // PC의 ffmpeg fps=5와 같은 프레임: (k+0.5)/5초 바로 앞 프레임
     while (i + 1 < V.n && V.ts[i + 1] < (k + 0.5) / FPS) i++;
-    tick.set(i, k);
+    if (!only || only.some(s => s.a - 1 <= k / FPS && k / FPS <= s.b + 1)) tick.set(i, k);
   }
   const height = (pts) => { const q = A.bodyBbox(pts); return q[3] - q[1]; };
-  let prev = null, lost = 0;
+  let prev = null, lost = 0, done = 0, was = -1;
   for await (const { i, canvas } of frames(V, (i) => tick.has(i))) {
     const k = tick.get(i), n = k % (60 * FPS);
-    if (!n) { prev = null; lost = 0; }
+    if (!n || k > was + 1) { prev = null; lost = 0; }
+    was = k;
     // lost: 1 = 이 안에서는 전체 탐색을 하지 않게 (전체 탐색 시점은 아래에서 정함)
     let got = prev && A.trackFrame(detect, canvas, V.W, V.H, { prev, lost: 1 }, tmp);
     got = got ? got.pts : null;
@@ -130,12 +168,12 @@ export async function trackVideo(V, { delegate = "GPU", onProgress = () => {} } 
       if (b && (!got || height(b.pts) > 1.4 * height(got))) got = b.pts;
     }
     if (got) { prev = got; lost = 0; P[k] = got; } else if (++lost > 2 * FPS) prev = null;
-    onProgress(k / N);
+    onProgress(++done / tick.size);
   }
   return P;
 }
 
 export async function findByVideo(V, { hand = "r", ...opt } = {}) {
   const ev = swings(await trackVideo(V, opt), hand);
-  return { segs: combine([], ev, V.dur), ev, dropped: 0, dur: V.dur, by: "video" };
+  return { ev, rule: RULE, dropped: 0, dur: V.dur, by: opt.only ? "trim" : "video" };
 }
