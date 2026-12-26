@@ -1,8 +1,8 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=3d30eef5";
-import { frames } from "./video.js?v=3d30eef5";
-import { getLandmarker } from "./pipeline.js?v=3d30eef5";
+import * as A from "./analysis.js?v=57ac4d70";
+import { frames } from "./video.js?v=57ac4d70";
+import { eachPose } from "./pipeline.js?v=57ac4d70";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
@@ -148,15 +148,15 @@ export function combine(sound, ev, dur, hits = [], keep = false, pre = 2.5, post
 // 영상 전체에서 1초 5장 자세 추적 (track_chunk와 같음: 60초마다 새로 시작, 10초마다 전체를 다시 봐서 더 큰 사람이 있으면 옮겨 감)
 // only = [{a, b}]이면 그 구간만 봄(소리로 찾은 랠리의 앞뒤를 다듬을 때). 나머지는 null
 export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, only = null } = {}) {
-  const L = await getLandmarker(delegate), detect = (cv) => L.detect(cv), tmp = document.createElement("canvas");
+  const tmp = document.createElement("canvas"), seen = new Set();
   const N = Math.floor(V.dur * FPS), P = new Array(N).fill(null), tick = new Map();
   for (let k = 0, i = 0; k < N; k++) {  // PC의 ffmpeg fps=5와 같은 프레임: (k+0.5)/5초 바로 앞 프레임
     while (i + 1 < V.n && V.ts[i + 1] < (k + 0.5) / FPS) i++;
     if (!only || only.some(s => s.a - 1 <= k / FPS && k / FPS <= s.b + 1)) tick.set(i, k);
   }
   const height = (pts) => { const q = A.bodyBbox(pts); return q[3] - q[1]; };
-  let prev = null, lost = 0, done = 0, was = -1;
-  for await (const { i, canvas } of frames(V, (i) => tick.has(i))) {
+  await eachPose(V, delegate, (i) => tick.has(i), { prev: null, lost: 0, was: -1 }, ({ i, canvas }, detect, st) => {
+    let { prev, lost, was } = st;
     const k = tick.get(i), n = k % (60 * FPS);
     if (!n || k > was + 1) { prev = null; lost = 0; }
     was = k;
@@ -167,9 +167,12 @@ export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, o
       const b = A.searchFull(detect, canvas, V.W, V.H, tmp);
       if (b && (!got || height(b.pts) > 1.4 * height(got))) got = b.pts;
     }
-    if (got) { prev = got; lost = 0; P[k] = got; } else if (++lost > 2 * FPS) prev = null;
-    onProgress(++done / tick.size);
-  }
+    P[k] = got || null;
+    if (got) { prev = got; lost = 0; } else if (++lost > 2 * FPS) prev = null;
+    Object.assign(st, { prev, lost, was });
+    onProgress(seen.add(i).size / tick.size);
+    return !!got;
+  });
   return P;
 }
 

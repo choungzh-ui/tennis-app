@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=3d30eef5";
-import { findRallies, clock } from "./rally.js?v=3d30eef5";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=3d30eef5";
-import { openCoach } from "./coach.js?v=3d30eef5";
-import { openReel } from "./reel.js?v=3d30eef5";
-import { stamp } from "./growth.js?v=3d30eef5";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=3d30eef5";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=3d30eef5";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=57ac4d70";
+import { findRallies, clock } from "./rally.js?v=57ac4d70";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=57ac4d70";
+import { openCoach } from "./coach.js?v=57ac4d70";
+import { openReel } from "./reel.js?v=57ac4d70";
+import { stamp } from "./growth.js?v=57ac4d70";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=57ac4d70";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=57ac4d70";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -571,7 +571,7 @@ async function makeCut(m, sel, one) {
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=3d30eef5");
+    const { cutVideo } = await import("./cut.js?v=57ac4d70");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }
@@ -581,7 +581,7 @@ async function makeCut(m, sel, one) {
       if (n > 1) el.innerHTML = `<b>저장하는 중… ${i + 1}/${n}</b><p class="hint" style="margin:6px 0 0">'여러 파일 다운로드'를 물으면 '허용'을 눌러 주세요.</p>`;
       saveFile(files[i]); if (i + 1 < n) await new Promise(r => setTimeout(r, 700)); if (!live()) return;
     }
-    el.innerHTML = `<b>${IOS ? "영상이 준비됐어요" : "폰에 저장하고 있어요"}</b><p class="hint" style="margin:4px 0 8px">${what}<br>${IOS ? "아래 단추를 누르고 '비디오 저장'을 고르면 사진 앱에 들어가요." : "폰 위쪽 알림에서 끝났는지 볼 수 있어요. 끝나면 '다운로드' 폴더와 갤러리에서 보여요."}</p>
+    el.innerHTML = `<b>${IOS ? "영상이 준비됐어요" : "폰에 저장하고 있어요"}</b><p class="hint" style="margin:4px 0 8px">${what}<br>${IOS ? "아래 단추를 누르고 '비디오 저장'을 고르면 사진 앱에 들어가요." : "폰 위쪽 알림에서 끝났는지 볼 수 있어요. 끝나면 '다운로드' 폴더와 갤러리에서 보여요." + (n > 1 ? "<br><b>'여러 파일'을 내려받을지 물으면 '허용'을 눌러 주세요.</b> 안 누르면 저장되지 않아요." : "")}</p>
       <div class="row">${can ? `<button class="btn${IOS ? " pri" : ""}" id="cutShare" style="flex:1">${IOS ? "사진 앱에 저장 · 공유" : "공유하기"}</button>` : ""}<button class="btn" id="cutAgain" style="flex:1">${IOS ? "파일로 저장" : "다시 저장"}</button></div>`;
     if (can) $("cutShare").onclick = () => navigator.share({ files }).catch(e => { if (e.name !== "AbortError") toast(IOS ? "공유하지 못했어요. '파일로 저장'을 눌러 주세요." : "영상이 커서 바로 공유하지 못했어요. 저장된 영상을 갤러리에서 공유해 주세요."); });
     $("cutAgain").onclick = async () => { for (const f of files) { saveFile(f); await new Promise(r => setTimeout(r, 700)); } };

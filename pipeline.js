@@ -1,35 +1,61 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=3d30eef5";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=3d30eef5";
-import * as A from "./analysis.js?v=3d30eef5";
-import * as B from "./ball.js?v=3d30eef5";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=3d30eef5";
-import * as F from "./flight.js?v=3d30eef5";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=57ac4d70";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=57ac4d70";
+import * as A from "./analysis.js?v=57ac4d70";
+import * as B from "./ball.js?v=57ac4d70";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=57ac4d70";
+import * as F from "./flight.js?v=57ac4d70";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
 let log = () => {};
 
-let lmk = null, lmkDelegate = null;
+let lmk = null, lmkDelegate = null, lmkCv = null;
+// 앱이 오래 뒤에 있으면 브라우저가 그래픽 계산을 거둬 감 → 그 뒤로는 오류도 없이 '사람 없음'만 돌려줌 (2026-12-26, 갤럭시 S23+에서 확인)
+const gpuGone = () => { if (lmkDelegate !== "GPU" || !lmkCv) return false; const g = lmkCv.getContext("webgl2"); return !g || g.isContextLost(); };
 export async function getLandmarker(delegate) {
-  if (lmk && lmkDelegate === delegate) return lmk;
-  if (lmk) { try { lmk.close(); } catch (e) {} }  // GPU를 잃은 뒤에는 닫기도 실패할 수 있음
+  if (lmk && lmkDelegate === delegate && !gpuGone()) return lmk;
+  if (lmk) { try { lmk.close(); } catch (e) {} lmk = null; }  // GPU를 잃은 뒤에는 닫기도 실패할 수 있음
   log("분석 모델 불러오는 중… (처음 한 번 약 10MB)");
   const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm");
   // PC와 같은 모델 파일이 옆에 있으면 그것을, 없으면 구글 배포본(같은 'full' 모델)
   let base = { modelAssetPath: MODEL_REMOTE };
   try { const r = await fetch("../models/pose_landmarker_full.task"); if (r.ok) base = { modelAssetBuffer: new Uint8Array(await r.arrayBuffer()) }; } catch (e) {}
+  // 계산에 쓰는 화면을 직접 만들어 넘김: 거둬 갔는지 볼 수 있게 (라이브러리가 스스로 만들 때와 같은 종류)
+  const ua = navigator.userAgent, sf = ua.includes("Safari") && !ua.includes("Chrome"), ver = /Version\/(\d+).*Safari/.exec(ua);
+  const canvas = typeof OffscreenCanvas !== "undefined" && (!sf || ver && +ver[1] >= 17) ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
   lmk = await PoseLandmarker.createFromOptions(fileset, {
+    canvas,
     baseOptions: { ...base, delegate }, runningMode: "IMAGE", numPoses: 2,
     minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4,
   });
-  lmkDelegate = delegate;
+  lmkDelegate = delegate; lmkCv = canvas;
   return lmk;
 }
 
+// 필요한 프레임마다 step(item, detect, state)로 자세 찾기. step은 선수를 찾았으면 true.
+// 도중에 브라우저가 그래픽 계산을 거둬 가면 새로 만들어 마지막으로 선수를 찾은 다음 프레임부터 그때 상태로 이어 감 → 결과는 안 끊긴 것과 같음 (2026-12-26). 3번 연속 나아가지 못하면 오류(앱이 CPU로 다시 함)
+export async function eachPose(V, delegate, want, state, step) {
+  for (let from = -1, tries = 0; ;) {
+    const L = await getLandmarker(delegate).catch(async (e) => { if (!document.hidden || ++tries > 3) throw e; await new Promise(r => setTimeout(r, 5000)); }), a = from;
+    if (!L) continue;
+    let keep = { ...state }, gone = false;
+    for await (const item of frames(V, (i) => i > a && want(i))) {
+      const ok = step(item, (cv) => L.detect(cv), state);
+      if (gone = gpuGone()) break;
+      if (ok) { from = item.i; keep = { ...state }; }
+    }
+    if (!gone) { await new Promise(r => setTimeout(r, 0)); gone = gpuGone(); }  // 끝부분에서 거둬 간 경우
+    if (!gone) return;
+    if (from > a) tries = 0; else if (++tries > 3) throw new Error("그래픽 계산이 자꾸 멈춰요.");
+    console.warn(`그래픽 계산을 새로 시작 (${from + 1}번째 장면부터)`);
+    Object.assign(state, keep);
+  }
+}
+
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=3d30eef5", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=57ac4d70", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -62,27 +88,27 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const t0 = performance.now();
   log("영상 여는 중…");
   const V = input.dec ? input : await openVideo(input);
-  const L = pose ? null : await getLandmarker(delegate);
-  const detect = (cv) => L.detect(cv);
+  if (!pose) await getLandmarker(delegate);
   const { n, W, H, fps } = V;
   const P = [], Wd = [];
   const nanRow = () => A.KP_NAMES.map(() => [NaN, NaN, NaN]);
   const state = { prev: null, lost: 0 }, tmp = document.createElement("canvas");
   let done = 0;
   const netAt = sampleFrames(n), linePts = [], grays = [];  // 코트 선 → 네트 방향(어깨 각도의 0°)·카메라 자리(친 공 계산), 프레임 5장
-  const grab = (i, ctx) => { if (!netAt.has(i)) return; const px = ctx.getImageData(0, 0, W, H).data; linePts.push(linePoints(px, W, H)); grays.push(B.grayAndYellow(px, W, H).gray); };
+  const grab = (i, ctx) => { if (!netAt.delete(i)) return; const px = ctx.getImageData(0, 0, W, H).data; linePts.push(linePoints(px, W, H)); grays.push(B.grayAndYellow(px, W, H).gray); };
   if (pose) { pose.forEach((fr, i) => { P[i] = fr; Wd[i] = world ? world[i] : nanRow(); }); for await (const { i, ctx } of frames(V, (i) => netAt.has(i))) grab(i, ctx); }
-  else for await (const { i, canvas, ctx } of frames(V)) {
+  else await eachPose(V, delegate, () => true, state, ({ i, canvas, ctx }, detect) => {
     grab(i, ctx);
     const got = A.trackFrame(detect, canvas, W, H, state, tmp);
     P[i] = got ? got.pts : nanRow(); Wd[i] = got ? got.w : nanRow();
-    done++;
+    done = i + 1;
     if (done % 10 === 0) {
       const sec = (performance.now() - t0) / 1000;
       log(`자세 찾는 중 ${done}/${n} 프레임 · ${sec.toFixed(0)}초 · 남은 시간 약 ${Math.round(sec / done * (n - done))}초`);
       onProgress(0.85 * done / n);  // 자세 85% · 공 8% · 사진과 친 공 7% (공·사진 단계에서도 진행이 보이고 멈출 수 있게, 2026-12-25)
     }
-  }
+    return !!got;
+  });
   for (let i = 0; i < n; i++) if (!P[i]) { P[i] = nanRow(); Wd[i] = nanRow(); }
   const tm = [performance.now()];  // 단계별 걸린 시간 (자세 / 공 / 사진·친 공): meta.st
   const cover = P.filter(fr => fin(fr[0][0])).length / n;
