@@ -1,11 +1,11 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=6fe960b7";
-import { findRallies, clock } from "./rally.js?v=6fe960b7";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=6fe960b7";
-import { openCoach } from "./coach.js?v=6fe960b7";
-import { openReel } from "./reel.js?v=6fe960b7";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=6fe960b7";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=6fe960b7";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=8117d75f";
+import { findRallies, clock } from "./rally.js?v=8117d75f";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=8117d75f";
+import { openCoach } from "./coach.js?v=8117d75f";
+import { openReel } from "./reel.js?v=8117d75f";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=8117d75f";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=8117d75f";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -518,7 +518,7 @@ function showRallies() {
   $("byOther").hidden = vid && !match.hasSound;
   $("byOther").textContent = vid ? "소리로 찾은 목록 보기" : "빠진 랠리가 있나요? 영상을 보면서 더 찾기";
   $("byOther").onclick = () => { if (!busy) findMatch(match.file, vid ? "auto" : "video"); };
-  $("isMatch").checked = !mine || match.serves >= (vid ? 3 : 1);  // 영상을 봤는데 내 서브가 거의 없으면 연습·레슨 → 서브 리턴 코칭을 꺼 둠 (2026-12-23)
+  $("isMatch").checked = match.isMatch0 = !mine || match.serves >= (vid ? 3 : 1);  // 영상을 봤는데 내 서브가 거의 없으면 연습·레슨 → 서브 리턴 코칭을 꺼 둠 (2026-12-23)
   $("isMatch").closest("label").hidden = vid && !segs.some(s => s.hs.length);  // 서브 리턴은 타구음이 있어야 찾음
   closePreview();  // 목록을 새로 그리기 전에 영상을 목록 밖으로 (안 그러면 같이 지워짐)
   $("rallyList").innerHTML = segs.map((s, i) => `<li><input type="checkbox" id="rs${i}"${s.serveOnly || (mine && !s.swings) ? "" : " checked"}>
@@ -563,6 +563,7 @@ $("goRally").onclick = async () => {
   const redo = !!($("redoAll") && $("redoAll").checked);  // 옛 결과를 새로 (checkDupe)
   await startWork("분석 준비 중");
   analyzed = 0; ran.vid = 0; ran.st = [0, 0, 0];
+  match.isMatch = $("isMatch").checked;
   items = []; title = match.stem;
   sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
   sessKey = "match:" + match.stem + ({ video: ":v2:", trim: ":t:" }[match.by] || ":") + sel.map(s => s.no).join(",");
@@ -625,6 +626,11 @@ async function summaryHTML() {
   const ok = okItems();
   return ok.length === 1 ? reportHTML({ ...noImgs(ok[0].D), tasks: curTasks(), hcm: settings.heightCm || null }) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title, { tasks: curTasks(), hcm: settings.heightCm || null });
 }
+// 연습·게임 (2026-12-26, 성장 비교용): 랠리를 찾으면서 화면을 봤거나 '경기 영상이에요'를 직접 바꿨으면 그 값, 아니면 결과로 짐작(growth.js modeInfo)
+function sessMode() {
+  if (!match || match.isMatch == null) return {};
+  const told = match.isMatch !== match.isMatch0; return told || match.by ? { mode: match.isMatch ? "game" : "prac", modeBy: told ? "user" : "video" } : {};
+}
 async function openSession(refresh = false) {
   const ok = okItems();
   if (!ok.length) { showResults(); return; }
@@ -634,7 +640,7 @@ async function openSession(refresh = false) {
   }
   try {
     const summary = await reportSummary(await summaryHTML());
-    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : restoredShort || "오늘의 스윙", date: sessDate, items: ok, summary, rule: await ruleId() };
+    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : restoredShort || "오늘의 스윙", date: sessDate, items: ok, summary, rule: await ruleId(), ...sessMode() };
     const e = makeEntry(sess);
     sess.prev = prevEntry(e);
     saveEntry(e); homeCards();

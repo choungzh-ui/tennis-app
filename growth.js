@@ -40,28 +40,54 @@ export function comparable(H) {
   return H.filter(e => (e.rule || "") === (last.rule || ""));
 }
 
+// ---------- 연습과 게임 (2026-12-26): 같은 날도 게임에서는 연습보다 훨씬 낮게 나옴(12/25 무릎 66 → 44%) → 비교는 연습끼리, 게임끼리 ----------
+// e.mode = 사용자가 고른 것(modeBy "user") 또는 랠리를 찾으면서 영상을 다 본 것("video"). 없으면 짐작:
+//  서브가 있으면 게임(원본 14개: 연습 7개는 서브 0번, 나머지 7개는 28~73번), 서브가 없고 랠리가 많거나(8개~) 길면(랠리마다 3구~) 연습.
+//  둘 다 아니면 확실하지 않음(sure false) → 결과 화면에서 물어봄. 서브를 넣는 레슨은 게임으로 짐작함(가릴 수 없음)
+export const MODES = { prac: "연습", game: "게임" };
+export function modeInfo(e) {
+  if (MODES[e.mode]) return { mode: e.mode, sure: true };
+  const sv = ((e.ck || {}).serve || {}).n || 0, shots = e.shots || 0, per = shots / (e.clips || 1);
+  if (sv && sv >= 0.05 * shots) return { mode: "game", sure: true };
+  if (e.clips >= 8 || per >= 3) return { mode: "prac", sure: true };
+  return { mode: per >= 2 ? "prac" : "game", sure: false };
+}
+export const modeOf = (e) => modeInfo(e).mode;
+export const bothModes = (H) => new Set(H.map(modeOf)).size > 1;
+// 지금 = 뒤에서부터 30구 이상, 처음 = 그 앞 기록을 앞에서부터 30구까지 '날' 단위로 모음(겹치지 않게)
+function part(E) {
+  const n = E.reduce((a, x) => a + x.n, 0);
+  const days = []; for (const x of E) { const d = days[days.length - 1]; if (d && d.date === x.e.date) { d.n += x.n; d.ok += x.ok; } else days.push({ date: x.e.date, n: x.n, ok: x.ok }); }
+  const take = (D) => { const r = { n: 0, ok: 0, k: 0, date: null }; for (const d of D) { if (r.n >= WIN) break; r.n += d.n; r.ok += d.ok; r.k++; r.date = r.date || d.date; } return r.n ? { ...r, pct: pctOf(r) } : null; };
+  const now = take([...days].reverse()), first = now ? take(days.slice(0, days.length - now.k)) : null, enough = first && first.n >= STAGE_N && now.n >= WIN;
+  return { n, now, first: enough ? first : null, cmp: enough ? cmpRate(first, now) : "none", firstNeed: enough ? 0 : Math.max(1, WIN + STAGE_N - n) };
+}
+// 연습보다 게임에서 확실히 떨어지는 것: 최근 성공률이 우연이 아니라고 볼 만큼(1.96배) 낮은 항목, 차이가 큰 순. 게임이 목표를 넘었어도 넣음(87 → 73%도 떨어진 것)
+export function gaps(skills) {
+  return skills.filter(s => s.both).map(s => ({ id: s.id, prac: s.by.prac.now, game: s.by.game.now })).filter(g => g.prac.n >= STAGE_N && g.game.n >= STAGE_N && cmpRate(g.prac, g.game) === "down").sort((a, b) => (b.prac.pct - b.game.pct) - (a.prac.pct - a.game.pct));
+}
+
 // 한 항목의 성장. H = 시간순 기록, ck(e) = 항목별 {ok, n, pct}
 export function skill(id, H0, ck, graduated = false) {
-  const H = comparable(H0), E = H.map(e => ({ e, c: ck(e)[id] })).filter(x => x.c && x.c.n).map(x => ({ e: x.e, n: x.c.n, ok: okN(x.c) }));
+  const H = comparable(H0), E = H.map(e => ({ e, c: ck(e)[id] })).filter(x => x.c && x.c.n).map(x => ({ e: x.e, m: modeOf(x.e), n: x.c.n, ok: okN(x.c) }));
   const n = E.reduce((a, x) => a + x.n, 0);
   // 기록이 하나 늘 때마다 그때까지의 최근 약 30구로 단계를 봄 → 오른 순간 = 성취.
   // 10구 묶음의 %만 보면 진짜 60%인 사람도 60구쯤 치면 94%가 '목표 도달'이 됨 → 오차(표준오차의 0.67배)를 빼고도 넘어야 (12/22 모의 계산)
   const ups = []; let stage = -1;
+  // 묶음은 두 가지(전체 / 그 기록과 같은 연습·게임끼리) 중 높은 단계 → 게임을 섞어 올려도 연습에서 이룬 단계를 놓치지 않음 (2026-12-26)
   E.forEach((x, i) => {
-    let m = 0, ok = 0; for (let j = i; j >= 0 && m < WIN; j--) { m += E[j].n; ok += E[j].ok; }
-    if (m < STAGE_N) return;
-    const k = Math.min(m < GATE[2] ? 1 : m < GATE[3] ? 2 : 3, stageOf(low({ ok, n: m })));
+    const win = (same) => { let m = 0, ok = 0; for (let j = i; j >= 0 && m < WIN; j--) if (!same || E[j].m === x.m) { m += E[j].n; ok += E[j].ok; } return m < STAGE_N ? { k: -1 } : { m, ok, k: Math.min(m < GATE[2] ? 1 : m < GATE[3] ? 2 : 3, stageOf(low({ ok, n: m }))) }; };
+    const a = win(false), b = win(true), { m, ok, k } = b.k > a.k ? b : a;
+    if (k < 0) return;
     if (stage >= 0 && k > stage) ups.push({ k, n: m, date: x.e.date, key: x.e.key, pct: Math.round(100 * ok / m) });
     stage = Math.max(stage, k);
   });
-  // 지금 = 뒤에서부터 30구 이상, 처음 = 그 앞 기록을 앞에서부터 30구까지 '날' 단위로 모음(겹치지 않게)
-  const days = []; for (const x of E) { const d = days[days.length - 1]; if (d && d.date === x.e.date) { d.n += x.n; d.ok += x.ok; } else days.push({ date: x.e.date, n: x.n, ok: x.ok }); }
-  const take = (D) => { const r = { n: 0, ok: 0, k: 0, date: null }; for (const d of D) { if (r.n >= WIN) break; r.n += d.n; r.ok += d.ok; r.k++; r.date = r.date || d.date; } return r.n ? { ...r, pct: pctOf(r) } : null; };
-  const now = take([...days].reverse()), first = now ? take(days.slice(0, days.length - now.k)) : null;
-  const enough = first && first.n >= STAGE_N && now.n >= WIN;
+  // 지금·처음은 연습끼리, 게임끼리. 화면에 먼저 나오는 것(mode) = 가장 최근에 잰 쪽
+  const by = { prac: part(E.filter(x => x.m === "prac")), game: part(E.filter(x => x.m === "game")) }, both = by.prac.n >= 3 && by.game.n >= 3;  // 한쪽이 1~2구면 없는 것으로 봄(잘못 본 서브 1구가 '연습 0%'로 나오던 것)
+  const mode = both ? E[E.length - 1].m : by.game.n > by.prac.n ? "game" : "prac", me = by[mode];
   if (graduated) stage = 4;
-  const nx = stage < 0 ? 9 : stage + 1, below = stage > 0 && stage < 4 && now && now.pct < STAGES[stage].min;  // below = 지금은 최고 단계보다 낮음
-  return { id, n, stage, ups, below, need: stage < 0 ? STAGE_N - n : 0, firstNeed: enough ? 0 : Math.max(1, WIN + STAGE_N - n), first: enough ? first : null, now, cmp: enough ? cmpRate(first, now) : "none", next: nx <= 3 ? { k: nx, pct: reach(STAGES[nx].min), name: STAGES[nx].name, need: Math.max(0, GATE[nx] - n) } : nx === 4 ? { k: 4, pct: GOAL, name: STAGES[4].name } : null };
+  const nx = stage < 0 ? 9 : stage + 1, best = Math.max(...Object.values(by).filter(p => p.now && (p.n >= STAGE_N || !both)).map(p => p.now.pct), -1), below = stage > 0 && stage < 4 && best >= 0 && best < STAGES[stage].min;  // below = 지금은 최고 단계보다 낮음
+  return { id, n, stage, ups, below, need: stage < 0 ? STAGE_N - n : 0, by, mode, both, firstNeed: me.firstNeed, first: me.first, now: me.now, cmp: me.cmp, next: nx <= 3 ? { k: nx, pct: reach(STAGES[nx].min), name: STAGES[nx].name, need: Math.max(0, GATE[nx] - n) } : nx === 4 ? { k: 4, pct: GOAL, name: STAGES[4].name } : null };
 }
 
 // ---------- 주간 리듬 ----------
@@ -89,8 +115,9 @@ export function milestones(H, P, skills, done, labelOf) {
   for (const s of skills) for (const u of s.ups) add(u.date, u.key, ["", "🌱", "🌿", "🎯"][u.k], `${labelOf(s.id)} · ${STAGES[u.k].name}`, u.k === 3 ? `최근 ${u.n}구 성공률 ${u.pct}%, 목표 ${GOAL}%를 넘었어요` : `최근 ${u.n}구 성공률 ${u.pct}%`);
   for (const d of done) add(d.date, d.key || null, "🎓", `${labelOf(d.id)} 졸업`, d.note || "연습한 날 3번 연속 목표 달성");
   // 최고 점수: 5구 이상 점수 낸 기록끼리, 앞 기록이 2개 이상 있을 때 3점 넘게 새로 쓴 것
-  let best = null, cnt = 0;
-  for (const e of comparable(H)) { if (e.avg == null || (e.scored || 0) < MIN_N) continue; if (cnt >= 2 && e.avg >= best + 3) add(e.date, e.key, "⭐", `최고 점수 ${e.avg}점`, `이전 최고 ${best}점`); best = best == null ? e.avg : Math.max(best, e.avg); cnt++; }
+  // 연습은 연습끼리, 게임은 게임끼리 (2026-12-26)
+  const B = { prac: { v: null, n: 0 }, game: { v: null, n: 0 } }, two = bothModes(comparable(H));
+  for (const e of comparable(H)) { if (e.avg == null || (e.scored || 0) < MIN_N) continue; const m = modeOf(e), b = B[m]; if (b.n >= 2 && e.avg >= b.v + 3) add(e.date, e.key, "⭐", `${two ? MODES[m] + " " : ""}최고 점수 ${e.avg}점`, `이전 최고 ${b.v}점`); b.v = b.v == null ? e.avg : Math.max(b.v, e.avg); b.n++; }
   const pd = [...new Set(P.map(p => p.date))].sort(); for (const m of [3, 10, 30, 50, 100]) if (pd.length >= m) add(pd[m - 1], null, "💪", `훈련 ${m}일째`, "꾸준함이 실력이에요");
   const W = week(H, P).weeks; let run = 0; W.forEach((w, i) => { run = i && addWeek(W[i - 1], 1) === w ? run + 1 : 1; if ([2, 4, 8, 12, 26, 52].includes(run)) add(w, null, "🔥", `${run}주 연속`, "한 주도 쉬지 않았어요"); });
   return out.sort((a, b) => a.date.localeCompare(b.date));
