@@ -1,11 +1,11 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=9935da43";
-import { findRallies, clock } from "./rally.js?v=9935da43";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=9935da43";
-import { openCoach } from "./coach.js?v=9935da43";
-import { openReel } from "./reel.js?v=9935da43";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=9935da43";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=9935da43";
+import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=d674374c";
+import { findRallies, clock } from "./rally.js?v=d674374c";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=d674374c";
+import { openCoach } from "./coach.js?v=d674374c";
+import { openReel } from "./reel.js?v=d674374c";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=d674374c";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=d674374c";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -125,14 +125,16 @@ async function pickFiles(all, input) {
   const mb = picked.reduce((a, f) => a + f.size, 0) / 1e6;
   $("dropTxt").textContent = picked.length ? (picked.length === 1 ? picked[0].name : `영상 ${picked.length}개`) : "영상 고르기";
   $("fileInfo").textContent = picked.length ? `${mb >= 1000 ? (mb / 1000).toFixed(1) + "GB" : mb.toFixed(0) + "MB"} · 다시 누르면 바꿀 수 있어요` : "";
-  $("go").disabled = !picked.length;
+  $("go").disabled = !picked.length || busy;  // 분석하는 동안 다음 영상을 골라 둘 수는 있지만 시작은 끝난 뒤에
   $("angle").hidden = true; $("dupe").hidden = true;
   if (picked.length) checkDupe(picked, mode());
   keepFiles(picked, [...items.map(x => x.vfile), match && match.file, ...(busy ? working : [])].filter(Boolean));  // 분석 도중 폰이 읽기 권한을 거둬도 되게 임시 사본 (keep.js)
   for (const f of picked) cantRead(f).then(bad => { if (bad && picked.includes(f) && !busy) { $("fileInfo").textContent = "이 영상을 읽지 못했어요. 다시 골라 주세요."; toast(readMsg(f)); } });
-  if (picked.length && mode() === "clips") checkAngle(picked[0], $("angle"));
+  if (picked.length && mode() === "clips" && !busy) checkAngle(picked[0], $("angle"));
 }
-$("go").onclick = () => { if (!picked.length) return; stopAngle(); mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
+// 분석하는 동안 다른 분석을 시작하거나 지난 결과를 열면 두 결과가 섞여 엉뚱한 기록에 저장됐음 (2026-12-26) → 막고 알림
+const waitBusy = () => { if (busy) toast("지금 분석 중이에요. 끝나거나 '멈추기'를 누른 뒤에 열 수 있어요."); return busy; };
+$("go").onclick = () => { if (!picked.length || waitBusy()) return; stopAngle(); mode() === "clips" ? runClips(picked) : findMatch(picked[0]); };
 
 // 같은 영상도 고르는 창에 따라 이름이 다르게 올 수 있음(추정) → 분석한 적 있는 영상과 크기가 바이트까지 같으면 그때 이름으로 바꿔 같은 영상으로 봄 (2026-12-24)
 async function sameNames(files) {
@@ -152,12 +154,14 @@ async function checkDupe(files, md) {
     if (md === "clips") {
       const hit = (await Promise.all(files.map(f => libGet("clips", clipKey(f))))).filter(Boolean);
       if (my !== dupeRun || !hit.length) return;
-      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0))), off = hit.some(h => offPlayer(h.D)), stale = off || hit.some(h => h.D && airOld(h.D));  // 공 속도·구질이 없거나 선수가 아닌 곳을 따라간 옛 결과
+      const hand = hit.some(h => !sameHand(h));  // 설정에서 손을 바꾸기 전에 분석한 결과
+      if (hand && hit.length < files.length) return;  // 분석을 시작하면 손이 다른 것도 새로 분석함
+      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0))), off = hit.some(h => offPlayer(h.D)), stale = hand || off || hit.some(h => h.D && airOld(h.D));  // 공 속도·구질이 없거나 선수가 아닌 곳을 따라간 옛 결과
       if (hit.length === files.length) {
-        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. ${off ? "그때는 선수가 아닌 곳을 따라간 장면이 있었어요. 다시 분석하면 고쳐져요." : stale ? "그때는 공 속도와 구질이 안 나왔어요. 다시 분석하면 볼 수 있어요." : "다시 분석하지 않고 그 결과를 바로 보여 드려요."}</span>
+        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. ${hand ? `그때는 ${settings.hand === "l" ? "오른손잡이" : "왼손잡이"}로 분석했어요. 지금 설정(${settings.hand === "l" ? "왼손잡이" : "오른손잡이"})으로 다시 분석해 주세요.` : off ? "그때는 선수가 아닌 곳을 따라간 장면이 있었어요. 다시 분석하면 고쳐져요." : stale ? "그때는 공 속도와 구질이 안 나왔어요. 다시 분석하면 볼 수 있어요." : "다시 분석하지 않고 그 결과를 바로 보여 드려요."}</span>
           <div class="row" style="margin-top:8px"><button class="btn${stale ? "" : " pri"} sm" id="dupeOpen">${stale ? "지난 결과 보기" : "결과 보기"}</button><button class="btn${stale ? " pri" : ""} sm" id="dupeRedo">${stale ? "다시 분석" : "그래도 다시 분석"}</button></div>`;
-        $("dupeOpen").onclick = () => { el.hidden = true; runClips(files); };
-        $("dupeRedo").onclick = () => { el.hidden = true; runClips(files, true); };
+        $("dupeOpen").onclick = () => { if (waitBusy()) return; el.hidden = true; runClips(files, false, true); };
+        $("dupeRedo").onclick = () => { if (waitBusy()) return; el.hidden = true; runClips(files, true); };
       } else el.innerHTML = `<b>${hit.length}개는 이미 분석한 영상이에요</b><span>분석 시작을 누르면 나머지 ${files.length - hit.length}개만 분석하고, 결과는 함께 보여 드려요.</span>`;
     } else {
       const f = files[0], ss = (await libAll("sessions")).filter(s => s.kind === "match" && s.fid === fileId(f)).sort((a, b) => b.savedAt - a.savedAt);
@@ -165,7 +169,7 @@ async function checkDupe(files, md) {
       const was = (await Promise.all(ss[0].clipKeys.map(k => libGet("clips", k)))).filter(h => h && h.D), off = was.some(h => offPlayer(h.D)), old = off || was.some(h => airOld(h.D)); if (my !== dupeRun) return;
       el.innerHTML = `<b>이미 분석한 경기 영상이에요</b><span>랠리 ${ss[0].clipKeys.length}개 결과가 있어요. '랠리 찾기'를 누르면 랠리를 다시 고를 수 있고, 이미 분석한 랠리는 건너뛰어요.</span>
         <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">지난 결과 보기</button></div>${old ? `<label class="check" style="margin:10px 0 0;font-weight:400"><input type="checkbox" id="redoAll"><span>이미 분석한 랠리도 다시 분석하기 (${off ? "선수가 아닌 곳을 비추던 장면이 고쳐져요" : "공 속도와 구질이 나와요"})</span></label>` : ""}`;
-      $("dupeOpen").onclick = () => { el.hidden = true; openStored(ss[0], keptNow(f)); swapKept(f); };
+      $("dupeOpen").onclick = () => { if (waitBusy()) return; el.hidden = true; openStored(ss[0], keptNow(f)); swapKept(f); };
     }
     el.hidden = false;
   } catch (e) { console.warn("이미 분석한 영상 확인 실패", e); }
@@ -294,7 +298,7 @@ async function checkVersion() {
 document.addEventListener("visibilitychange", checkVersion); window.addEventListener("pageshow", checkVersion);
 
 // ---------- 진행 표시 ----------
-let busy = false, stop = false, wake = null, workT0 = 0;
+let busy = false, stop = false, wake = null, workT0 = 0, runHand = "r";  // runHand = 이번 분석에 쓰는 손 (분석 도중 설정을 바꿔도 섞이지 않게)
 // 화면에는 쉬운 말만 (분석 방법은 보여 주지 않음, 2026-12-19 사용자 요청). 원래 문구는 개발용 콘솔에.
 const FRIENDLY = [["영상 여는", "영상 여는 중…"], ["분석 모델", "준비 중… (처음 한 번만 조금 걸려요)"], ["자세", "스윙 보는 중…"], ["공 찾는", "공 맞힌 순간 찾는 중…"], ["사진", "장면 고르는 중…"], ["리포트", "채점하는 중…"], ["소리", "랠리 찾는 중…"], ["타구음", "랠리 찾는 중…"]];
 let beat = 0;  // 마지막으로 진행이 보인 때
@@ -306,7 +310,7 @@ function status(t) {
 }
 const setBar = (p) => { beat = performance.now(); $("barFill").style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%"; bgProgress(Math.max(0, Math.min(1, p))); };
 async function startWork(t, steps = true) {
-  $("lastCard").hidden = true; restoredShort = null;
+  $("lastCard").hidden = $("results").hidden = true; restoredShort = null; runHand = settings.hand;
   bgStart(t);
   busy = true; stop = false; workT0 = beat = performance.now(); plan = null;
   $("work").hidden = false; $("workTitle").textContent = t; setBar(0); status("");
@@ -367,7 +371,7 @@ const clk = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 async function analyzeOnce(V, name, i, N, extra, delegate) {
   const pre = N > 1 ? `${i + 1}/${N} · ` : "", len = V.ts[V.n - 1];
   const D = await analyze(V, {
-    name, hand: settings.hand, delegate, debug: !!Q.get("cmp"),
+    name, hand: runHand, delegate, debug: !!Q.get("cmp"),
     onStatus: (t) => { const m = /^자세 찾는 중 (\d+)\//.exec(t); status(pre + (m ? `스윙 보는 중… ${clk(V.ts[m[1] - 1])} / ${clk(len)}` : t)); },
     onProgress: (p) => {
       if (stop) throw new Error(STOPPED);
@@ -388,14 +392,15 @@ function keep(D, V, url, label, sub, vfile = null, seg = null) {
   items.push({ label, sub, D: { ...D, shots: slim(D).shots }, V, url, vfile, seg, ck: vfile ? clipKey(vfile, seg) : null });  // vfile·seg = 지난 결과에서 영상을 다시 열 때  // 3D 관절은 남기고 사진만 2장 (폰 메모리)
 }
 
-async function runClips(files, force = false) {
+async function runClips(files, force = false, open = false) {  // force = 다 새로, open = 저장된 결과를 그대로 엶
+  if (busy) return;
   working = files;
   await startWork("분석 준비 중");
   analyzed = 0; ran.vid = 0; ran.st = [0, 0, 0];
-  items = []; match = null; title = files.length > 1 ? `${new Date().toISOString().slice(0, 10)} 영상 ${files.length}개` : "";
+  items = []; match = null; title = "";
   sessDate = videoDate(files[0].name, files[0].lastModified);  // 영상을 열면 찍은 날로 다시 (아래)
-  sessKey = "clips:" + files.map(f => f.name).sort().join("|");
-  const dates = [], olds = await Promise.all(files.map(f => force ? null : libGet("clips", clipKey(f)).catch(() => null)));
+  sessKey = clipsKey(files);
+  const dates = [], olds = await Promise.all(files.map(f => force ? null : libGet("clips", clipKey(f)).then(h => h && (open || sameHand(h)) ? h : null).catch(() => null)));
   setPlan(files.map((f, i) => olds[i] ? 0 : f.size));  // 영상마다 길이 대신 크기 (열기 전이라)
   for (let i = 0; i < files.length && !stop; i++) {
     const f0 = files[i], name = f0.name.replace(/\.[^.]+$/, "");
@@ -415,10 +420,17 @@ async function runClips(files, force = false) {
     }
   }
   if (dates.length) sessDate = dates.sort()[0];
+  title = files.length > 1 ? `${sessDate} 영상 ${files.length}개` : "";
   finish();
   if (Q.get("cmp") && items[0] && items[0].full) devCompare(items[0].full);
   openSession();
 }
+// 이름이 같은 다른 영상(메신저 'video.mp4' 등)이 앞 기록을 덮어쓰지 않게: 같은 이름의 기록이 있는데 영상이 다르면 크기를 붙임 (2026-12-26)
+function clipsKey(files) {
+  const key = "clips:" + files.map(f => f.name).sort().join("|"), ids = files.map(f => clipKey(f)), h = loadHistory().find(e => e.key === key);
+  return h && (h.cks || []).length && !h.cks.some(k => ids.includes(k)) ? key + "#" + files.reduce((a, f) => a + f.size, 0) : key;
+}
+const sameHand = (h) => !h.D || !h.D.hand || h.D.hand === settings.hand;
 const ran = { vid: 0, st: [0, 0, 0] };  // 이번에 분석한 영상 길이(초)와 단계별 시간. 시작할 때 0으로
 let analyzed = 0;  // 이번에 실제로 분석한 영상 수 (저장된 결과만 연 경우 0 → 속도 기록·딩동 안 함)
 function finish() { stopped = stop; lastSec = (performance.now() - workT0) / 1000; endWork(analyzed > 0); showResults(); if (analyzed) saveSpeed(); }
@@ -444,6 +456,7 @@ let match = null;  // { V, file, stem, segs, dur, dropped }
 // 소리로 찾은 랠리는 그 구간만 화면을 봐서 공 줍기·처음 피드 장면을 뺌(by "trim", 2026-12-26).
 // by = "auto": 소리로 찾고, 소리가 없거나 하나도 못 찾으면 화면만 보고 찾음(rally_vision.js, 2026-12-22). "video": 바로 화면으로.
 async function findMatch(f, by = "auto") {
+  if (busy) return;
   await startWork("랠리 찾는 중", false);
   $("rallyCard").hidden = true; $("results").hidden = true; closePreview();
   const f0 = f; working = [f0];
@@ -483,12 +496,12 @@ async function findMatch(f, by = "auto") {
 async function findOnScreen(V, key, snd, only = null) {
   const hits = (snd && snd.hits) || [];
   let r = await libGet("clips", key).catch(() => null);
-  if (r && r.rule !== RULE) r = null;  // 옛 규칙으로 찾은 결과는 다시 찾음
+  if (r && (r.rule !== RULE || r.hand && r.hand !== runHand)) r = null;  // 옛 규칙으로 찾은 결과는 다시 찾음
   if (!r) {
     const doing = only ? "공 줍기·피드 장면 빼는 중" : "영상을 처음부터 보면서 찾는 중";
     const run = (delegate) => {
       const t0 = performance.now(); let last = 0;
-      return findByVideo(V, { only, delegate, hand: settings.hand, onProgress: (p) => {
+      return findByVideo(V, { only, delegate, hand: runHand, onProgress: (p) => {
         if (stop) throw new Error(STOPPED);
         setBar(p);
         const el = (performance.now() - t0) / 1000;
@@ -502,7 +515,7 @@ async function findOnScreen(V, key, snd, only = null) {
       if (e.message === STOPPED || dg === "CPU" || isReadErr(e)) throw e;
       console.warn("GPU 실패 → CPU로 다시", e); gpuLost = true; r = await run("CPU");
     }
-    libPut("clips", key, { ...r, savedAt: Date.now() }).catch(e => console.warn(e));
+    libPut("clips", key, { ...r, hand: runHand, savedAt: Date.now() }).catch(e => console.warn(e));
   }
   return { ...r, serves: r.ev.filter(e => e.kind === "serve").length, segs: combine(snd ? snd.segs : [], r.ev, r.dur, hits, !!only).map(s => ({ ...s, hs: hits.filter(h => h >= s.a && h <= s.b) })) };
 }
@@ -557,6 +570,7 @@ function preview(s, btn) {
   else if (v.readyState >= 1) go();
 }
 $("goRally").onclick = async () => {
+  if (waitBusy()) return;
   stopAngle();
   const sel = match.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked);
   closePreview();
@@ -567,7 +581,7 @@ $("goRally").onclick = async () => {
   items = []; title = match.stem;
   sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
   sessKey = "match:" + match.stem + ({ video: ":v2:", trim: ":t:" }[match.by] || ":") + sel.map(s => s.no).join(",");
-  const olds = await Promise.all(sel.map(s => redo ? null : libGet("clips", clipKey(match.file, [s.a, s.b])).catch(() => null)));
+  const olds = await Promise.all(sel.map(s => redo ? null : libGet("clips", clipKey(match.file, [s.a, s.b])).then(h => h && sameHand(h) ? h : null).catch(() => null)));
   setPlan(sel.map((s, i) => olds[i] ? 0 : s.b - s.a));
   for (let i = 0; i < sel.length && !stop; i++) {
     const s = sel[i], no = String(s.no).padStart(2, "0");
@@ -601,7 +615,7 @@ function showResults() {
   $("resList").innerHTML = bad.map(x => `<li><div class="grow"><div class="t">${esc(x.label)} <span class="s">${esc(x.sub || "")}</span></div>
     <div class="s">${x.err ? `<span class="chip bad">실패</span>${esc(x.err)}` : '<span class="chip warn">샷 없음</span>치는 장면을 못 찾았어요 (결과에서 뺐어요)'}</div></div></li>`).join("");
 }
-$("openSess").onclick = () => openSession();
+$("openSess").onclick = () => { if (!waitBusy()) openSession(); };
 
 function toastOk(msg) { const el = $("toast"); el.style.background = "#0f3d2a"; toast(msg); setTimeout(() => { el.style.background = ""; }, 12500); }
 // ---------- 오류 알림 (폰에서 원인을 볼 수 있게) ----------
@@ -614,6 +628,10 @@ function toast(msg, action = null) {
   if (action) $("toastAct").onclick = () => { el.hidden = true; action.fn(); };
   clearTimeout(toastTimer); if (!action) toastTimer = setTimeout(() => { el.hidden = true; }, 12000);
 }
+let noStoreAt = 0;
+function noStore() { if (Date.now() - noStoreAt < 6e4) return; noStoreAt = Date.now(); toast("폰에 저장 공간이 모자라서 기록을 저장하지 못했어요. 설정에서 '남겨 둔 영상 지우기'를 누르거나 폰의 공간을 비워 주세요."); }
+window.addEventListener("tennis-nostore", noStore);
+const saveFail = (what) => (e) => { console.warn(what, e); if (e && /Quota/i.test(e.name + e.message)) noStore(); };
 window.addEventListener("error", (e) => toast("오류: " + (e.message || e)));
 window.addEventListener("unhandledrejection", (e) => { const m = (e.reason && e.reason.message) || String(e.reason); if (m !== STOPPED) toast("오류: " + m); });
 
@@ -624,15 +642,17 @@ const okItems = () => items.filter(x => x.D && x.D.shots.length);
 const noImgs = (D) => ({ ...D, shots: D.shots.map(s => ({ ...s, imgs: {} })) });
 async function summaryHTML() {
   const ok = okItems();
-  return ok.length === 1 ? reportHTML({ ...noImgs(ok[0].D), tasks: curTasks(), hcm: settings.heightCm || null }) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title, { tasks: curTasks(), hcm: settings.heightCm || null });
+  const ex = { tasks: curTasks(), hcm: settings.heightCm || null, sum: true };  // sum = 요약만 계산(샷 카드는 안 그림)
+  return ok.length === 1 ? reportHTML({ ...noImgs(ok[0].D), ...ex }) : combinedHTML(ok.map(x => noImgs(slim(x.D))), title, ex);
 }
 // 연습·게임 (2026-12-26, 성장 비교용): 랠리를 찾으면서 화면을 봤거나 '경기 영상이에요'를 직접 바꿨으면 그 값, 아니면 결과로 짐작(growth.js modeInfo)
 function sessMode() {
   if (!match || match.isMatch == null) return {};
   const told = match.isMatch !== match.isMatch0; return told || match.by ? { mode: match.isMatch ? "game" : "prac", modeBy: told ? "user" : "video" } : {};
 }
-async function openSession(refresh = false) {
-  const ok = okItems();
+let openRun = 0;
+async function openSession(refresh = false, stored = false) {  // stored = 저장된 결과를 연 것(묶음을 다시 저장하지 않음)
+  const ok = okItems(), my = ++openRun, c = { key: sessKey, title, date: sessDate, short: match ? "경기 리포트" : restoredShort || "오늘의 스윙", md: sessMode(), kind: match ? "match" : "clips", all: items, stopped };  // 계산하는 동안 다른 결과를 열어도 이 결과는 제 이름으로 저장되게
   if (!ok.length) { showResults(); return; }
   if (!refresh) {
     $("sess").hidden = false; document.body.style.overflow = "hidden"; $("sess").scrollTo(0, 0);
@@ -640,22 +660,22 @@ async function openSession(refresh = false) {
   }
   try {
     const summary = await reportSummary(await summaryHTML());
-    sess = { name: settings.name || "", key: sessKey, title: ok.length === 1 ? ok[0].label : title, titleShort: match ? "경기 리포트" : restoredShort || "오늘의 스윙", date: sessDate, items: ok, summary, rule: await ruleId(), ...sessMode() };
-    const e = makeEntry(sess);
-    sess.prev = prevEntry(e);
+    const s = { name: settings.name || "", key: c.key, title: ok.length === 1 ? ok[0].label : c.title, titleShort: c.short, date: c.date, items: ok, summary, rule: await ruleId(), ...c.md };
+    const e = makeEntry(s);
+    s.prev = prevEntry(e);
     saveEntry(e); homeCards();
-    renderSession(sess, hooks);
-    if (!restoring) sessionSave(ok).catch(e => console.warn("결과 묶음 저장 실패", e));
-    restoring = false;
-    if (!stopped || !lastRec || lastRec.sessKey !== sessKey) {  // 멈춘 분석은 이어서 할 수 있게 '중간' 기록을 남겨 둠
-      lastRec = { savedAt: Date.now(), title, sessDate, sessKey, short: sess.titleShort, items: ok.map(recItem) };
-      lastPut(lastRec).catch(e => console.warn("지난 결과 저장 실패", e));
+    if (!stored && !refresh) sessionSave(c, ok).catch(saveFail("결과 묶음 저장 실패"));
+    if (my !== openRun) return;  // 그 사이 다른 결과를 열었음
+    sess = s; renderSession(sess, hooks);
+    if (!c.stopped || !lastRec || lastRec.sessKey !== c.key) {  // 멈춘 분석은 이어서 할 수 있게 '중간' 기록을 남겨 둠
+      lastRec = { savedAt: Date.now(), title: c.title, sessDate: c.date, sessKey: c.key, short: s.titleShort, items: ok.map(recItem) };
+      lastPut(lastRec).catch(saveFail("지난 결과 저장 실패"));
     }
     saveVideos(ok).catch(e => console.warn("영상 남기기 실패", e));
   } catch (err) {
-    console.error(err);
+    console.error(err); if (my !== openRun) return;
     $("sessBody").innerHTML = `<div class="card"><h2>결과를 정리하지 못했어요</h2><p class="muted">${esc(err.message)}</p><button class="btn" id="sRetry">다시 시도</button> <button class="btn" id="sRaw">자세한 리포트 열기</button></div>`;
-    $("sRetry").onclick = () => openSession(); $("sRaw").onclick = () => hooks.openDetail(0);
+    $("sRetry").onclick = () => openSession(false, stored); $("sRaw").onclick = () => hooks.openDetail(0);
   }
 }
 const hooks = {
@@ -814,7 +834,7 @@ $("file3").onchange = (ev) => {
 };
 // 여러 영상을 분석하는 중에는 영상 하나가 끝날 때마다 저장 → 브라우저가 꺼져도 끝낸 것은 남고, 같은 영상을 다시 고르면 거기부터 이어서
 function savePartial(total) {
-  lastRec = { savedAt: Date.now(), title, sessDate, sessKey, short: match ? "경기 리포트" : null, partial: true, total, items: okItems().map(recItem) };
+  lastRec = { savedAt: Date.now(), title: title || `${sessDate} 영상 ${total}개`, sessDate, sessKey, short: match ? "경기 리포트" : null, partial: true, total, items: okItems().map(recItem) };
   lastPut(lastRec).catch(e => console.warn("중간 저장 실패", e));
 }
 // ---------- 분석 결과 보관함 (2026-12-20, 사용자 요청 '분석한 결과를 원할 때 다시 찾기') ----------
@@ -822,7 +842,6 @@ function savePartial(total) {
 // sessions: 분석 한 번(결과 화면 하나) {title, sessDate, short, kind, fid, clipKeys}, 키 = 기록(tennis-history)의 key와 같음 → 기록 탭에서 '결과 보기'.
 // 영상 파일 자체는 keep.js가 따로 남김(파일 이름+크기로 찾음).
 const clipKey = (f, seg = null) => seg ? `r:${fileId(f)}|${seg[0].toFixed(2)}|${seg[1].toFixed(2)}` : `c:${fileId(f)}`;
-let restoring = false;
 async function libPut(store, key, v) { const db = await lastDB(); return new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"); tx.objectStore(store).put(v, key); tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); }); }
 async function libGet(store, key) { const db = await lastDB(); return new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).get(key); r.onsuccess = () => ok(r.result || null); r.onerror = () => no(r.error); }); }
 async function libAll(store) {
@@ -830,24 +849,25 @@ async function libAll(store) {
   return new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return ok(out); out.push({ ...c.value, key: c.key }); c.continue(); }; r.onerror = () => no(r.error); });
 }
 async function libDel(store, keys) { const db = await lastDB(); return new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"); keys.forEach(k => tx.objectStore(store).delete(k)); tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); }); }
-function clipSave(x) { if (x && x.ck && x.D) libPut("clips", x.ck, { label: x.label, sub: x.sub, D: { ...x.D, src: null }, seg: x.seg || null, savedAt: Date.now() }).catch(e => console.warn("결과 저장 실패", e)); if (x && x.vfile && x.D && x.D.shots.length) saveVideo(x.vfile, true).catch(() => {}); }
-async function sessionSave(ok) {
-  const keys = items.filter(x => x.D && x.ck).map(x => x.ck);
+function clipSave(x) { if (x && x.ck && x.D) libPut("clips", x.ck, { label: x.label, sub: x.sub, D: { ...x.D, src: null }, seg: x.seg || null, savedAt: Date.now() }).catch(saveFail("결과 저장 실패")); if (x && x.vfile && x.D && x.D.shots.length) saveVideo(x.vfile, true).catch(() => {}); }
+async function sessionSave(c, ok) {
+  const keys = c.all.filter(x => x.D && x.ck).map(x => x.ck);
   if (!keys.length) return;
   const f = ok[0].vfile;
-  await libPut("sessions", sessKey, { savedAt: Date.now(), title, sessDate, short: sess.titleShort, kind: match ? "match" : "clips", fid: f ? fileId(f) : null, clipKeys: keys });
+  await libPut("sessions", c.key, { savedAt: Date.now(), title: c.title, sessDate: c.date, short: c.short, kind: c.kind, fid: f ? fileId(f) : null, clipKeys: keys });
 }
 // 저장된 결과 열기. file = 사용자가 방금 고른 영상(있으면 재생·코칭용), 없으면 마지막 분석 영상이 저장돼 있으면 그것
 async function openStored(rec, file = null) {
+  if (waitBusy()) return;
   const got = await Promise.all(rec.clipKeys.map(async k => [k, await libGet("clips", k).catch(() => null)]));
   const recs = got.filter(([, x]) => x);
   if (!recs.length) { toast("저장된 결과를 찾지 못했어요. 영상을 다시 분석해 주세요."); return; }
   const ids = recs.map(([k]) => vidOf(k)), vm = await loadVideos(ids);  // 영상: 방금 고른 파일, 없으면 이 폰에 남긴 것
   if (file) vm.set(fileId(file), file);
-  try { const db = await lastDB(); cands.push(...await new Promise((ok, no) => { const r = db.transaction("video").objectStore("video").getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => no(r.error); })); } catch (e) {}
+  if (busy) return;
   items = recs.map(([k, x]) => { const vf = vm.get(vidOf(k)) || null; return { label: x.label, sub: x.sub, D: x.D, seg: x.seg, V: null, vfile: vf, url: vf ? urlOf(vf) : null, ck: k }; });
-  title = rec.title || ""; sessDate = rec.sessDate || ""; sessKey = rec.key; restoredShort = rec.short || null; match = null; stopped = false; restoring = true;
-  $("lastCard").hidden = true; showResults(); openSession();
+  title = rec.title || ""; sessDate = rec.sessDate || ""; sessKey = rec.key; restoredShort = rec.short || null; match = null; stopped = false;
+  $("lastCard").hidden = true; showResults(); openSession(false, true);
 }
 // 기록 탭: 결과가 저장된 기록에 '결과 보기'
 async function showHistory() {
@@ -876,8 +896,8 @@ function showLast() {
   $("lastCard").hidden = false;
 }
 $("lastOpen").onclick = async () => {
-  if (!lastRec) return;
-  const vm = await loadVideos(lastRec.items.map(x => vidOf(x.ck, x.vid)));
+  if (!lastRec || waitBusy()) return;
+  const vm = await loadVideos(lastRec.items.map(x => vidOf(x.ck, x.vid))); if (busy) return;
   items = lastRec.items.map(x => { const f = vm.get(vidOf(x.ck, x.vid)); return { ...x, url: f ? urlOf(f) : null, V: null, vfile: f || null }; }); title = lastRec.title || ""; sessDate = lastRec.sessDate || ""; sessKey = lastRec.sessKey || "";
   restoredShort = lastRec.short || null; match = null; stopped = !!lastRec.partial;  // 중간 기록은 덮어쓰지 않음(이어서 분석용)
   $("lastCard").hidden = true; showResults(); openSession();
@@ -886,14 +906,16 @@ $("lastOpen").onclick = async () => {
 // 채점 기준(리포트 양식)이 바뀌면 옛 점수와 새 점수를 비교할 수 없음(12/21에 기준을 엄격하게 바꿔서 실력이 그대로여도 점수가 떨어져 보였음).
 // → 저장된 결과(자세·공 위치)로 점수·판정만 다시 계산해 기록을 바꿔 씀. 영상 분석은 다시 안 함. 앱을 열고 잠시 뒤 하나씩, 분석·결과 화면을 쓰는 중이면 쉼.
 async function rescore() {
-  const rule = await ruleId(), S = new Map((await libAll("sessions")).map(s => [s.key, s])), idle = async () => { while (busy || !$("sess").hidden || !$("viewer").hidden) await new Promise(r => setTimeout(r, 2000)); };
+  const rule = await ruleId(), S = new Map((await libAll("sessions")).map(s => [s.key, s]));
+  if (fillClipKeys(new Map([...S].map(([k, s]) => [k, s.clipKeys])))) { renderHomeTasks(); if (!$("tab-hist").hidden) showHistory(); }  // 영상 이름표가 없던 기록에 채움(겹치는 기록 찾기, 2026-12-26)
+  const idle = async () => { while (busy || !$("sess").hidden || !$("viewer").hidden) await new Promise(r => setTimeout(r, 2000)); };
   let n = 0;
   for (const h of loadHistory().filter(e => e.rule !== rule && S.has(e.key))) {
     await idle();
     try {
       const recs = (await Promise.all(S.get(h.key).clipKeys.map(async k => { const x = await libGet("clips", k); return x && { ...x, ck: k }; }))).filter(x => x && x.D.shots.length);
       if (!recs.length || recs.length < S.get(h.key).clipKeys.length && recs.reduce((a, x) => a + x.D.shots.length, 0) < h.shots) continue;  // 일부 영상 결과가 없으면 그대로 둠
-      const ex = { tasks: curTasks(), hcm: settings.heightCm || null };
+      const ex = { tasks: curTasks(), hcm: settings.heightCm || null, sum: true };
       const summary = await reportSummary(recs.length === 1 ? await reportHTML({ ...noImgs(recs[0].D), ...ex }) : await combinedHTML(recs.map(x => noImgs(slim(x.D))), h.title, ex));
       if (!loadHistory().some(e => e.key === h.key)) continue;  // 그 사이 지움
       saveEntry(makeEntry({ key: h.key, date: h.date, title: h.title, items: recs, summary, rule })); saveDrills(summary.drills); n++;

@@ -298,7 +298,7 @@ function elbow2d(f) {
   return ang(...ps.map(p => p.slice(0, 2)));
 }
 const elbow3d = (f) => ang(wp(f, h + "_sh"), wp(f, h + "_el"), wp(f, h + "_wr"));
-function median(a) { a = a.filter(v => v != null).sort((x, y) => x - y); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+function median(a) { a = Float64Array.from(a.filter(v => v != null)).sort(); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
 
 // ---------- 촬영 방향에 따른 신뢰도 (측정값은 바꾸지 않고 판정 표시만. 기준은 추정값, 두 방향 동시 촬영으로 검증 전) ----------
 const VIEW = D.view || null;  // analyze.py camera_view(): yaw 0°=정면, ±90°=측면
@@ -532,7 +532,7 @@ function serveM(c) {
 //   경기 랠리 판정이 바뀐 14구 눈 확인: 정점 값이 맞음 6, 경계(≈130°) 4, 화면 밖·백핸드 오분류 4(이전 방식은 못 잼, 새 방식은 2구가 값이 나옴 — 종류 확인으로 거름).
 //  30%: 60%면 정점 프레임이 거의 다 빠짐(섀도 굽힘 14구 중 3구만 잼), 보임 조건이 없으면 선수가 화면 밖일 때 엉뚱한 값(경기 랠리30 #2 168°).
 const EL_VIS = 0.3;
-function pctl(a, q) { a = a.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); if (!a.length) return null; const i = (a.length - 1) * q, lo = Math.floor(i); return lo + 1 < a.length ? a[lo] + (a[lo + 1] - a[lo]) * (i - lo) : a[lo]; }
+function pctl(a, q) { a = Float64Array.from(a.filter(v => v != null && isFinite(v))).sort(); if (!a.length) return null; const i = (a.length - 1) * q, lo = Math.floor(i); return lo + 1 < a.length ? a[lo] + (a[lo + 1] - a[lo]) * (i - lo) : a[lo]; }
 const ARM = (() => {
   const vp = (f, k) => { const p = pt(f, k); return p && p[2] >= 0.5 ? p : null; };
   const dist = (a, b) => a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : null;
@@ -701,7 +701,7 @@ return { D, KEY, h, S, save, pt, Hs, elbow2d, VIEW, spState, centerX, metrics, t
 }
 const CL = (MULTI ? RAW.clips : [RAW]).map(makeClip);
 const HAND = CL[0].D.hand;
-function median(a) { a = a.filter(v => v != null).sort((x, y) => x - y); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+function median(a) { a = Float64Array.from(a.filter(v => v != null)).sort(); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
 function ang(a, b, c) {
   if (!a || !b || !c) return null;
   const n = Math.min(a.length, b.length, c.length, 3);
@@ -1668,7 +1668,9 @@ function build() {
   };
 }
 $("wtTxt").textContent = Object.entries(WEIGHTS).map(([k, w]) => `${k} = ${Object.entries(w).map(([i, v]) => ITEMS[i].short + " " + v).join(" · ")}`).join(", ");
-build(); renderAll();
+// RAW.sum = 폰 앱이 요약 숫자만 받을 때 (2026-12-26): 샷 카드를 안 만들어 빠름. 계산은 같음
+if (!RAW.sum) build();
+renderAll();
 if (EMBED) parent.postMessage({ type: "report-ready" }, "*");
 }
 </script>

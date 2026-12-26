@@ -158,7 +158,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .pnames{font-size:12px;color:var(--muted)}.basis b,.basis span{display:block}.basis span{color:var(--muted);font-size:13px}
 .drill .cue{font-size:17px;font-weight:800;color:var(--brand);margin:6px 0}
 .drill details{border-top:1px solid var(--line);padding:8px 0}
-.drill summary{font-weight:700;cursor:pointer;font-size:14px}
+.drill summary{font-weight:700;cursor:pointer;font-size:14px;padding:7px 0}
 .drill ol{margin:6px 0 0;padding-left:20px;font-size:14px}
 .drill .pass{background:#f0f7f2;border-radius:10px;padding:10px;font-size:13px;margin-top:8px}
 .hscroll{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x mandatory}
@@ -292,6 +292,9 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .chart .note{font-size:12px;color:var(--muted);min-height:1.3em}
 .chart svg{width:100%;height:auto;display:block;touch-action:manipulation}
 .hist li{flex-wrap:wrap}.hist li>.grow{flex-basis:100%}.hist li>.btn{flex:1;width:auto;margin:0}
+.hist .t{display:flex;align-items:center;justify-content:space-between;gap:8px}.hist .t>span:first-child{min-width:0;overflow-wrap:anywhere}.hist .t .seg{flex:none}.hmore>summary{cursor:pointer;font-weight:600;color:var(--brand2);min-height:44px;display:flex;align-items:center}.hist .btn{min-height:40px}
+.field select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit}
+.fold h3{margin:16px 0 6px;font-size:15px}.fold h3:first-child{margin-top:0}
 .hist details{width:100%;font-size:13px;color:#33413a}
 .hist summary{cursor:pointer;color:var(--brand2);font-weight:600}
 @media (max-width:380px){.modes{gap:8px}.mode{padding:10px}.cycle{grid-template-columns:1fr 1fr}}
@@ -453,32 +456,30 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <p class="hint" id="setSaved">설정은 이 폰에 저장돼요.</p>
   </div>
   <div class="card">
-    <h2>판정 정확도 (내가 확인한 샷)</h2>
-    <p class="muted" id="labInfo" style="margin:0 0 8px"></p>
-    <p class="hint" style="margin:0 0 8px">결과 화면의 '공이 어디로 갔나요?'나, 샷을 눌러 나오는 '판정이 맞나요?'에 답하면 여기에 쌓여요. 30구쯤 모이면 기준을 다시 잡을 수 있어요.</p>
-    <p class="hint" style="margin:0 0 8px">답은 이 폰에만 저장돼요. 개발자에게 알려 주려면 '정답 파일 보내기'로 카카오톡 나에게·구글 드라이브·메일로 보내세요.</p>
-    <button class="btn" id="labCsv">정답 파일 보내기</button>
-  </div>
-  <div class="card">
-    <h2>내가 고친 내용</h2>
-    <p class="muted" id="fixInfo"></p>
-    <button class="btn" id="clearFix">모두 지우기</button>
-  </div>
-  <div class="card">
     <h2>홈 화면에 앱으로 두기</h2>
     <p class="muted" id="installTxt" style="margin:0 0 8px">한 번 추가하면 앱처럼 아이콘으로 바로 열려요.</p>
     <button class="btn" id="installBtn" data-install style="margin-bottom:14px">홈 화면에 추가</button>
-    <h2>이 폰의 채점 속도</h2>
-    <p class="muted" id="speedInfo" style="margin:0 0 14px"></p>
     <h2>다시 보려고 남겨 둔 영상</h2>
     <p class="muted" id="vidInfo" style="margin:0 0 8px"></p>
     <button class="btn" id="vidClear" style="margin-bottom:14px">남겨 둔 영상 지우기</button>
     <h2>이 앱에 대해</h2>
     <p class="muted" style="margin:0">개인 연습용 앱이에요. 영상은 이 폰 안에서만 채점하고 어디에도 올리지 않아요.</p>
   </div>
+  <details class="card fold"><summary><b>더 보기</b><span>채점 속도 · 고친 내용 · 판정 정확도</span></summary><div>
+    <h3>이 폰의 채점 속도</h3>
+    <p class="muted" id="speedInfo" style="margin:0"></p>
+    <h3>내가 고친 내용</h3>
+    <p class="muted" id="fixInfo" style="margin:0 0 8px"></p>
+    <button class="btn" id="clearFix">모두 지우기</button>
+    <h3>판정 정확도 (내가 확인한 샷)</h3>
+    <p class="muted" id="labInfo" style="margin:0 0 8px"></p>
+    <p class="hint" style="margin:0 0 8px">결과 화면의 '공이 어디로 갔나요?'나, 샷을 눌러 나오는 '판정이 맞나요?'에 답하면 여기에 쌓여요. 30구쯤 모이면 기준을 다시 잡을 수 있어요.</p>
+    <p class="hint" style="margin:0 0 8px">답은 이 폰에만 저장돼요. 개발자에게 알려 주려면 '정답 파일 보내기'로 카카오톡 나에게·구글 드라이브·메일로 보내세요.</p>
+    <button class="btn" id="labCsv">정답 파일 보내기</button>
+  </div></details>
 </section>
 </main>
-<footer><span id="ver">버전 9935da43</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 d674374c</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -543,6 +544,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
   <iframe id="frame" title="분석 리포트"></iframe>
 </div>
-<script type="module" src="app.js?v=9935da43"></script>
+<script type="module" src="app.js?v=d674374c"></script>
 </body>
 </html>

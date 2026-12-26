@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=9935da43";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=9935da43";
+import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=d674374c";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=d674374c";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -338,7 +338,7 @@ export function openCoach(sess, clip, start = null) {
   const S = sess.summary;
   const P = pref();
   const all = [...S.shots].sort((a, b) => a.ci - b.ci || a.contact - b.contact);
-  try { HAND = JSON.parse(localStorage.getItem("tennis-app-settings") || "{}").hand === "l" ? "l" : "r"; } catch (e) { HAND = "r"; }
+  HAND = sess.items[0] && sess.items[0].D && sess.items[0].D.hand === "l" ? "l" : "r";  // 이 결과를 분석할 때 쓴 손
   const { said, need } = planCoaching(all, [...taskState().cur.flatMap(t => TASK_FB[t].bad.map(id => ({ id }))), ...S.top]);  // 지금 과제를 먼저, 그다음 점수를 많이 잃는 순 (2026-12-22)
   const groups = ["포핸드", "백핸드", "서브", "슬라이스"].filter(g => all.some(x => isScoredK(x.kind) && grpOf(x.kind) === g)), many = groups.length > 1;
   const nameOf = (g, id) => (many ? g + " " : "") + SIDE[g].name[id];

@@ -40,6 +40,24 @@ export function comparable(H) {
   return H.filter(e => (e.rule || "") === (last.rule || ""));
 }
 
+// ---------- 겹치는 기록 (2026-12-26) ----------
+// 같은 영상(랠리)이 여러 기록에 들어갈 수 있음: 영상 A·B를 분석하고 다시 A·B·C를 함께 분석, 경기의 랠리 10개만 분석하고 나중에 전부 분석.
+// 그대로 세면 같은 샷이 성장·졸업·샷 수에 두 번 들어가고 '지난번'이 자기 자신이 됨 → 영상의 절반 넘게 이미 센 기록은 뺌(샷이 많은 기록을 남김). 기록 목록에는 그대로 보임.
+// e.cks = 그 기록의 영상 이름표(app.js clipKey: c:이름|크기, r:이름|크기|시작|끝). 없는 옛 기록은 겹치는지 알 수 없어 그대로 셈.
+const seg = (k) => { const q = k.slice(2).split("|"); return k[0] === "r" && q.length >= 4 ? { f: q.slice(0, -2).join("|"), a: +q[q.length - 2], b: +q[q.length - 1] } : { f: k.slice(2) }; };
+const sameClip = (x, y) => x.f === y.f && (x.a == null || y.a == null || Math.min(x.b, y.b) - Math.max(x.a, y.a) > 0.5 * Math.min(x.b - x.a, y.b - y.a));  // 랠리를 다시 잘라 앞뒤가 조금 달라도 같은 것
+export function overlap(a, b) {  // a의 영상 가운데 b들에 있는 비율. b = 기록 또는 기록 목록
+  const A = (a.cks || []).map(seg), B = [].concat(b).flatMap(e => (e.cks || []).map(seg)); if (!A.length || !B.length) return 0;
+  return A.filter(x => B.some(y => sameClip(x, y))).length / A.length;
+}
+export function once(H, keep = null) {  // keep = 꼭 남길 기록(지금 보고 있는 결과)의 key
+  if (H.length < 2 || !H.some(e => e.cks && e.cks.length)) return H;
+  const rule = H.reduce((a, e) => e.saved > a.saved ? e : a).rule || "", rank = (e) => [e.key === keep, (e.rule || "") === rule, e.shots || 0, e.saved];
+  const S = [...H].sort((a, b) => { const p = rank(a), q = rank(b); for (let i = 0; i < 4; i++) if (p[i] !== q[i]) return p[i] > q[i] ? -1 : 1; return 0; }), K = [];
+  for (const e of S) if (e.key === keep || overlap(e, K) <= 0.5) K.push(e);
+  return K.length === H.length ? H : H.filter(e => K.includes(e));
+}
+
 // ---------- 연습과 게임 (2026-12-26): 같은 날도 게임에서는 연습보다 훨씬 낮게 나옴(12/25 무릎 66 → 44%) → 비교는 연습끼리, 게임끼리 ----------
 // e.mode = 사용자가 고른 것(modeBy "user") 또는 랠리를 찾으면서 영상을 다 본 것("video"). 없으면 짐작:
 //  서브가 있으면 게임(원본 14개: 연습 7개는 서브 0번, 나머지 7개는 28~73번), 서브가 없고 랠리가 많거나(8개~) 길면(랠리마다 3구~) 연습.
