@@ -1,7 +1,7 @@
 // mp4/mov 파일 → 프레임을 화면 표시 순서대로 하나씩 (WebCodecs + mp4box.js).
 // 시각(ts)은 각 프레임의 표시 시각 - 첫 프레임 표시 시각. PC(OpenCV CAP_PROP_POS_MSEC)와 같은 기준
 // (12/18 랠리24 1192프레임 비교: OpenCV ts = ffmpeg 표시 시각 - 첫 프레임 시각, 차이 0).
-import { blocky, unmix } from "./ball.js?v=c8337d5e";
+import { blocky, unmix } from "./ball.js?v=f9f4e550";
 import { createFile, DataStream, Endianness, MP4BoxBuffer } from "https://cdn.jsdelivr.net/npm/mp4box@2.6.0/dist/mp4box.all.mjs";
 
 // moov·trak 안의 udta(사용자 메타데이터)를 'free'로 바꿔 건너뛰게 함 (화면·시간 정보와 무관).
@@ -97,18 +97,18 @@ export async function openVideo(input) {
   const sw = tr.video.width, sh = tr.video.height;
   const W = rot % 180 ? sh : sw, H = rot % 180 ? sw : sh;
   // 프레임 데이터 읽기: 8MB씩 읽어 두고 그 안의 프레임은 다시 읽지 않음
-  let cache = { o: 0, buf: null };
-  const data = async (s) => {
+  const reader = () => { let cache = { o: 0, buf: null }; return async (s) => {  // 나란히 읽는 곳마다 하나씩
     if (!cache.buf || s.offset < cache.o || s.offset + s.size > cache.o + cache.buf.length) {
       cache = { o: s.offset, buf: await src.read(s.offset, Math.min(Math.max(s.size, 8 << 20), src.size - s.offset)) };
     }
     return cache.buf.subarray(s.offset - cache.o, s.offset - cache.o + s.size);
-  };
+  }; };
+  const data = reader();
   const cts0 = samples.reduce((a, s) => Math.min(a, s.cts), Infinity);  // 펼쳐 넘기면 약 35분(12만 장)부터 넘쳐서 못 열었음 (2026-12-26)
   // 촬영 시각 (2026-12-20): moov/mvhd creation_time (1904년부터 초, UTC). 0이거나 이상한 값(2010년 전·미래)이면 null
   let created = null;
   try { const ct = mp4.moov.mvhd.creation_time, ms = Date.UTC(1904, 0, 1) + ct * 1000; if (ct && ms > Date.UTC(2010, 0, 1) && ms < Date.now() + 864e5) created = ms; } catch (e) {}
-  const whole = { src, name: src.name, mp4, info, samples, tr, config, fps, W, H, rot, data, cts0, dur: durS, created, head: ab };  // head = 원본 머리말(랠리 저장 cut.js가 씀)
+  const whole = { src, name: src.name, mp4, info, samples, tr, config, fps, W, H, rot, data, reader, cts0, dur: durS, created, head: ab };  // head = 원본 머리말(랠리 저장 cut.js가 씀)
   return Object.assign(whole, view(whole, samples, 0));
 }
 

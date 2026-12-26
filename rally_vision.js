@@ -1,8 +1,8 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=c8337d5e";
-import { frames } from "./video.js?v=c8337d5e";
-import { eachPose } from "./pipeline.js?v=c8337d5e";
+import * as A from "./analysis.js?v=f9f4e550";
+import { frames } from "./video.js?v=f9f4e550";
+import { eachPose, lanesPose, opt } from "./pipeline.js?v=f9f4e550";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
@@ -148,23 +148,23 @@ export function combine(sound, ev, dur, hits = [], keep = false, pre = 2.5, post
 // 영상 전체에서 1초 5장 자세 추적 (track_chunk와 같음: 60초마다 새로 시작, 10초마다 전체를 다시 봐서 더 큰 사람이 있으면 옮겨 감)
 // only = [{a, b}]이면 그 구간만 봄(소리로 찾은 랠리의 앞뒤를 다듬을 때). 나머지는 null
 export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, only = null } = {}) {
-  const tmp = document.createElement("canvas"), seen = new Set();
+  const seen = new Set();
   const N = Math.floor(V.dur * FPS), P = new Array(N).fill(null), tick = new Map();
   for (let k = 0, i = 0; k < N; k++) {  // PC의 ffmpeg fps=5와 같은 프레임: (k+0.5)/5초 바로 앞 프레임
     while (i + 1 < V.n && V.ts[i + 1] < (k + 0.5) / FPS) i++;
     if (!only || only.some(s => s.a - 1 <= k / FPS && k / FPS <= s.b + 1)) tick.set(i, k);
   }
   const height = (pts) => { const q = A.bodyBbox(pts); return q[3] - q[1]; };
-  await eachPose(V, delegate, (i) => tick.has(i), { prev: null, lost: 0, was: -1 }, ({ i, canvas }, detect, st) => {
+  const step = async ({ i }, look, st) => {
     let { prev, lost, was } = st;
     const k = tick.get(i), n = k % (60 * FPS);
     if (!n || k > was + 1) { prev = null; lost = 0; }
     was = k;
     // lost: 1 = 이 안에서는 전체 탐색을 하지 않게 (전체 탐색 시점은 아래에서 정함)
-    let got = prev && A.trackFrame(detect, canvas, V.W, V.H, { prev, lost: 1 }, tmp);
+    let got = prev && await A.trackFrame(look, V.W, V.H, { prev, lost: 1 });
     got = got ? got.pts : null;
     if ((!got && lost % FPS === 0) || n % (10 * FPS) === 5 * FPS) {
-      const b = A.searchFull(detect, canvas, V.W, V.H, tmp);
+      const b = await A.searchFull(look, V.W, V.H);
       if (b && (!got || height(b.pts) > 1.4 * height(got))) got = b.pts;
     }
     P[k] = got || null;
@@ -172,7 +172,13 @@ export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, o
     Object.assign(st, { prev, lost, was });
     onProgress(seen.add(i).size / tick.size);
     return !!got;
-  });
+  };
+  // 새 방식(WebGPU)은 몇 곳에서 나란히 (2026-12-26). 추적을 새로 시작하는 자리(60초마다·건너뛴 자리)에서만 나누므로 결과가 한 줄로 본 것과 같음
+  const all = [...tick], K = opt.K, cut = [0];
+  for (let j = 1; j < K; j++) { const c = all.findIndex(([, k], q) => q >= all.length * j / K && (k % (60 * FPS) === 0 || k > all[q - 1][1] + 1)); if (c > cut[cut.length - 1]) cut.push(c); }
+  const fresh = () => ({ prev: null, lost: 0, was: -1 });
+  const lanes = cut.map((c, j) => { const mine = new Set(all.slice(c, cut[j + 1]).map(([i]) => i)); return { want: (i) => mine.has(i), state: fresh(), step }; });
+  if (!await lanesPose(V, delegate, lanes)) await eachPose(V, delegate, (i) => tick.has(i), fresh(), step);
   return P;
 }
 
