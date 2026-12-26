@@ -562,6 +562,29 @@ function elbowVis(s) {
   const el = median(good.map(g => g[1])), rep = good.reduce((b, g) => Math.abs(g[1] - el) < Math.abs(b[1] - el) ? g : b);
   return { el, f: rep[0], n: good.length, vis: median(good.map(g => g[2])) };
 }
+// 뛰어가서 친 공 (2026-12-26, 사용자 '게임에서 거리·무릎이 왜 떨어지나'): 치기 1초 전 자리 → 칠 때 자리의 땅 위 거리(m). 카메라 자리(D.cam)를 아는 네트 옆 영상만. 점수·판정에는 안 씀(문구와 달성률 나누기만).
+//  1.5m 이상이면 '뛰어가서 친 공': 알맞은 거리 69% vs 87%(사용자 497구), 레슨·다른 선수도 같은 방향. 자세한 근거는 CLAUDE.md '뛰어가서 친 공'
+const FEET = ["l_an", "r_an", "l_heel", "r_heel", "l_ft", "r_ft"];
+function groundXY(x, y) {
+  const q = D.cam.q, [a, b, c] = [q[3], q[4], q[5]], cy = Math.cos(a), sy = Math.sin(a), cp = Math.cos(b), sp = Math.sin(b), cr = Math.cos(c), sr = Math.sin(c);  // flight.rot과 같음
+  const r = [cy, -sy, 0], u = [-sy * sp, -cy * sp, cp], f = [sy * cp, cy * cp, sp], v0 = ((D.cam.flip ? D.W - 1 - x : x) - D.W / 2) / q[6], v1 = (y - D.H / 2) / q[6];
+  const w = [0, 1, 2].map(i => v0 * (cr * r[i] + sr * u[i]) + v1 * (sr * r[i] - cr * u[i]) + f[i]);
+  return w[2] < -1e-6 ? [q[0] - q[2] / w[2] * w[0], q[1] - q[2] / w[2] * w[1]] : null;
+}
+function standAt(t0, t1) {
+  const L = [];
+  for (let f = 0; f < D.n && D.ts[f] <= t1; f++) {
+    if (D.ts[f] < t0) continue;
+    const p = FEET.map(k => pt(f, k)); if (p.some(q => !q) || p[0][2] < 0.5 || p[1][2] < 0.5) continue;
+    const g = groundXY(p.reduce((a, q) => a + q[0], 0) / 6, Math.max(...p.map(q => q[1]))); if (g && Math.abs(g[1]) < 25) L.push(g);
+  }
+  return L.length < 2 ? null : [median(L.map(g => g[0])), median(L.map(g => g[1]))];
+}
+function runM(c) {
+  if (!D.cam || !D.ts || !isFinite(D.ts[c])) return null;
+  const t = D.ts[c], a = standAt(t - 1.05, t - 0.95), b = standAt(t - 0.05, t + 0.05), m = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : null;
+  return m == null || m > 7 ? null : m;  // 1초에 7m 넘게는 추적이 튄 것
+}
 function metrics(s) {
   const hf = holdFrames(s);
   const elOld = median(hf.map(elbow2d)), el3 = median(hf.map(elbow3d)), EV = elbowVis(s);
@@ -577,7 +600,7 @@ function metrics(s) {
     if (gy != null) ht = (gy - s.ball[1]) / Hs(s.contact) + 0.04;
   }
   const finRaw = finishH(s.contact), kn = kneeLow(s.contact), knee = kn ? kn.v : null, bh = kn ? ballRel(s, kn.ref) : null, hd = isGround(s) || SLICE_LIKE.includes(s.kind) ? headMove(s.contact) : null, tr = turnR(s);
-  return { el: miss || elAngle ? null : el, elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHi: spHiOf(s.kind), spHold: spState() === "hold", setMiss: miss, elAngle,
+  return { run: isGround(s) ? runM(s.contact) : null, el: miss || elAngle ? null : el, elRaw: elOld, el3, elF: EV.f, elN: EV.n, sp, ht, holdS, av: EV.vis, spHi: spHiOf(s.kind), spHold: spState() === "hold", setMiss: miss, elAngle,
     fin: finRaw != null && finRaw >= FIN_MIN ? finRaw : null, finRaw, knee, bh, kneeStd: kneeStd(bh), head: hd ? hd.v : null, headF: hd ? hd.f : null, turn: tr ? tr.v : null, turnF: tr ? tr.f : null, front: frontC(s), air: ballAir(s), sv: SERVE_KINDS.includes(s.kind) ? serveM(s.contact) : null, ret: retInfo(s) };
 }
 const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "초";
@@ -725,6 +748,8 @@ const HEAD_MID_SCORE = 0.9;  // 애매하지 않은 376구의 머리 항목 평�
 const headJ = (v) => v == null ? null : v <= HEAD_OK ? "ok" : v >= HEAD_BAD ? "bad" : "mid";
 const lvOf = (gap, a, b) => gap <= a ? 1 : gap <= b ? 2 : 3;
 // 두 문제가 함께 나오면 원인을 이어서 설명 (cause). 문장은 why 뒤에도 붙임
+const RUN_M = 1.5;  // m, 치기 전 1초 동안 움직인 거리. 이 이상 = 뛰어가서 친 공
+const ran = (m) => m.run != null && m.run >= RUN_M;
 const fbItem = (o, cause) => cause ? { ...o, cause, why: o.why + " " + cause } : o;
 // ---------- 선수와 비교 · 기준의 근거 (2026-12-24, 사용자 '코칭이 타당하게 느껴지게 선수 자료로, 가능하면 페더러·알카라즈·시너') ----------
 // 피드백마다 f.ref = { b: 근거 종류, t: 화면 문장, say: 음성 문장 }. 점수·판정은 안 바꿈(만점 기준은 위 TURN_PRO·PRO 그대로).
@@ -827,13 +852,13 @@ function fbList(s, m, C) {
     if (J === "mid") { /* 애매함: 아무 말도 안 함 */ }
     else if (J === "close") {
       const lv = lvOf(num("thLo") - m.sp, 0.05, 0.10);
-      out.push({ id: "close", type: "r", lv, title: ["", "공이 몸에 조금 가까워요", "공이 몸에 너무 가까워요", "공에 몸이 붙어서 쳤어요"][lv],
-        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 공에서 떨어지면 돼요.", "팔이 몸에 끼여 힘을 싣기 어려워요.", "팔을 펼 공간이 없어서 몸통 회전도 막혀요."][lv]}` });
+      out.push(fbItem({ id: "close", type: "r", lv, title: ["", "공이 몸에 조금 가까워요", "공이 몸에 너무 가까워요", "공에 몸이 붙어서 쳤어요"][lv],
+        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 공에서 떨어지면 돼요.", "팔이 몸에 끼여 힘을 싣기 어려워요.", "팔을 펼 공간이 없어서 몸통 회전도 막혀요."][lv]}` }, ran(m) ? "뛰어가서 친 공이에요. 공 옆에서 먼저 멈춘 다음에 쳐 봐요." : ""));
     } else if (J === "far") {
       const lv = lvOf(m.sp - hi, 0.05, 0.10);
-      out.push({ id: "far", type: "r", lv, title: ["", "공이 몸에서 조금 멀어요", "공이 몸에서 너무 멀어요", "팔을 다 뻗어서 겨우 맞혔어요"][lv],
-        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 더 다가가면 돼요.", "발 대신 팔을 뻗어서 거리를 맞췄어요.", "균형이 무너지고 공에 힘이 실리지 않아요."][lv]}` });
-    } else out.push({ id: "space_ok", type: "g", title: "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}${cmTxt(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
+      out.push(fbItem({ id: "far", type: "r", lv, title: ["", "공이 몸에서 조금 멀어요", "공이 몸에서 너무 멀어요", "팔을 다 뻗어서 겨우 맞혔어요"][lv],
+        why: `공과 몸 사이 거리가 키의 ${pc(m.sp)}${cmTxt(m.sp)}예요(알맞음 ${pc(lo)}~${pc(hi)}${cmRange(lo, hi)}). ${["", "반 걸음만 더 다가가면 돼요.", "발 대신 팔을 뻗어서 거리를 맞췄어요.", "균형이 무너지고 공에 힘이 실리지 않아요."][lv]}` }, ran(m) ? "뛰어가서 친 공이에요. 공 앞에서 잔걸음으로 먼저 멈춘 다음에 쳐 봐요." : ""));
+    } else out.push({ id: "space_ok", type: "g", title: ran(m) ? "뛰어가서도 거리를 잘 맞췄어요" : "공과 몸 사이 거리가 알맞아요", why: `키의 ${pc(m.sp)}${cmTxt(m.sp)}. 팔이 편하게 움직일 공간이 있었어요.` });
   } else out.push({ id: "noball", type: "n", title: "공 위치를 못 찾았어요", why: "프레임 보기·고치기를 열고 공 맞힌 장면에서 공을 눌러 주세요." });
   if (m.fin != null && isGround(s)) {  // 슬라이스·발리·드롭샷은 어깨 위로 마무리하지 않음
     if (m.fin >= FIN_OK) out.push({ id: "finish_ok", type: "g", title: "어깨 위까지 끝까지 휘둘렀어요", why: `공을 친 뒤 손이 ${m.fin < 0.01 ? "어깨 높이까지" : "어깨보다 키의 " + pc(m.fin) + "만큼 위까지"} 올라갔어요. 라켓이 아래에서 위로 지나가 공에 회전이 걸려요.` });
@@ -997,6 +1022,7 @@ const DRILLS = {
     steps: [
       ["1단계 · 콘 드릴(공 없이)", ["콘이나 공 하나를 놓고 3m 떨어진 곳에서 출발해요.", "큰 걸음으로 다가가다가 마지막 잔걸음 2~3개로 멈춰요.", "멈췄을 때 팔을 살짝 굽힌 채 라켓 끝이 콘에 닿으면 성공. 10회."]],
       ["2단계 · 좌우 피딩", ["파트너가 좌우 2~3m로 공을 보내 줘요.", "칠 때 두 발이 땅에 붙어 있고 팔에 여유가 있는지 확인해요.", "10구."]],
+      ["3단계 · 뛰어가서 멈추고 치기", ["가운데에서 출발하고, 파트너가 옆으로 3m쯤 보내 줘요.", "공 앞에서 잔걸음으로 먼저 멈춘 다음에 쳐요.", "10구."]],
     ],
     pass: (r) => `성공 기준: 이 도구에서 '거리 알맞은 샷'이 70% 이상. 지금은 ${r}.`,
   },
@@ -1006,6 +1032,7 @@ const DRILLS = {
     steps: [
       ["1단계 · 몸 쪽 피딩", ["파트너가 몸 쪽으로 공을 보내 줘요.", "먼저 한 발 비켜선 뒤에 쳐요.", "10구."]],
       ["2단계 · 랠리 중 확인", ["랠리하면서 '비켜'를 소리 내어 말하고 쳐요.", "10구."]],
+      ["3단계 · 뛰어가서 멈추고 치기", ["가운데에서 출발하고, 파트너가 앞이나 옆으로 3m쯤 보내 줘요.", "공 옆에서 먼저 멈춘 다음에 쳐요.", "10구."]],
     ],
     pass: (r) => `성공 기준: '거리 알맞은 샷'이 70% 이상. 지금은 ${r}.`,
   },
@@ -1391,7 +1418,8 @@ function renderSummary() {
         // 머리 고정·서브 (2026-12-20, 중급 코칭 순서): 서브 = 서브 6항목 중 3개 이상 잰 서브에서 고칠 점(!)이 하나도 없으면 통과
         const SVI = ["reach", "ext", "toss", "trophy", "sknee", "follow"];
         const sv = (() => { const s = all.filter(x => x.s.kind === "서브" && x.fb.filter(f => SVI.includes(f.id.replace(/_ok$/, ""))).length >= 3); const a = s.filter(x => !x.fb.some(f => SVI.includes(f.id))).length; return { ok: a, n: s.length, pct: s.length ? Math.round(100 * a / s.length) : null }; })();
-        return { space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), head: r("head_ok", "head"), turn: r("turn_ok", "turn"), ret: r("retlow_ok", "retlow"), serve: sv,
+        const rn = (want) => { const g = all.filter(x => isGround(x.s) && x.m.run != null && ran(x.m) === want && x.fb.some(f => ["space_ok", "close", "far"].includes(f.id))), a = g.filter(x => x.fb.some(f => f.id === "space_ok")).length; return { ok: a, n: g.length, pct: g.length ? Math.round(100 * a / g.length) : null }; };  // 거리 성공률을 뛰어가서 친 공과 아닌 공으로 (2026-12-26)
+        return { run: rn(true), stay: rn(false), space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), head: r("head_ok", "head"), turn: r("turn_ok", "turn"), ret: r("retlow_ok", "retlow"), serve: sv,
           land: (() => { const g = all.filter(x => x.m.air && x.m.air.res), a = g.filter(x => x.m.air.res === "in").length; return { ok: a, n: g.length, pct: g.length ? Math.round(100 * a / g.length) : null }; })() };
       })(),
       // 과제 항목마다 잃은 점수의 합 (첫 과제 고르기용, 2026-12-24): 점수 낸 포·백·슬라이스 n구에서. 거리 = 가까움 + 멂
@@ -1409,7 +1437,7 @@ function renderSummary() {
         grade: x.sc ? shotGrade(x.sc) : null, cls: x.sc ? shotCls(x.sc) : "", taskFail: x.sc ? x.sc.taskFail : false, fb: x.fb.map(f => ({ id: f.id, type: f.type, title: f.title, why: f.why, lv: f.lv || 0, cause: f.cause || "", ref: f.ref || null })), elF: x.m.elF,
         // 앱 '코칭 보며 재생'용 (2026-12-19): 이미 계산한 값만 그대로 넘김. 준비 자세 구간 = 팔꿈치를 잰 프레임 처음·끝, 공 = 접촉 순간 공 위치(px)
         hold: (hf => hf.length ? [hf[0], hf[hf.length - 1]] : null)(x.C.holdFrames(x.s)), ball: x.s.ball || null, cx: x.s.ball ? x.C.centerX(x.s.contact) : null,
-        m: { hs: x.C.Hs(x.s.contact), el: x.m.el, elRaw: x.m.elRaw, sp: x.m.sp, spJ: spJudge(x.m), ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, bh: x.m.bh, kneeZone: x.m.knee == null ? null : kneeZone(x.m), head: x.m.head, headF: x.m.headF, turn: x.m.turn, turnF: x.m.turnF, front: x.m.front, sv: x.m.sv, ret: x.m.ret, air: x.m.air ? { ...x.m.air, txt: airTxt(x.m.air), path: x.s.flight.path } : null } })),
+        m: { hs: x.C.Hs(x.s.contact), el: x.m.el, elRaw: x.m.elRaw, sp: x.m.sp, spJ: spJudge(x.m), run: x.m.run, ht: x.m.ht, holdS: x.m.holdS, av: x.m.av, spHold: x.m.spHold, setMiss: x.m.setMiss, elAngle: x.m.elAngle, fin: x.m.fin, knee: x.m.knee, bh: x.m.bh, kneeZone: x.m.knee == null ? null : kneeZone(x.m), head: x.m.head, headF: x.m.headF, turn: x.m.turn, turnF: x.m.turnF, front: x.m.front, sv: x.m.sv, ret: x.m.ret, air: x.m.air ? { ...x.m.air, txt: airTxt(x.m.air), path: x.s.flight.path } : null } })),
       air: airStats(all),
       cues: Object.fromEntries(Object.entries(DRILLS).map(([k, d]) => [k, d.cue])),
       yaw: CL.map(C => C.VIEW ? C.VIEW.yaw : null),

@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=a7863371";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=a7863371";
+import { taskState, checksOf, TASKS, makeEntry, airWhy } from "./results.js?v=9935da43";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=9935da43";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -236,7 +236,7 @@ function planCoaching(shots, top) {
     const fresh = s.bad.filter(id => n(id) < EXPLAIN_MAX).sort((a, b) => n(a) - n(b)).filter((id, i) => i < PER_SHOT || lastOne && !n(id));
     for (const id of fresh) {
       const f = fbOf(id), first = !n(id); told[k(id)] = n(id) + 1;
-      s.talks.push({ id, text: fixText(pick, id, f.lv, x.kind, x.m.kneeZone) + (first && f.cause ? " " + f.cause : "") + (first ? cite(f) : "") });
+      s.talks.push({ id, text: fixText(pick, id, f.lv, x.kind, x.m.kneeZone) + ((first || (id === "close" || id === "far") && x.m.run >= 1.5 && !cited[f.cause]) && f.cause ? " " + (cited[f.cause] = f.cause) : "") + (first ? cite(f) : "") });
     }
     if (s.bad.length && !fresh.length) { const id = s.bad[0]; shortN[k(id)] = (shortN[k(id)] || 0) + 1; if (shortN[k(id)] % 2) s.short = pick("sh" + k(id), G.short[id]); }
     // 볼 점(최대 3가지)에 안 든 네트·아웃도 화면에는 꼭 쓰고, 다른 고칠 말이 없으면 짧게 말함 — 아웃이라 깎인 샷에 칭찬만 나오지 않게 (2026-12-24)

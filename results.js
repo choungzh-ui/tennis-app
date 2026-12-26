@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=a7863371";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=a7863371";
+import { clocks } from "./flight.js?v=9935da43";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=9935da43";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -277,7 +277,7 @@ const ckOne = (c) => c ? { pct: c.pct ?? null, n: c.n || 0, ok: c.ok || 0 } : { 
 export function checksOf(S) {
   const c = S.checks || {};
   return { bhSpace: ckOne({ pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok }),
-    finish: ckOne(c.finish), knee: ckOne(c.knee), space: ckOne(c.space || { pct: S.spacing.pct, n: S.spacing.n, ok: S.spacing.ok }), head: ckOne(c.head), serve: ckOne(c.serve) };
+    finish: ckOne(c.finish), knee: ckOne(c.knee), space: ckOne(c.space || { pct: S.spacing.pct, n: S.spacing.n, ok: S.spacing.ok }), head: ckOne(c.head), serve: ckOne(c.serve), run: ckOne(c.run), stay: ckOne(c.stay) };  // run·stay = 거리를 뛰어가서 친 공과 아닌 공으로 (2026-12-26)
 }
 // 예전 기록(ck 없음)은 있는 값만
 const ckOf = (e) => ({ ...Object.fromEntries(Object.keys(TASKS).map(id => [id, ckOne(null)])), ...(e.ck || { bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }) }) });
@@ -342,6 +342,8 @@ function taskCard(no, id, c, sub, prev, naTxt, rows, s, lab) {
     <div class="tbar" role="img" aria-label="${esc(label)} ${pct == null ? "판정 못 함" : pct + "%"}, 목표 ${GOAL}%"><i style="width:${pct || 0}%"></i><span class="goal" style="left:${GOAL}%"></span></div>
     <div class="sub">${pct == null ? esc(naTxt) : esc(sub)}</div>${rows}${s.n ? `<details class="tmore" data-fold="t-${id}"><summary>단계와 성장</summary>${stageBar(s)}<div class="sub">${growTxt(s)}</div></details>` : ""}</div>`;
 }
+// 거리가 뛰어가서 친 공에서 확실히 떨어질 때만 (growth.js runGap)
+const runHTML = (r) => `<div class="runrow"><b>뛰어가서 친 공에서 떨어져요</b><div class="gapv">안 뛴 공 <b>${r.stay.pct}%</b> → 뛰어가서 <b>${r.run.pct}%</b></div><p class="hint" style="margin:4px 0 0">공 앞에서 잔걸음으로 먼저 멈춘 다음에 쳐 봐요.</p></div>`;
 const img = (src, alt) => src ? `<img src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="noimg"></div>`;
 
 // ---------- 결과 화면 ----------
@@ -391,6 +393,7 @@ export function renderSession(sess, hooks) {
   // 연습·게임 (2026-12-26): 비교는 같은 종류끼리. gap = 게임에서 확실히 더 안 되는 것 하나
   const mi = modeInfo(H[H.length - 1]), HB = comparable(H), two = bothModes(HB), last = two ? `지난 ${MODES[mi.mode]}` : "지난번", gap = two ? gaps(["space", "finish", "knee", "head"].map(id => skillOf(id, H)))[0] : null;
   const e0 = H[H.length - 1], other = !P && HB.some(e => e !== e0 && modeOf(e) === mi.mode && placeOf(e) !== placeOf(e0)), only = two && !P && HB.length > 1;  // other = 같은 종류는 있는데 찍은 자리가 다름, only = 이 종류로는 처음
+  const RG = runGap(H, ckOf), inGap = RG && gap && gap.id === "space";  // 게임 카드에 같이 쓰거나, 거리 과제 카드에
   const bright = fresh.length ? null : brightOf(e0, P, ckOf);  // 새로 이룬 것이 없는 날에도 좋아진 점 하나
   const bh = S.bhSpacing, midN = (id) => (id === "bhSpace" ? bh.mid : id === "space" ? S.spacing.mid : 0) || 0;  // '애매함'이라 뺀 샷
   const t2na = bh.mid && !bh.n ? `백핸드 ${bh.mid}구의 거리가 가까움과 알맞음 사이라 이번에는 정하지 않았어요` : bh.total ? `이번 영상에서는 백핸드 거리를 못 봤어요 (옆에서 찍혔거나 공이 안 보였어요)` : "이번 영상에는 백핸드가 없었어요";
@@ -425,13 +428,13 @@ export function renderSession(sess, hooks) {
     <button class="btn reelbtn" id="sReel">샷 골라 보기 · 하이라이트 저장</button>
     ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `연습에서 ${GOAL}%를 세 번 연속 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}</p>${plan[0] && plan[0].id === top.id ? drillHTML(plan[0], 0) : ""}</div>`
       : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
-    ${gap ? `<div class="card gap"><div class="eyebrow">연습보다 게임에서 떨어지는 것</div><b>${esc(TASKS[gap.id].label)}</b><div class="gapv">연습 <b>${gap.prac.pct}%</b> → 게임 <b>${gap.game.pct}%</b></div><p class="hint" style="margin:4px 0 0">연습에서 하던 대로 게임에서도 이것 하나만 떠올려 봐요.</p></div>` : ""}
+    ${gap ? `<div class="card gap"><div class="eyebrow">연습보다 게임에서 떨어지는 것</div><b>${esc(TASKS[gap.id].label)}</b><div class="gapv">연습 <b>${gap.prac.pct}%</b> → 게임 <b>${gap.game.pct}%</b></div><p class="hint" style="margin:4px 0 0">연습에서 하던 대로 게임에서도 이것 하나만 떠올려 봐요.</p>${inGap ? runHTML(RG) : ""}</div>` : ""}
     <div class="card"><div class="eyebrow">과제 체크</div>
     ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">${sess.firstPick} 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
     ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 이번 영상에는 판정할 수 있는 포핸드·백핸드가 부족했어요. 다음 영상을 분석하면 정해 드리거나, 아래에서 직접 골라요.</p>`}
     <div class="tasks">
       ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}${midN(id) ? ` · ${midN(id)}구는 거리가 애매해서 뺐어요` : ""}`, P ? ckOf(P)[id] : null,
-        id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", gradRow(id, H) + starRow(id, H), skillOf(id, H), last)).join("")}
+        id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", gradRow(id, H) + starRow(id, H) + (RG && !inGap && id === "space" ? runHTML(RG) : ""), skillOf(id, H), last)).join("")}
     </div>
     ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>${GRAD_N}번 연속, 합쳐 ${GRAD_SUM}구 넘게 ${GOAL}% 이상이에요. 이제 몸에 익었어요.${hasStar(g.from, H) ? " 게임 별도 이미 받았어요 🌟" : " 게임에서도 되면 🌟 게임 별을 받아요."}</span>
       <span>${g.to ? `다음 과제를 <b>${esc(TASKS[g.to].label)}</b>(으)로 바꿨어요${ck[g.to].pct != null ? ` · 이번 ${ck[g.to].pct}%` : ""}. 홈 '지금 연습 과제'도 바뀌었어요.` : "남은 과제가 없어요. 지금 실력을 유지해요!"}</span></div>`).join("")}
@@ -855,7 +858,7 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
   const series = st.cur.map(id => byDay(e => { const c = ckOf(e)[id]; return { n: c.n, sum: okOf(c) }; }, 100));
   const sc = byDay(e => ({ n: e.avg == null ? 0 : e.scored, sum: (e.avg || 0) * e.scored }), 1);
   const SK = allSkills(H).sort((a, b) => (st.cur.includes(b.id) - st.cur.includes(a.id)) || b.stage - a.stage), W = week(H, P), ach = achievements(H).reverse(), upOf = (r) => SK.flatMap(s => Object.keys(MODES).filter(m => s.by[m].cmp === r).map(m => ({ ...s, ...s.by[m], m }))), ups = upOf("up"), ups2 = upOf("up?");
-  const nameOf = (s) => `${esc(TASKS[s.id].label)}${s.both ? ` [${MODES[s.m]}]` : ""}`, GP = two ? SK.filter(s => s.both && s.id !== "bhSpace" && s.by.prac.n >= STAGE_MIN && s.by.game.n >= STAGE_MIN && s.by.prac.place === s.by.game.place) : [], worst = gaps(GP)[0];
+  const nameOf = (s) => `${esc(TASKS[s.id].label)}${s.both ? ` [${MODES[s.m]}]` : ""}`, GP = two ? SK.filter(s => s.both && s.id !== "bhSpace" && s.by.prac.n >= STAGE_MIN && s.by.game.n >= STAGE_MIN && s.by.prac.place === s.by.game.place) : [], worst = gaps(GP)[0], RG = runGap(H, ckOf);
   const cut = ach.length > 6 ? 5 : 6;
   box.innerHTML = `
     <div class="tiles">
@@ -870,6 +873,7 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
     ${GP.length ? `<div class="card"><div class="eyebrow">연습과 게임</div><p class="grsum">${worst ? `연습보다 게임에서 가장 많이 떨어지는 것은 <b>${esc(TASKS[worst.id].label)}</b>예요. 다음 게임에서는 이것 하나만 떠올려 봐요.` : "게임에서 확실히 떨어지는 것은 아직 없어요. 샷이 더 모이면 분명해져요."}</p>
       <table class="pg"><thead><tr><th></th><th>연습</th><th>게임</th></tr></thead><tbody>${GP.map(s => `<tr${worst && worst.id === s.id ? ' class="on"' : ""}><th>${esc(TASKS[s.id].label)}</th><td>${s.by.prac.now.pct}%</td><td>${s.by.game.now.pct}%</td></tr>`).join("")}</tbody></table>
       <p class="hint" style="margin:8px 0 0">게임은 공이 더 까다로워서 연습보다 낮게 나오기 쉬워요.</p></div>` : ""}
+    ${RG ? `<div class="card"><div class="eyebrow">공과 몸 사이 거리 · 언제 떨어지나</div>${runHTML(RG)}</div>` : ""}
     <div id="thenNow"></div>
     <div class="card"><div class="eyebrow">이룬 것 ${ach.length}</div>${ach.slice(0, cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}${ach.length > cut ? `<details><summary class="hint">이전 것 ${ach.length - cut}개 더 보기</summary>${ach.slice(cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}</details>` : ""}</div>
     ${st.cur.map((id, k) => lineChart("chTask" + k, `과제 ${NO[k]} ${TASKS[id].label} %`, series[k], { goal: GOAL })).join("")}

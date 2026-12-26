@@ -70,6 +70,13 @@ export function gaps(skills) {
   return skills.filter(s => s.both && s.by.prac.place === s.by.game.place).map(s => ({ id: s.id, prac: s.by.prac.now, game: s.by.game.now })).filter(g => g.prac.n >= STAGE_N && g.game.n >= STAGE_N && cmpRate(g.prac, g.game) === "down").sort((a, b) => (b.prac.pct - b.game.pct) - (a.prac.pct - a.game.pct));
 }
 
+// 뛰어가서 친 공의 거리 (2026-12-26): 최근 뛰어가서 친 30구가 모일 때까지의 기록에서, 안 뛴 공보다 확실히(1.96배) 낮을 때만. 양쪽 10구부터. 연습·게임은 안 나눔(둘 다에서 떨어졌음)
+export function runGap(H, ck) {
+  const r = { n: 0, ok: 0 }, s = { n: 0, ok: 0 }, add = (o, c) => { if (c && c.n) { o.n += c.n; o.ok += okN(c); } }, P = (o) => ({ ...o, pct: Math.round(100 * o.ok / o.n) });
+  for (const e of [...comparable(H)].reverse()) { if (r.n >= WIN) break; const c = ck(e); add(r, c.run); add(s, c.stay); }
+  return r.n >= STAGE_N && s.n >= STAGE_N && cmpRate(s, r) === "down" ? { run: P(r), stay: P(s) } : null;
+}
+
 // 한 항목의 성장. H = 시간순 기록, ck(e) = 항목별 {ok, n, pct}
 export function skill(id, H0, ck, graduated = false) {
   const H = comparable(H0), E = H.map(e => ({ e, c: ck(e)[id] })).filter(x => x.c && x.c.n).map(x => ({ e: x.e, m: modeOf(x.e), n: x.c.n, ok: okN(x.c) }));
