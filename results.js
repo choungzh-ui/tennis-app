@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=60746c6f";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=60746c6f";
+import { clocks } from "./flight.js?v=f5307eb8";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=f5307eb8";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -631,7 +631,7 @@ const offShots = (sess) => sess.items.flatMap(({ D }) => Object.entries(readFix(
 function openShot(x, hooks) {
   if (!x) return;
   const el = $("shotSheet"), a = x.m.air, D = itemOf(sessNow, x).D, s0 = D.shots[x.i], vid = hooks.hasVideo(x.ci), fx = readFix(D.video)[x.i] || {};
-  const cue = (f) => { const c = (sessNow.summary.cues || {})[f.id]; return c ? `<span class="tip">${esc(c)}</span>` : `<span>${esc(f.why)}</span>`; };  // 이유와 숫자는 '더 자세히'에
+  const cue = (f) => { const c = f.cue || (sessNow.summary.cues || {})[f.id]; return c ? `<span class="tip">${esc(c)}</span>` : `<span>${esc(f.why)}</span>`; };  // 이유와 숫자는 '더 자세히'에
   const li = (f, long) => `<li><span class="ic ${f.type}">${{ g: "✓", r: "!", n: "·" }[f.type] || "·"}</span><div><b>${esc(f.title)}</b>${long === 1 ? cue(f) : long ? `<span>${esc(f.why)}</span>${f.ref ? `<span class="pref"><em>선수 ${esc(f.ref.b)}</em>${esc(f.ref.t)}</span>` : ""}` : ""}</div></li>`;
   const bad = x.fb.filter(f => f.type === "r"), good = x.fb.filter(f => f.type === "g"), show = [...bad.slice(0, 2), ...good.slice(0, bad.length ? 1 : 2)], note = x.fb.filter(f => f.type !== "r" && f.type !== "g");
   const list = show.length ? show : note.slice(0, 1);
