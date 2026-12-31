@@ -1,12 +1,12 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=95d509f8";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=95d509f8";
-import * as A from "./analysis.js?v=95d509f8";
-import * as B from "./ball.js?v=95d509f8";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=95d509f8";
-import * as F from "./flight.js?v=95d509f8";
-import { openPoser } from "./pose_gpu.js?v=95d509f8";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=00ef0c0a";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=00ef0c0a";
+import * as A from "./analysis.js?v=00ef0c0a";
+import * as B from "./ball.js?v=00ef0c0a";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=00ef0c0a";
+import * as F from "./flight.js?v=00ef0c0a";
+import { openPoser } from "./pose_gpu.js?v=00ef0c0a";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -153,7 +153,7 @@ export async function eachPose(V, delegate, want, state, step) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=95d509f8", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=00ef0c0a", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -277,7 +277,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   for (const x of BW) {
     const k = x.bc ? null : x.more.kink;
     if (!k || Math.abs(k[1][0] - mid[k[0]]) < 0.15 * x.h && wd(k) < 0.15 * x.h) continue;
-    if (k[1][0] >= 0 && k[1][0] < W && k[1][1] >= 0 && k[1][1] < H && BW.every(y => !y.bc || Math.abs(y.bc[0] - k[0]) > 0.5 * fps)) x.bc = [k[0], k[1], true];
+    if (k[1][0] >= 0 && k[1][0] < W && k[1][1] >= 0 && k[1][1] < H && BW.every(y => !y.bc || Math.abs(y.bc[0] - k[0]) > 0.5 * fps)) x.bc = [k[0], k[1], true, k[0]];
   }
   const dbgBlobs = !debug ? null : (BW.map(x => ({ c0: x.c0, roi: x.w && x.w.roi, blobs: Object.fromEntries(Object.entries(x.blobs).map(([f, bs]) => [f, bs.map(b => [Math.round(b[0] * 10) / 10, Math.round(b[1] * 10) / 10, b[2]])])) })));
   const pre = Math.trunc(1.05 * fps), post = Math.trunc(0.2 * fps);
@@ -287,7 +287,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   let shots = [];
   for (const { c0, h, bc, peak } of BW.filter(x => x.bc || x.seen || !(x.vp > 5 || anyBall && (x.vp < 2.5 || (x.more.near ?? 9) < B.NEAR_BALL)))) {
     if (!bc && c0 !== peak && shots.length && c0 - shots[shots.length - 1].contact < 1.5 * fps) continue;  // 머리 위로 넘긴 라켓을 내리는 동작이 서브로 보임
-    let [c, ball, pair] = bc || [c0, null, false];
+    let [c, ball, pair, hit] = bc || [c0, null, false, null];
     const prev = shots.length ? shots[shots.length - 1].contact : null;
     if (side(c, prev, h) !== "백핸드") [c, ball] = A.serveFix(P, c, ball, fps, h, hand, pair);
     let kind = A.ballSide(A.classify(P, c, h, hand, fps), P, c, ball, h, A.isFront(view, net), hand);
@@ -296,7 +296,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     const { top, hold } = A.setPosition(P, c, fps, h, hand);
     const a = Math.max(0, c - pre), b = Math.min(n - 1, c + post);
     shots.push({ contact: c, contact_auto: c, backswing: top, backswing_auto: top, hold, kind,
-      ball, ball_auto: ball != null, ball_frame: ball ? c : null, a, b, box: A.cropBox(P, a, b, Hs[c], W, H), imgs: [] });
+      ball, ball_auto: ball != null, ball_frame: ball ? hit : null, a, b, box: A.cropBox(P, a, b, Hs[c], W, H), imgs: [] });
   }
   // 공을 못 찾은 샷 바로 뒤(1.5초 안)에 서브/스매시가 있으면 그 앞은 토스·공 튀기기 (2026-12-26, analyze.py와 같음)
   shots = shots.filter((s, i) => !(!s.ball && i + 1 < shots.length && shots[i + 1].kind === "서브/스매시" && shots[i + 1].contact - s.contact < 1.5 * fps));
@@ -305,14 +305,15 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const cam = shots.length ? F.calibrate(linePts, grays, medianY(P, [A.NI.l_an, A.NI.r_an]), W, H) : null;
   grays.length = 0;
   const foot = ["l", "r"].flatMap(s => ["an", "heel", "ft"].map(k => A.NI[`${s}_${k}`])), big = 3500 * (Math.max(W, H) / 1920) ** 2;
+  const at = (s) => s.ball_frame ?? s.contact;  // 속도는 맞은 시각부터 (analyze.py flights와 같음, 2026-12-31)
   const FW = !cam ? [] : shots.map((s, i) => {
-    const c = s.contact, h = Hs[c], feetIn = (a, b) => P.slice(Math.max(0, a), Math.max(0, b)).map(fr => foot.map(k => fr[k])).filter(a => a.every(p => fin(p[0]) && fin(p[1]))), near = feetIn(c - 3, c + 4);
+    const c = at(s), h = Hs[c], feetIn = (a, b) => P.slice(Math.max(0, a), Math.max(0, b)).map(fr => foot.map(k => fr[k])).filter(a => a.every(p => fin(p[0]) && fin(p[1]))), near = feetIn(c - 3, c + 4);
     const xy = s.ball || [wrXY[c][0], wrXY[c][1] - 0.2 * h];
     if (!near.length || !xy.every(fin) || !s.ball && s.kind !== "서브/스매시") return null;
     const m = (a) => { const b = a.sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
     const mx = (a) => a.reduce((t, p) => t + p[0], 0) / a.length, my = (a) => Math.max(...a.map(p => p[1])), stand = s.kind === "서브/스매시" ? feetIn(c - Math.trunc(fps + 0.5), c - Math.trunc(0.4 * fps + 0.5)).map(a => [mx(a), my(a)]) : [];  // 뛰기 전 발 (flight.js standY)
     return { s, c, h, xy, stand, feet: [m(near.map(a => a.reduce((t, p) => t + p[0], 0) / a.length)), m(near.map(a => Math.max(...a.map(p => p[1]))))],
-      roi: F.roiOf(cam, xy, h, W, H), a: Math.max(0, c - 1), b: Math.min(n - 3, c + Math.trunc(0.8 * fps), (i + 1 < shots.length ? shots[i + 1].contact : n) - 5) + 2, store: new Map(), blobs: {} };
+      roi: F.roiOf(cam, xy, h, W, H), a: Math.max(0, c - 1), b: Math.min(n - 3, c + Math.trunc(0.8 * fps), (i + 1 < shots.length ? at(shots[i + 1]) : n) - 5) + 2, store: new Map(), blobs: {} };
   }).filter(Boolean);
   const step = (i) => onProgress(0.93 + 0.07 * i / n);
   await photos(V, shots, FW.length ? { want: (i) => FW.some(x => i >= x.a && i <= x.b), on: async (i, item) => {

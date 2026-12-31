@@ -1,6 +1,6 @@
 // analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
 // 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
-import { clocks, follow, same } from "./flight.js?v=95d509f8";
+import { clocks, follow, same } from "./flight.js?v=00ef0c0a";
 const fin = Number.isFinite;
 
 // RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))
@@ -276,7 +276,10 @@ function pairContact(tracks, hip, wr, c0, Hpx, yel, r = 1) {
     if (goI && u[0][0] - last() > 1) { const b = extend(t.slice(-3), last() + 1); if (b) t.push(b); else goI = false; }
   }
   const c = meet(t, u);
-  return [Math.floor(c[1] + 0.5), c[2]];
+  // 맞은 장면 = 공이 맞은 자리에 가장 가까이 있는 장면 (2026-12-31). 전에는 시각을 반올림해서 이미 날아간 뒤의 장면이 골라지곤 했음(analyze.py와 같음)
+  const P = new Map([...t, ...u].map(p => [p[0], [p[1], p[2]]])), k0 = Math.floor(c[1]);
+  const off = (k) => { const q = P.get(k) || (k <= c[1] ? lin3(t.slice(-3), k) : lin3(u.slice(0, 3), k)); return Math.hypot(q[0] - c[2][0], q[1] - c[2][1]); };
+  return [c[1] === k0 || off(k0) <= off(k0 + 1) ? k0 : k0 + 1, c[2], Math.floor(c[1] + 0.5)];  // 끝 = 맞은 시각에 가장 가까운 장면(친 공 속도 계산의 시작)
 }
 
 // 메신저가 24장으로 줄인 영상(장면 간격이 2칸·3칸 번갈아)의 접촉 (2026-12-25, analyze.py uneven_contact와 숫자가 같아야 함. 이유·근거는 거기). [접촉 프레임, [x, y]] 또는 null
@@ -367,7 +370,7 @@ function ballNear(tracks, wr, Hpx) {
 // 접촉 프레임·공 위치·짝으로 찾았나 (contact_from). Hpx = 그 순간의 키(analysis.js heightTrack). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
 // more = 빈 객체를 주면 kink(kinkContact)와 near(ballNear)도 채움. ank = 프레임마다 두 발목 중 아래쪽 y
 export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H, more = null, ank = null) {
-  if (clocks(fps).length > 1) { const b = unevenContact(blobs, hip, wr, c0, fps, Hpx); return b && [b[0], b[1][0] >= 0 && b[1][0] < W && b[1][1] >= 0 && b[1][1] < H ? b[1] : null, true]; }
+  if (clocks(fps).length > 1) { const b = unevenContact(blobs, hip, wr, c0, fps, Hpx); return b && [b[0], b[1][0] >= 0 && b[1][0] < W && b[1][1] >= 0 && b[1][1] < H ? b[1] : null, true, b[0]]; }
   const r = slowFps(fps), vmax = 0.35 * r * Hpx, tracks = [];
   for (const f of Object.keys(blobs).map(Number).sort((a, b) => a - b)) {
     for (const [x, y] of blobs[f]) {
@@ -402,7 +405,7 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H, more = null
   const split = tracks.flatMap(splitTurns); tracks.length = 0; tracks.push(...split);
   // 들어오는 공·나가는 공 짝 (2026-12-22). 짝이 없으면 아래 이전 방식
   const pc = pairContact(tracks, hip, wr, c0, Hpx, yel, r) || pairContact(tracks.flatMap(t => splitHits(t, Hpx, r)), hip, wr, c0, Hpx, yel, r);  // 두 번째 = 한 줄로 이어진 궤적을 나눠서 (2026-12-24)
-  if (pc) { const [x, y] = pc[1]; return [pc[0], x >= 0 && x < W && y >= 0 && y < H ? [x, y] : null, true]; }  // 화면 밖에서 맞았으면 거리는 못 잼
+  if (pc) { const [x, y] = pc[1]; return [pc[0], x >= 0 && x < W && y >= 0 && y < H ? [x, y] : null, true, pc[2]]; }  // 화면 밖에서 맞았으면 거리는 못 잼
   const fit = (fs, vs) => {  // np.polyfit(…, 1)
     const n = fs.length, mf = fs.reduce((a, b) => a + b, 0) / n, mv = vs.reduce((a, b) => a + b, 0) / n;
     let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (fs[i] - mf) ** 2; sxy += (fs[i] - mf) * (vs[i] - mv); }
@@ -454,7 +457,11 @@ export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H, more = null
   const k = best ? best[0][1] : fs - Math.floor(2 / r);  // 들어오는 공을 못 찾으면: 라켓에 가려지는 약 2프레임을 거꾸로 외삽
   // 어림한 접촉은 스윙 0.11초 전 ~ 0.06초 뒤일 때만 (analyze.py와 같음, 2026-12-23)
   if (!((k - c0) / fps >= -0.11 && (k - c0) / fps <= 0.06)) return null;
-  return [k, best ? best[0][2] : lin(out, k, true), false];
+  // 어림한 자리 둘레에 맞기 직전 2장면 ~ 맞은 장면 동안 공 모양이 한 번도 안 보이면 자리를 안 믿음 (2026-12-31, analyze.py와 같음). 샷은 그대로 두고 거리만 안 봄
+  const p = best ? best[0][2] : lin(out, k, true); let seen = false;
+  for (let f = k - Math.floor(2 / r); f <= k && !seen; f++) { const y = yel(f); seen = !!y && findBall(y, p, Hpx) != null; }
+  if (!seen) return [k, null, false, k];
+  return [k, p, false, k];
 }
 
 // 샷 하나의 공 탐색 창과 ROI (ball_contact 앞부분)
