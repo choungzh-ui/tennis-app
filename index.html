@@ -99,11 +99,6 @@ legend{font-weight:700;margin-bottom:6px}
 .opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer}
 .opt input{margin-top:4px;accent-color:var(--brand2)}
 .opt span small{display:block;color:var(--muted);font-size:13px}
-#viewer{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;z-index:10}
-#viewer[hidden]{display:none}
-.vbar{display:flex;gap:8px;align-items:center;padding:8px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:#f7f8f6}
-.vbar .grow{flex:1;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#frame{flex:1;border:0;width:100%}
 footer{text-align:center;font-size:12px;color:var(--muted);padding:0 0 24px}
 pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-radius:6px}
 
@@ -140,7 +135,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .delta.up{color:var(--good)}.delta.down{color:var(--bad)}
 .fold{padding:0}.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px 16px;min-height:52px}.fold>summary::-webkit-details-marker{display:none}
 .fold>summary b{flex:none;font-size:15px}.fold>summary span{flex:1;min-width:0;text-align:right;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fold>summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.fold[open]>summary::after{transform:translateY(2px) rotate(225deg)}
-.fold>div{padding:0 16px 16px}.fold .drill{padding:0}.more{font-size:13px;font-weight:700;color:var(--muted);margin:18px 2px 8px}
+.fold>div{padding:0 16px 16px}.fold .drill{padding:0}
 .focus .cue{font-size:17px;font-weight:800;color:var(--brand);margin:10px 0 6px}.focus .drill p{font-size:13px}.focus .drill details{border-color:#f0d9b0}.focus .drill .steps{margin-bottom:10px}
 .tmore summary::after,.tpick summary::after{content:"▾";margin-left:6px;color:var(--muted)}.tmore[open] summary::after,.tpick[open] summary::after{content:"▴"}.task details.tmore{margin-top:6px}.task .tmore summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--brand2);min-height:32px;display:flex;align-items:center}
 .pts{list-style:none;margin:0;padding:0}
@@ -192,6 +187,23 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .welcome .step{display:flex;gap:8px;align-items:center;font-weight:800;margin:0 0 10px}.welcome .step i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--brand2);color:#fff;font-size:13px;display:grid;place-items:center;flex:none}
 .welcome .two{display:flex;gap:8px}.welcome .two .opt{flex:1;justify-content:center;margin:0}.welcome .lvp{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 8px}
 .welcome .court{width:100%;height:auto;display:block;margin:4px 0 8px;border-radius:10px;background:#2f7a4f}
+/* ───── 짧은 결과 화면 (2026-12-31) ───── */
+.clip{position:relative;display:block;width:100%;aspect-ratio:4/3;overflow:hidden;background:#1f2a24;border-radius:14px}
+.clip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.clip video,.bottom .clip video{position:absolute;max-width:none;border-radius:0;background:none;opacity:0;transition:opacity .25s}
+.best{position:relative;display:block;width:100%;padding:0;border:0;background:none;margin:0 0 12px;cursor:pointer;color:#fff;font:inherit;text-align:left}
+.best::after{content:"";position:absolute;inset:auto 0 0 0;height:45%;border-radius:0 0 14px 14px;background:linear-gradient(transparent,rgba(0,0,0,.62));pointer-events:none}
+.best .btag{position:absolute;left:12px;top:12px;background:var(--ball);color:var(--brand);font-weight:800;font-size:13px;border-radius:99px;padding:3px 11px;z-index:1}
+.best .bcap,.best .bkmh{position:absolute;bottom:10px;z-index:1;font-size:15px;font-weight:700}.best .bcap{left:14px}.best .bkmh{right:14px;font-size:13px}.best .bcap b,.best .bkmh b{font-size:26px;line-height:1.1}.best .bkmh b{color:var(--ball)}
+@media (prefers-reduced-motion:no-preference){.best .bkmh.on b{display:inline-block;animation:pop .35s}}
+.focus .t{font-size:22px;line-height:1.3;word-break:keep-all}.focus p+.coachbtn,.focus .t+.coachbtn{margin:14px 0 0}.focus .coachbtn{width:100%;display:block;font-size:17px;min-height:52px}
+.focus details.steps{border:0;padding:0}.focus:has(details.steps:not([open])){padding-bottom:6px}.focus details.steps>summary{color:var(--muted);font-weight:600;padding:12px 0 8px}.focus .drill .steps{margin:0}
+.task+.task{padding-top:12px;border-top:1px solid var(--line)}
+.strip .hscroll{margin:10px -16px 10px;padding:2px 16px 8px;scroll-padding:0 16px;scrollbar-width:none}.strip .hscroll::-webkit-scrollbar{display:none}.strip .shotc{width:112px;position:relative}.strip .shotc img,.strip .shotc .noimg{width:112px;height:112px}.strip .shotc div{padding:7px 8px 8px;line-height:1.3}.strip .shotc b{display:block;font-size:20px;line-height:1.1}.strip .shotc span{font-size:12px;color:var(--muted)}
+.strip .shotc.sc-g b{color:var(--good)}.strip .shotc.sc-m b{color:var(--warn)}.strip .shotc.sc-r b{color:var(--bad)}
+.won .btn{width:100%;margin-top:6px}.airc{padding-bottom:4px}.airc .tiles{margin-bottom:10px}.airc .tile{border:0;padding:0}.tile .v.sp{font-size:18px;line-height:33px}.pts .tip{color:var(--brand);font-size:15px;font-weight:600}.task .delta{margin-left:0}.tpick summary{font-size:14px;color:var(--muted)}
+#shotSheet.fixing>.pts,#shotSheet.fixing>.chips,#shotSheet.fixing>#shotCoach,#shotSheet.fixing>.mini:not(#shotFix){display:none}
+.mini{border-top:1px solid var(--line)}.mini>summary::after{content:"▾";margin-left:6px}.mini[open]>summary::after{content:"▴"}.mini>summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);min-height:44px;display:flex;align-items:center}
+.fxdot{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:3px solid var(--ball);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}.fxdot[hidden]{display:none}
 /* ───── 성장 (2026-12-22) ───── */
 .goal .grow{flex:1;min-width:0}.goal small{display:block}.goal .gp b{display:inline}
 .stage{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:8px 0 4px}.stage i{font-style:normal;border-top:6px solid #e1e6df;padding-top:3px;text-align:center}.stage i.on{border-color:var(--brand2)}
@@ -215,7 +227,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .coach{z-index:11;background:#0d1612;color:#eef3ef}
 .coach .sbar{background:rgba(13,22,18,.94);border-bottom-color:#22302a;color:#eef3ef}
 .coach .btn{background:#1b2a23;border-color:#2c3d35;color:#eef3ef}.coach .btn.on{background:var(--ball);border-color:var(--ball);color:var(--brand)}
-.coachbtn{margin:0 0 12px!important}
+
 .cclips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px}
 .chipb{flex:none;border:1px solid #2c3d35;background:#1b2a23;color:#cfe0d6;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px}.chipb.on{background:var(--ball);color:var(--brand);border-color:var(--ball);font-weight:700}
 .cstage{position:relative;background:#000;width:100%;aspect-ratio:16/9;max-height:62vh;overflow:hidden}
@@ -256,9 +268,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .grad{margin-top:12px;padding:12px 14px;border-radius:12px;background:#ecfccb;border:1px solid #bef264;display:flex;flex-direction:column;gap:6px}.grad span{font-size:14px;color:#3f6212}
 .tpick{margin-top:12px}.tpick summary{font-weight:700;cursor:pointer;min-height:40px;display:flex;align-items:center}.tpick label{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.06)}
 .tpick label span{flex:1}.tpick em{font-style:normal;font-size:13px;color:var(--mute,#6b7280)}.tpick input{width:18px;height:18px}.tpick .btn{margin-top:10px}
-.kinds{list-style:none;margin:6px 0 0;padding:0}.kinds li{display:grid;grid-template-columns:5.5em 1fr 3.2em 3.6em;align-items:center;gap:8px;padding:6px 0}
-.kinds .bar{height:8px;background:rgba(0,0,0,.08);border-radius:99px;overflow:hidden}.kinds .bar i{display:block;height:100%;background:currentColor;border-radius:99px}
-.kinds b{text-align:right}.kinds em{font-style:normal;font-size:12px;color:var(--mute,#6b7280);text-align:right}
 .coach .sc-g{color:#4ade80}.coach .sc-m{color:#fbbf24}.coach .sc-r{color:#f87171}
 /* ───── 샷 골라 보기 ───── */
 .reelbtn{width:100%;margin:8px 0 12px;min-height:48px}
@@ -286,7 +295,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:2px 0 4px}.legend span{display:inline-flex;align-items:center;gap:5px}.chart .legend svg{width:24px;height:10px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:#fff;vertical-align:middle}.seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--muted);padding:7px 14px;cursor:pointer}.seg button.on{background:var(--brand2);color:#fff}
 .moderow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 2px 10px;font-size:14px;color:var(--muted)}.modehint{margin:-4px 2px 10px}
-.gap{border-left:4px solid var(--warn)}.gapv{margin-top:4px;font-size:15px}.gapv b{font-size:19px}
+.gapv{margin-top:4px;font-size:15px}.gapv b{font-size:19px}
 .pg{width:100%;border-collapse:collapse;font-size:14px}.pg th,.pg td{padding:7px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}.pg thead th{border-top:0;color:var(--muted);font-weight:600;font-size:12px}.pg tbody th{text-align:left;font-weight:600;white-space:normal}.pg .on td:last-child{color:var(--warn);font-weight:800}
 .chart h3{margin:0;font-size:14px}
 .chart .note{font-size:12px;color:var(--muted);min-height:1.3em}
@@ -418,7 +427,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
       <li><b>결과 보기</b>
         <ul>
           <li><b>점수</b>와 <b>이번 주 고칠 1가지</b>를 먼저 보세요</li>
-          <li><b>▶ 코칭 받으며 영상 보기</b>를 누르면 영상을 보면서 샷마다 코칭을 들을 수 있어요 (🔊로 음성 끄기·켜기)</li>
+          <li><b>▶ 코칭 영상 보기</b>를 누르면 영상을 보면서 샷마다 코칭을 들을 수 있어요 (🔊로 음성 끄기·켜기)</li>
           <li>홈의 <b>오늘의 훈련</b>을 하고 버튼을 누르면 쌓이고, 이틀마다 다음 단계 훈련이 나와요</li>
           <li>과제마다 <b>시작 → 감 잡기 → 절반 성공 → 목표 도달 → 몸에 익음</b> 5단계로 올라가요. <b>기록</b> 탭에서 처음과 지금을 비교해 보세요</li>
           <li>샷 사진을 누르면 그 샷만 느린 영상으로 다시 볼 수 있어요</li>
@@ -429,7 +438,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
         </ul></li>
       <li><b>점수가 이상하면</b>
         <ul>
-          <li>결과 맨 아래 '자세히 보기'에서 공 맞힌 장면이나 샷 종류를 고칠 수 있어요. 고치면 점수에 바로 반영돼요</li>
+          <li>샷 사진을 누르고 '판정이 틀렸어요'에서 공 맞은 순간이나 샷 종류를 고칠 수 있어요. 고치면 점수에 바로 반영돼요</li>
         </ul></li>
     </ol>
   </div>
@@ -475,13 +484,13 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
     <button class="btn" id="clearFix">모두 지우기</button>
     <h3>판정 정확도 (내가 확인한 샷)</h3>
     <p class="muted" id="labInfo" style="margin:0 0 8px"></p>
-    <p class="hint" style="margin:0 0 8px">결과 화면의 '공이 어디로 갔나요?'나, 샷을 눌러 나오는 '판정이 맞나요?'에 답하면 여기에 쌓여요. 30구쯤 모이면 기준을 다시 잡을 수 있어요.</p>
+    <p class="hint" style="margin:0 0 8px">결과 화면의 '공이 어디로 갔나요?'나, 샷을 눌러 나오는 '판정이 틀렸어요'에 답하면 여기에 쌓여요. 30구쯤 모이면 기준을 다시 잡을 수 있어요.</p>
     <p class="hint" style="margin:0 0 8px">답은 이 폰에만 저장돼요. 개발자에게 알려 주려면 '정답 파일 보내기'로 카카오톡 나에게·구글 드라이브·메일로 보내세요.</p>
     <button class="btn" id="labCsv">정답 파일 보내기</button>
   </div></details>
 </section>
 </main>
-<footer><span id="ver">버전 ccd177e7</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 04be658b</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -542,10 +551,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div id="installHow"></div>
 </div>
 <div class="toast" id="toast" hidden></div>
-<div id="viewer" hidden>
-  <div class="vbar"><button class="btn sm" id="vBack">← 돌아가기</button><span class="grow" id="vTitle"></span><button class="btn sm" id="vSave">저장</button></div>
-  <iframe id="frame" title="분석 리포트"></iframe>
-</div>
-<script type="module" src="app.js?v=ccd177e7"></script>
+<script type="module" src="app.js?v=04be658b"></script>
 </body>
 </html>

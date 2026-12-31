@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=ccd177e7";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=ccd177e7";
+import { clocks } from "./flight.js?v=04be658b";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=04be658b";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -66,6 +66,7 @@ export function makeEntry(sess) {
     yaw: median(S.yaw),
     ...(MODES[md0.mode] ? { mode: md0.mode, modeBy: md0.modeBy || "video" } : {}),
     cks: (() => { const k = sess.items.map(x => x.ck).filter(Boolean); return k.length ? k : (old && old.cks) || []; })(),  // 어느 영상(랠리)이 들었는지 → 같은 영상을 두 번 세지 않게
+    pro: S.pro || (old && old.pro) || [],  // 선수와 비교 (기록 탭)
     ck: checksOf(S), lost: S.lost || null,  // lost = 과제 항목마다 잃은 점수의 합 (첫 과제 고르기)
   };
 }
@@ -220,9 +221,9 @@ function growTxt(s0, short = false, m = s0.mode) {  // m = 연습·게임 중 �
   const t = `${w}처음 ${s.first.pct}% → 지금 ${s.now.pct}%`;
   return s.cmp === "up" ? `<span class="gr up">▲ ${t} · 확실히 늘었어요</span>` : s.cmp === "down" ? `<span class="gr down">▼ ${t} · 요즘 잠깐 흔들려요. 훈련 1단계로 돌아가 봐요</span>` : s.cmp === "up?" ? `<span class="gr up">↗ ${t} · 늘고 있는 것 같아요</span>` : s.cmp === "down?" ? `<span class="gr">↘ ${t} · 조금 내려간 것 같아요</span>` : `<span class="gr">${t} · 아직 비슷해요${short ? "" : ". 샷이 더 모이면 분명해져요"}</span>`;
 }
-const D_KEY = "tennis-drills";
+const D_KEY = "tennis-drills", B_KEY = "tennis-basis";
 const drills = () => { try { return JSON.parse(localStorage.getItem(D_KEY) || "{}"); } catch (e) { return {}; } };
-export const saveDrills = (d) => { if (d) store(D_KEY, d); };
+export const saveDrills = (d, basis) => { if (d) store(D_KEY, d); if (basis) store(B_KEY, basis); };  // basis = 평가 기준의 근거 (기록 탭 '선수와 비교')
 // 집중할 것 하나: 그 분석에서 과제가 목표 미만이면 그 과제의 훈련, 넘었으면 점수를 가장 많이 잃는 것. 결과 화면 '고칠 1가지'와 홈 '오늘의 훈련'이 같이 씀
 function focusOf(e, cur) {
   const ck = ckOf(e), task = cur.find(id => ck[id].pct != null && ck[id].pct < GOAL);
@@ -244,7 +245,7 @@ export function renderHomeTasks() {
   const st = taskState(), cur = st.cur;
   const H = growHistory(); saveStars(H); const last = st.done.length ? st.done[st.done.length - 1] : null;
   const goal = (id, k) => { const s = skillOf(id, H);
-    return `<div class="goal"><div class="no">${k + 1}</div><div class="grow"><b>${esc(TASKS[id].label)}</b>${s.n ? `${k ? "" : stageBar(s)}<small class="gp">${nowTxt(s)}</small><small>${growTxt(s)}</small>` : `<small>${esc(TASKS[id].desc)}</small>`}${gradRow(id, H)}${starRow(id, H)}</div></div>`; };
+    return `<div class="goal"><div class="no">${k + 1}</div><div class="grow"><b>${esc(TASKS[id].label)}</b>${s.n ? `${k ? "" : stageBar(s)}<small class="gp">${nowTxt(s)}</small>${/up|down$/.test(s.cmp || "") ? `<small>${growTxt(s, true)}</small>` : ""}` : `<small>${esc(TASKS[id].desc)}</small>`}${gradRow(id, H)}${starRow(id, H)}</div></div>`; };
   const more = st.done.map(d => d.id).filter(id => TASKS[id] && !cur.includes(id) && !hasStar(id, H)).slice(-1)[0];  // 졸업했지만 게임 별이 없는 과제(가장 최근 하나)
   box.innerHTML = (last && last.auto && H.length && last.date >= H[H.length - 1].date ? `<p class="hint" style="margin:0 0 6px">🎓 ${esc(labelOf(last.id))} 졸업! 다음 과제로 바꿨어요.${last.note ? " " + esc(last.note) + "." : ""}</p>` : "")
     + (cur.length ? cur.map(goal).join("") + (st.trial ? `<p class="hint" style="margin:6px 0 0">아직 ${st.trial}구만 보고 고른 과제예요. ${FIRST_N}구가 모이면 확실히 정해져요.</p>` : "")
@@ -298,8 +299,8 @@ const hasStar = (id, H) => !!starOf(id, H, ckOf, stars0()[id]).got;
 const boxes = (r) => `<span class="bx" aria-hidden="true">${Array.from({ length: r.of }, (_, i) => `<i class="${i < r.k ? "on" : ""}"></i>`).join("")}</span>`;
 function gradRow(id, H) {
   const g = gradOf(id, H, ckOf), w = MODES[g.mode], left = g.of - g.k, done = isDone(id) || g.met;
-  const t = done ? "✓ 받았어요" : g.k === g.of ? `${g.more}구만 더 치면 졸업!` : left === 1 ? `${w}에서 한 번만 더!` : g.k ? `${w} ${left}번 남았어요` : g.last ? `지난 ${w} ${g.last.pct}% · ${GOAL}%면 한 칸` : `${w}에서 ${GOAL}%를 넘을 때마다 한 칸씩 차요`;
-  return `<div class="star${done ? " got" : ""}"><b>🎓 졸업</b>${done ? "" : boxes(g)}<span>${t}${!done && g.short ? ` · 이번에는 ${g.short}구뿐이라 아직 안 셌어요(하루 ${MIN_N}구부터)` : ""}</span></div>`;
+  const t = done ? "✓ 받았어요" : g.k === g.of ? `${g.more}구만 더 치면 졸업!` : left === 1 ? `${w}에서 한 번만 더!` : g.k ? `${w} ${left}번 남았어요` : g.last ? `지난 ${w} ${g.last.pct}% · ${GOAL}%면 한 칸` : `${GOAL}%를 넘으면 한 칸`;
+  return `<div class="star${done ? " got" : ""}"><b>🎓 졸업</b>${done ? "" : boxes(g)}<span>${t}${!done && g.short ? ` · 이번 ${g.short}구는 적어서 안 셌어요(${MIN_N}구부터)` : ""}</span></div>`;
 }
 function starRow(id, H) {
   const s = starOf(id, H, ckOf, stars0()[id]);
@@ -340,27 +341,24 @@ function delta(c, before, lab = "지난번") {
   const r = cmpRate(before, c);
   return r === "up" ? `<span class="delta up">▲ ${lab} ${before.pct}%</span>` : r === "down" ? `<span class="delta down">▼ ${lab} ${before.pct}%</span>` : r === "same" ? `<span class="delta">${lab}(${before.pct}%)과 비슷</span>` : r === "none" ? "" : `<span class="delta">${lab} ${before.pct}%</span>`;  // up?·down? = 숫자만
 }
-function taskCard(no, id, c, sub, prev, naTxt, rows, s, lab) {
-  const pct = c.pct, st = pct == null ? "na" : pct >= GOAL ? "ok" : "no", label = TASKS[id].label;
-  const badge = st === "ok" ? `<span class="badge ok">✓ 목표 넘음</span>` : st === "no" ? `<span class="badge go">연습 중</span>` : `<span class="badge na">– 판정 못 함</span>`;
-  return `<div class="task"><div class="head"><span class="lab">${no} ${esc(label)}</span>${badge}</div>
-    <div class="head"><span class="v">${pct == null ? "–" : pct + "%"}${prev ? delta(c, prev, lab) : ""}</span><span class="sub">목표 ${GOAL}%</span></div>
+function taskCard(id, c, prev, naTxt, rows, lab) {
+  const pct = c.pct, label = TASKS[id].label;
+  return `<div class="task"><div class="head"><span class="lab">${esc(label)}</span><span class="v">${pct == null ? "–" : pct + "%"}</span></div>
     <div class="tbar" role="img" aria-label="${esc(label)} ${pct == null ? "판정 못 함" : pct + "%"}, 목표 ${GOAL}%"><i style="width:${pct || 0}%"></i><span class="goal" style="left:${GOAL}%"></span></div>
-    <div class="sub">${pct == null ? esc(naTxt) : esc(sub)}</div>${rows}${s.n ? `<details class="tmore" data-fold="t-${id}"><summary>단계와 성장</summary>${stageBar(s)}<div class="sub">${growTxt(s)}</div></details>` : ""}</div>`;
+    ${pct == null ? `<div class="sub">${esc(naTxt)}</div>` : prev ? `<div class="sub">${delta(c, prev, lab)}</div>` : ""}${rows}</div>`;
 }
 // 거리가 뛰어가서 친 공에서 확실히 떨어질 때만 (growth.js runGap)
 const runHTML = (r) => `<div class="runrow"><b>뛰어가서 친 공에서 떨어져요</b><div class="gapv">안 뛴 공 <b>${r.stay.pct}%</b> → 뛰어가서 <b>${r.run.pct}%</b></div><p class="hint" style="margin:4px 0 0">공 앞에서 잔걸음으로 먼저 멈춘 다음에 쳐 봐요.</p></div>`;
 const img = (src, alt) => src ? `<img src="${src}" alt="${esc(alt)}" loading="lazy">` : `<div class="noimg"></div>`;
 
 // ---------- 결과 화면 ----------
-// 순서 (2026-12-25, 사용자 '결과 화면 먼저 보이게'): 점수 → 새로 이룬 것 → 고칠 1가지 + 그 훈련 → 과제 → 베스트·아쉬운 샷 → 공유. 나머지는 접힌 칸(fold)에 한 줄 요약만 보임. 펼친 칸은 다시 그려도 그대로.
 const fold = (id, title, sub, body) => body ? `<details class="card fold" data-fold="${id}"><summary><b>${esc(title)}</b><span>${esc(sub)}</span></summary><div>${body}</div></details>` : "";
 // sess = { key, title, date, items(점수 낸 영상, 리포트 순서), summary, prev }
-// hooks = { openDetail(ci), openAll(), shotImg(ci, i), play(videoEl, ci, i), coach(ci?, i?) }
+// hooks = { refresh(), hasVideo(ci), shotImg(ci, i), play(videoEl, ci, i), coach(ci?, i?), reel() }
 export function renderSession(sess, hooks) {
   sessNow = sess;
   const S = sess.summary, P = sess.prev;
-  saveDrills(S.drills);
+  saveDrills(S.drills, S.basis);
   const ck = checksOf(S);
   let st = taskState();
   if (!st.cur.length || st.trial) {
@@ -368,7 +366,7 @@ export function renderSession(sess, hooks) {
     if (f.ids.length) {
       const set = f.ids.join() !== old.join();
       st = { ...st, cur: f.ids, trial: f.n != null && f.n < FIRST_N ? Math.max(1, f.n) : undefined }; setTaskState(st);
-      sess.firstPick = st.trial ? `아직 포핸드·백핸드 ${f.n}구만 보고 고른 첫 과제예요. ${FIRST_N}구가 모일 때까지는 더 맞는 과제로 바뀔 수 있어요.` : f.n != null ? `지금까지 친 포핸드·백핸드 ${f.n}구에서 점수를 가장 많이 잃은 항목이에요.` : "내 단계에서 가장 먼저 익힐 항목이에요.";
+      sess.firstPick = st.trial ? `아직 ${f.n}구만 보고 고른 과제예요. 샷이 모이면 바뀔 수 있어요.` : f.n != null ? `지금까지 ${f.n}구에서 점수를 가장 많이 잃은 항목이에요.` : "내 단계에서 가장 먼저 익힐 항목이에요.";
       if (old.length && set) sess.firstPick = `샷이 더 모여서 과제를 다시 골랐어요. ${sess.firstPick}`;
     }
   }
@@ -392,89 +390,67 @@ export function renderSession(sess, hooks) {
   const { task: ft, id: fid } = focusOf(makeEntry(sess), st.cur);
   const top = ft ? { ...((S.drills || {})[fid] || {}), id: fid, task: ft, ...(S.top.find(d => d.id === fid) || {}) } : S.top[0];
   sess.focus = top || null; sess.won = null;
-  const plan = [top, ...S.top.filter(d => !top || d.id !== top.id)].filter(d => d && d.steps).slice(0, 2);
-  const badOf = (id) => (S.bads.find(b => b.id === id) || { t: [] }).t[0], skNow = ft ? skillOf(ft, H) : null;
   const RANK = ["🎓", "🌟", "🎯", "⭐", "🏅", "🌿", "🌱"], rk = (m) => (RANK.indexOf(m.icon) + 1) || 9, got0 = H.length < H0.length ? achievements(once(H0.slice(0, -1))).filter(m => m.key !== sess.key) : [];  // got0 = 겹치는 앞 기록에서 이미 이룬 것
   const fresh = achievements(H).filter(m => m.key === sess.key && !got0.some(q => q.icon === m.icon && q.t === m.t)).sort((a, b) => rk(a) - rk(b));  // 큰 성취부터
   const vs = P ? cmpAvg(P, H[H.length - 1]) : "none";
-  // 연습·게임 (2026-12-26): 비교는 같은 종류끼리. gap = 게임에서 확실히 더 안 되는 것 하나
-  const mi = modeInfo(H[H.length - 1]), HB = comparable(H), two = bothModes(HB), last = two ? `지난 ${MODES[mi.mode]}` : "지난번", gap = two ? gaps(["space", "finish", "knee", "head"].map(id => skillOf(id, H)))[0] : null;
-  const e0 = H[H.length - 1], other = !P && HB.some(e => e !== e0 && modeOf(e) === mi.mode && placeOf(e) !== placeOf(e0)), only = two && !P && HB.length > 1;  // other = 같은 종류는 있는데 찍은 자리가 다름, only = 이 종류로는 처음
-  const RG = runGap(H, ckOf), inGap = RG && gap && gap.id === "space";  // 게임 카드에 같이 쓰거나, 거리 과제 카드에
+  // 연습·게임 (2026-12-26): 비교는 같은 종류끼리
+  const mi = modeInfo(H[H.length - 1]), HB = comparable(H), two = bothModes(HB), last = two ? `지난 ${MODES[mi.mode]}` : "지난번";
+  const e0 = H[H.length - 1], other = !P && HB.some(e => e !== e0 && modeOf(e) === mi.mode && placeOf(e) !== placeOf(e0));  // other = 같은 종류는 있는데 찍은 자리가 다름, only = 이 종류로는 처음
   const bright = fresh.length ? null : brightOf(e0, P, ckOf);  // 새로 이룬 것이 없는 날에도 좋아진 점 하나
-  const bh = S.bhSpacing, midN = (id) => (id === "bhSpace" ? bh.mid : id === "space" ? S.spacing.mid : 0) || 0;  // '애매함'이라 뺀 샷
+  const bh = S.bhSpacing;
   const t2na = bh.mid && !bh.n ? `백핸드 ${bh.mid}구의 거리가 가까움과 알맞음 사이라 이번에는 정하지 않았어요` : bh.total ? `이번 영상에서는 백핸드 거리를 못 봤어요 (옆에서 찍혔거나 공이 안 보였어요)` : "이번 영상에는 백핸드가 없었어요";
   const scored = S.shots.filter(x => x.score != null).sort((a, b) => b.score - a.score);
-  const best = scored[0], worst = scored.length > 1 ? scored[scored.length - 1] : null;
-  const card = (x, cap, good = false) => `<button class="shotc" data-shot="${x.ci}:${x.i}">${img(hooks.shotImg(x.ci, x.i), x.kind)}<div>${cap ? `<div class="cap">${cap}</div>` : ""}<b class="${clsOf(x.score)}">${x.score == null ? "–" : x.score + "점"}</b> ${esc(x.kind)}<br><span class="s">${esc((x.fb.find(f => f.type === (good ? "g" : "r")) || x.fb.find(f => f.type === (good ? "r" : "g")) || x.fb[0] || {}).title || "")}</span></div></button>`;
-  const ptList = (arr, cls, ic) => arr.length ? `<ul class="pts">${arr.slice(0, 3).map(x => `<li><span class="ic ${cls}">${ic}</span><div><b>${esc(x.t[0])}</b><span>${x.d}구 중 ${x.n}구 · ${esc(x.t[1])}</span></div></li>`).join("")}</ul>` : `<p class="hint">아직 없어요.</p>`;
-  const drillHTML = (d, k) => {  // k = 0은 '고칠 1가지' 칸 안에, 1은 접힌 칸 안에 넣음
-    const done = didToday(d.id), wk = weekPractice().filter(p => p.id === d.id).length;
-    const steps = `<p class="muted" style="margin:0 0 6px">${esc(d.why)}</p>${d.steps.map(([ti, l], j) => `<details${!k && j === stepNow(d.id, d.steps.length, d.task, H) ? " open" : ""}><summary>${esc(ti)}</summary><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></details>`).join("")}
-      ${d.pass ? `<div class="pass">${esc(d.pass)}</div>` : ""}`;
-    return `<div class="drill"><div class="cue">${esc(d.cue)}</div>
-      ${k ? steps : `<details class="steps" data-fold="drill"><summary>훈련 방법 보기</summary>${steps}</details>`}
-      <button class="btn${done ? "" : " pri"}" data-practice="${d.id}" data-title="${esc(d.title)}" style="width:100%;margin-top:10px">${done ? "✓ 오늘 했어요 (다시 누르면 취소)" : "오늘 이 훈련 했어요"}</button>
-      <p class="hint" style="margin:6px 0 0">최근 7일 ${wk}회 기록 · 기록은 '기록' 탭에 쌓여요</p></div>`;
-  };
-  const multi = sess.items.length > 1;
+  // 결과 화면 (2026-12-31, 사용자 '글은 줄이고 직관적이고 재미있게'): 점수 → 새로 이룬 것 → 베스트 샷 영상 → 고칠 1가지 → 과제 → 친 공 → 샷 사진 줄 → 공유.
+  //  뺀 것: 자세한 리포트 페이지, 잘한 점·고칠 점 목록, 종류별 점수, 그다음 훈련. 연습·게임 비교와 선수와 비교는 기록 탭에.
+  const best = [...scored].sort((a, b) => b.score - a.score || (b.m.air ? b.m.air.kmh : 0) - (a.m.air ? a.m.air.kmh : 0))[0];
+  const card = (x) => `<button class="shotc ${clsOf(x.score)}" data-shot="${x.ci}:${x.i}" aria-label="${esc(x.kind)} ${x.score == null ? "점수 없음" : x.score + "점"}">${img(hooks.shotImg(x.ci, x.i), x.kind)}<div><b>${x.score == null ? "–" : x.score}</b><span>${esc(x.kind)}${x.m.air ? `<br>${x.m.air.kmh}km/h` : ""}</span></div></button>`;
+  const steps = (d) => { const done = didToday(d.id); return `<div class="drill"><details class="steps" data-fold="drill"><summary>훈련 방법</summary>${d.steps.map(([ti, l], j) => `<details${j === stepNow(d.id, d.steps.length, d.task, H) ? " open" : ""}><summary>${esc(ti)}</summary><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></details>`).join("")}
+      <button class="btn${done ? "" : " pri"}" data-practice="${d.id}" data-title="${esc(d.title)}" style="width:100%;margin-top:10px">${done ? "✓ 오늘 했어요 (다시 누르면 취소)" : "오늘 이 훈련 했어요"}</button></details></div>`; };
+  const off = offShots(sess);
   sess.won = fresh.find(m => /[🎓🌟🎯⭐🏅🌿]/u.test(m.icon)) || null;  // 공유 카드에 넣을 성취
   const brag = bragLine(S, fresh, vs, P, st, ck);
   const was = $("sessBody").dataset.key === sess.key ? new Set([...$("sessBody").querySelectorAll("details[data-fold][open]")].map(d => d.dataset.fold)) : new Set();  // 같은 결과를 다시 그릴 때 펼친 칸 그대로
-  const A = S.air || [], airN = (r) => A.reduce((a, k) => a + (k.res[r] || 0), 0), airOut = airN("net") + airN("long") + airN("wide");
   $("sessBody").dataset.key = sess.key;
   $("sessBody").innerHTML = `
     <div class="hero">${ring(S.avg)}<div><span class="pill">${esc(S.grade || "점수 없음")}</span><h2>${esc(sess.titleShort || "오늘의 스윙")}</h2>
-      <p>${md(sess.date)} · ${multi ? `영상 ${sess.items.length}개 · ` : ""}샷 ${S.nShots}개 (점수 ${S.nScored}구)${vs === "up" ? `<br>▲ ${last} ${P.avg}점보다 올랐어요` : vs === "down" ? `<br>${last} ${P.avg}점보다 낮아요` : vs === "same" ? `<br>${last} ${P.avg}점과 비슷해요` : vs === "none" ? "" : `<br>${last} ${P.avg}점 → 이번 ${S.avg}점`}</p></div></div>
+      <p>${md(sess.date)} · 샷 ${S.nShots}개${vs === "up" ? `<br>▲ ${last} ${P.avg}점보다 올랐어요` : vs === "down" ? `<br>${last} ${P.avg}점보다 낮아요` : vs === "same" ? `<br>${last} ${P.avg}점과 비슷해요` : vs === "none" ? "" : `<br>${last} ${P.avg}점 → 이번 ${S.avg}점`}</p></div></div>
     <div class="moderow"><span>${mi.sure ? "이 영상은" : "연습인가요, 게임인가요?"}</span>${modeBtns(sess.key, mi.mode)}</div>
-    ${other ? `<p class="hint modehint">지난 기록과 찍은 자리가 달라서 비교하지 않았어요. 같은 자리에서 찍으면 비교해 드려요.</p>` : only ? `<p class="hint modehint">${MODES[mi.mode]} 영상은 처음이라 다음 ${MODES[mi.mode]} 영상부터 비교해 드려요.</p>` : mi.sure ? "" : `<p class="hint modehint">연습은 연습끼리, 게임은 게임끼리 비교해요.</p>`}
-    ${fresh.length ? `<div class="card won"><div class="eyebrow">이번에 새로 이룬 것</div>${fresh.slice(0, 3).map(mileHTML).join("")}${fresh.length > 3 ? `<p class="hint" style="margin:4px 0 0">${fresh.length - 3}개 더 이뤘어요. 기록 탭 '이룬 것'에 모아 뒀어요.</p>` : ""}</div>` : ""}
-    ${bright ? `<div class="bright"><b>${bright.before != null ? "▲ 좋아진 점" : "✓ 오늘 가장 잘 된 것"}</b><span>${esc(TASKS[bright.id].label)} ${bright.before != null ? `${bright.before}% → ${bright.pct}%${bright.sure ? "" : " · 늘고 있는 것 같아요"}` : `${bright.pct}% (${bright.n}구 중 ${bright.ok}구)`}</span></div>` : ""}
-    <button class="btn pri coachbtn" id="sCoach">▶ 코칭 받으며 영상 보기</button>
+    ${other ? `<p class="hint modehint">지난 기록과 찍은 자리가 달라서 비교하지 않았어요.</p>` : ""}
+    ${fresh.length ? `<div class="card won"><div class="eyebrow">이번에 새로 이룬 것</div>${fresh.slice(0, 3).map(mileHTML).join("")}${brag && sess.won ? `<button class="btn sm" id="sBrag">친구에게 자랑하기</button>` : ""}</div>` : ""}
+    ${bright ? `<div class="bright"><b>${bright.before != null ? "▲ 좋아진 점" : "✓ 오늘 가장 잘 된 것"}</b><span>${esc(TASKS[bright.id].label)} ${bright.before != null ? `${bright.before}% → ${bright.pct}%` : `${bright.pct}%`}</span></div>` : ""}
+    ${best && (hooks.hasVideo(best.ci) || hooks.shotImg(best.ci, best.i)) ? `<button class="best" data-shot="${best.ci}:${best.i}" aria-label="오늘의 베스트 샷 자세히">${clipHTML("bestVid", sess, best, hooks)}<span class="btag">오늘의 베스트</span><span class="bcap"><b>${best.score}점</b> ${esc(best.kind)}</span>${best.m.air ? `<span class="bkmh" id="bestKmh"><b>${best.m.air.kmh}</b> km/h</span>` : ""}</button>` : ""}
     ${sess.items.some(x => offPlayer(x.D)) ? `<p class="hint">선수가 아닌 곳을 비추는 장면이 있을 수 있어요. 홈에서 같은 영상을 다시 골라 '다시 분석'을 누르면 고쳐져요.</p>` : ""}
-    <button class="btn reelbtn" id="sReel">샷 골라 보기 · 하이라이트 저장</button>
-    ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.title)}</div><p>${badOf(top.id) || top.bad ? esc(badOf(top.id) || top.bad[0]) + ". " : ""}${skNow && skNow.next ? `지금 ${ck[ft].pct}%예요. ${skNow.next.k === 4 ? `연습에서 ${GOAL}%를 세 번 연속 넘기면 졸업이에요.` : `최근 30구에서 ${skNow.next.pct}%를 넘기면 '${skNow.next.name}' 단계예요.`}` : ""}${top.avg ? ` 고치면 샷 점수가 최대 ${Math.round(top.avg)}점 올라가요.` : ""}</p>${plan[0] && plan[0].id === top.id ? drillHTML(plan[0], 0) : ""}</div>`
-      : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요</div><p>지금 연습을 유지하고 다음 영상에서 다시 확인해요.</p></div>`}
-    ${gap ? `<div class="card gap"><div class="eyebrow">연습보다 게임에서 떨어지는 것</div><b>${esc(TASKS[gap.id].label)}</b><div class="gapv">연습 <b>${gap.prac.pct}%</b> → 게임 <b>${gap.game.pct}%</b></div><p class="hint" style="margin:4px 0 0">연습에서 하던 대로 게임에서도 이것 하나만 떠올려 봐요.</p>${inGap ? runHTML(RG) : ""}</div>` : ""}
-    <div class="card"><div class="eyebrow">과제 체크</div>
-    ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">${sess.firstPick} 아래 '과제 바꾸기'로 직접 고를 수도 있어요.</p>` : ""}
-    ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 이번 영상에는 판정할 수 있는 포핸드·백핸드가 부족했어요. 다음 영상을 분석하면 정해 드리거나, 아래에서 직접 골라요.</p>`}
-    <div class="tasks">
-      ${st.cur.map((id, k) => taskCard(NO[k], id, ck[id], `${TASKS[id].unit} ${ck[id].n}구 중 ${ck[id].ok}구가 ${TASKS[id].okTxt}${midN(id) ? ` · ${midN(id)}구는 거리가 애매해서 뺐어요` : ""}`, P ? ckOf(P)[id] : null,
-        id === "bhSpace" ? t2na : "이번 영상에서는 판정한 샷이 없어요", gradRow(id, H) + starRow(id, H) + (RG && !inGap && id === "space" ? runHTML(RG) : ""), skillOf(id, H), last)).join("")}
-    </div>
-    ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>${GRAD_N}번 연속, 합쳐 ${GRAD_SUM}구 넘게 ${GOAL}% 이상이에요. 이제 몸에 익었어요.${hasStar(g.from, H) ? " 게임 별도 이미 받았어요 🌟" : " 게임에서도 되면 🌟 게임 별을 받아요."}</span>
-      <span>${g.to ? `다음 과제를 <b>${esc(TASKS[g.to].label)}</b>(으)로 바꿨어요${ck[g.to].pct != null ? ` · 이번 ${ck[g.to].pct}%` : ""}. 홈 '지금 연습 과제'도 바뀌었어요.` : "남은 과제가 없어요. 지금 실력을 유지해요!"}</span></div>`).join("")}
+    ${top ? `<div class="focus"><div class="k">이번 주 고칠 1가지</div><div class="t">${esc(top.cue || top.title)}</div><p>${esc(top.title)}${ft ? ` · 지금 <b>${ck[ft].pct}%</b>, 목표 ${GOAL}%` : ""}</p>`
+      : `<div class="focus ok"><div class="k">이번 결과</div><div class="t">기준을 모두 넘었어요!</div>`}
+      <button class="btn pri coachbtn" id="sCoach">▶ 코칭 영상 보기</button>${top && top.steps ? steps(top) : ""}</div>
+    <div class="card"><div class="eyebrow">과제</div>
+    ${sess.firstPick ? `<p class="hint" style="margin:4px 0 8px">${sess.firstPick}</p>` : ""}
+    ${st.cur.length ? "" : `<p class="hint" style="margin:4px 0 8px">아직 과제가 없어요. 다음 영상을 분석하면 정해 드려요.</p>`}
+    <div class="tasks">${st.cur.map(id => taskCard(id, ck[id], P ? ckOf(P)[id] : null, id === "bhSpace" ? t2na : "이번에는 판정한 샷이 없어요", gradRow(id, H) + starRow(id, H), last)).join("")}</div>
+    ${(sess.gradAuto || []).map(g => `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[g.from].label)}</b><span>${GRAD_N}번 연속 ${GOAL}%를 넘었어요. 이제 몸에 익었어요.${hasStar(g.from, H) ? "" : " 게임에서도 되면 🌟 게임 별을 받아요."}</span>
+      <span>${g.to ? `다음 과제: <b>${esc(TASKS[g.to].label)}</b>${ck[g.to].pct != null ? ` · 이번 ${ck[g.to].pct}%` : ""}` : "남은 과제가 없어요. 지금 실력을 유지해요!"}</span></div>`).join("")}
     ${sess.gradUndo ? `<button class="btn sm" id="gradUndo" style="margin:4px 0 8px">졸업 되돌리기 (예전 과제 계속)</button>` : ""}
-    ${(latest ? [] : grads).map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>${GRAD_N}번 연속, 합쳐 ${GRAD_SUM}구 넘게 ${GOAL}% 이상이에요. 이제 몸에 익었어요.</span>
+    ${(latest ? [] : grads).map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>${GRAD_N}번 연속 ${GOAL}%를 넘었어요. 이제 몸에 익었어요.</span>
       ${nx ? `<button class="btn pri sm" data-grad="${id}:${nx}">다음 과제로: ${esc(TASKS[nx].label)}${ck[nx].pct != null ? ` (이번 ${ck[nx].pct}%)` : ""}</button>` : `<span>남은 과제가 없어요. 지금 실력을 유지해요!</span>`}</div>`; }).join("")}
-    <details class="tpick"${st.cur.length ? "" : " open"}><summary>${st.cur.length ? "과제 바꾸기" : "과제 직접 고르기"}</summary><p class="hint" style="margin:6px 0">집중할 과제를 1~2개 골라요. 이번 영상 달성률을 보고 낮은 것부터 고르면 좋아요. 샷의 '과제 미달' 표시는 다음 분석부터 바뀐 과제로 매겨요.</p>
+    <details class="tpick" data-fold="tpick"${st.cur.length ? "" : " open"}><summary>${st.cur.length ? "과제 바꾸기" : "과제 직접 고르기"}</summary><p class="hint" style="margin:6px 0">1~2개만 골라요.</p>
       ${Object.keys(TASKS).map(id => `<label><input type="checkbox" name="tsel" value="${id}"${st.cur.includes(id) ? " checked" : ""}><span>${esc(TASKS[id].label)}</span><em>${ck[id].pct == null ? "판정 못 함" : `이번 ${ck[id].pct}%`}${st.done.some(d => d.id === id) ? " · 졸업" : ""}</em></label>`).join("")}
       <button class="btn sm" id="tSave">이 과제로 정하기</button></details></div>
-    ${best ? `<div class="card"><div class="eyebrow">샷 하이라이트 · 눌러서 자세히</div><div class="duo">${card(best, "가장 잘한 샷", true)}${worst ? card(worst, "가장 아쉬운 샷") : ""}</div></div>` : ""}
-    ${brag ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들에게 공유해 볼까요?</span></div><button class="btn" id="sBrag">공유하기</button></div>` : ""}
-    <div class="more">더 보기</div>
-    ${fold("pts", "잘한 점 · 고칠 점", S.goods[0] ? "✓ " + S.goods[0].t[0] : "", `<div class="eyebrow">잘한 점</div>${ptList(S.goods, "g", "✓")}<div class="eyebrow" style="margin-top:12px">고칠 점</div>${ptList(S.bads, "r", "!")}`)}
-    ${fold("air", "친 공", A.length ? `${A.slice(0, 2).map(k => `${k.kind} 시속 ${k.kmh}km`).join(" · ")}${airOut ? ` · 네트·아웃 ${airOut}` : ""}` : "이번에는 안 나왔어요", airHTML(S, sess.items))}
-    ${fold("shots", "모든 샷", `${S.shots.length}개`, S.shots.length ? `<div class="hscroll">${S.shots.map(x => card(x)).join("")}</div>` : "")}
-    ${fold("kinds", "샷 종류별 점수", (S.kinds || []).filter(k => k.avg != null).slice(0, 3).map(k => `${k.kind} ${k.avg}`).join(" · "), S.kinds && S.kinds.length ? `<ul class="kinds">${S.kinds.map(k => `<li><span>${esc(k.kind)}</span><span class="bar"><i class="${clsOf(k.avg)}" style="width:${k.avg || 0}%"></i></span><b class="${clsOf(k.avg)}">${k.avg == null ? "–" : k.avg + "점"}</b><em>${k.scored}/${k.n}구</em></li>`).join("")}</ul>
-      <p class="hint" style="margin:6px 0 0">종류마다 보는 항목이 달라요. 서브는 토스 팔·트로피 자세·타점 높이·무릎·마무리, 슬라이스는 거리·높이·무릎을 봐요.</p>` : "")}
-    ${fold("pro", "선수와 비교", (S.pro || []).length ? `${S.pro.length}가지 항목` : "평가 기준", proHTML(S))}
-    ${plan.filter(d => !top || d.id !== top.id).slice(0, 1).map(d => fold("next", "그다음 훈련", d.title, drillHTML(d, 1))).join("")}
-    ${multi ? fold("clips", "영상별 리포트", `${sess.items.length}개`, `<ul class="list">${sess.items.map((x, ci) => `<li><div class="grow"><div class="t">${esc(x.label)} <span class="s">${esc(x.sub || "")}</span></div></div><button class="btn sm" data-detail="${ci}">리포트</button></li>`).join("")}</ul>`) : ""}
-    <button class="btn" id="sDetail" style="width:100%">자세히 보기 · 점수가 이상하면 고치기</button>
-    <p class="hint" style="margin-top:10px">점수 기준은 계속 다듬는 중이에요. 같은 자리에서 찍은 영상끼리 비교하면 가장 정확해요.</p>`;
+    ${(S.air || []).length ? `<div class="card airc">${airTiles(S)}<details class="mini" data-fold="air"><summary>종류별 속도와 구질</summary>${airHTML(S, sess.items)}</details></div>` : fold("air", "공 속도와 구질", "이번에는 안 나왔어요", airHTML(S, sess.items))}
+    ${S.shots.length ? `<div class="card strip"><div class="spread"><b>모든 샷</b><span class="hint">눌러서 보기</span></div><div class="hscroll">${S.shots.map(card).join("")}</div>
+      <button class="btn" id="sReel" style="width:100%">샷 골라 보기 · 하이라이트 저장</button></div>` : ""}
+    ${brag && !sess.won ? `<div class="brag"><div><b>${esc(brag)}</b><span>친구들에게 자랑해 볼까요?</span></div><button class="btn" id="sBrag">공유하기</button></div>` : ""}
+    ${off.length ? `<button class="btn sm" id="offBack">뺀 샷 ${off.length}개 다시 넣기</button>` : ""}`;
   const body = $("sessBody");
   body.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { setMode(sess.key, b.dataset.mode); const e = loadHistory().find(x => x.key === sess.key); sess.prev = e ? prevEntry(e) : null; renderHomeTasks(); renderSession(sess, hooks); });
   body.querySelectorAll("details[data-fold]").forEach(d => { if (was.has(d.dataset.fold)) d.open = true; });
+  if (best) playLoop($("bestVid"), sess, best, hooks, { onTime: (rel) => { const k = $("bestKmh"); if (k) k.classList.toggle("on", rel >= 0.05); } });
+  if ($("offBack")) $("offBack").onclick = () => { off.forEach(([v, i]) => editFix(v, i, d => { delete d.excl; })); hooks.refresh(); };
   if ($("airAsk")) $("airAsk").onclick = () => openAsk(S, hooks);
   body.querySelectorAll("[data-shot]").forEach(b => b.onclick = () => { const [ci, i] = b.dataset.shot.split(":").map(Number); openShot(S.shots.find(x => x.ci === ci && x.i === i), hooks); });
-  body.querySelectorAll("[data-detail]").forEach(b => b.onclick = () => hooks.openDetail(+b.dataset.detail));
   body.querySelectorAll("[data-practice]").forEach(b => b.onclick = () => { togglePractice(b.dataset.practice, b.dataset.title); renderHomeTasks(); renderSession(sess, hooks); });
-  $("sDetail").onclick = () => multi ? hooks.openAll() : hooks.openDetail(0);
   if (brag) $("sBrag").onclick = () => openShare(sess, hooks);
   $("sCoach").onclick = () => hooks.coach();
-  $("sReel").onclick = () => hooks.reel();
+  if ($("sReel")) $("sReel").onclick = () => hooks.reel();
   body.querySelectorAll("[data-grad]").forEach(b => b.onclick = () => {
     const [from, to] = b.dataset.grad.split(":"), s = taskState();
     s.done = s.done.filter(d => d.id !== from).concat([{ id: from, date: sess.date }]); s.cur = s.cur.map(id => id === from ? to : id);
@@ -513,13 +489,21 @@ export function airWhy(items) {
 const FPS_TIP = "1초에 담긴 장면이 적은 영상이라 일부 샷에서만 나와요. 메신저로 받은 영상이면 원본 화질로 다시 받아 보고, 찍을 때는 카메라를 60fps로 맞춰 주세요.";
 // 왜 안 나왔는지 물어볼 때 바로 알 수 있게 영상 크기·초당 장수를 같이 보여 줌
 const vidInfo = (items) => { const D = (items.find(x => x.D) || {}).D; return D ? ` (영상 ${D.W}×${D.H}, 1초 ${Math.round(D.fps)}장)` : ""; };
+// 친 공 세 칸: 가장 빠른 공 · 들어간 공 · 많이 친 구질
+function airTiles(S) {
+  const A = S.air || []; if (!A.length) return "";
+  const f = A.reduce((a, k) => k.max > a.max ? k : a), sum = (g) => A.reduce((a, k) => a + g(k), 0), good = sum(k => k.res.in || 0), all = good + sum(k => (k.res.net || 0) + (k.res.long || 0) + (k.res.wide || 0)), spin = ["탑스핀", "플랫", "슬라이스"].map(t => [t, sum(k => k.spin[t] || 0)]).sort((a, b) => b[1] - a[1])[0];
+  return `<div class="tiles"><div class="tile"><div class="l">가장 빠른 공</div><div class="v">${f.max}</div><div class="s">km/h · ${esc(f.kind)}</div></div>
+    <div class="tile"><div class="l">들어간 공</div><div class="v">${all ? Math.round(100 * good / all) + "%" : "–"}</div><div class="s">${all ? `${all}구 중 ${good}구` : "아직 몰라요"}</div></div>
+    ${spin[1] ? `<div class="tile"><div class="l">많이 친 구질</div><div class="v sp">${spin[0]}</div><div class="s">${spin[1]}구</div></div>` : ""}</div>`;
+}
 function airHTML(S, items) {
   const A = S.air || [], why = A.length ? "" : airWhy(items), all = A.reduce((a, k) => a + k.n, 0) >= S.shots.filter(x => x.kind !== "공 넘기기").length, tip = (A.length || why === AIR_UNSEEN) && !all && items.some(x => x.D && x.D.fps < 45) ? ` ${FPS_TIP}` : "";
   if (!A.length) return why ? `<p class="hint" style="margin:0">${why}${tip}${vidInfo(items)}</p>` : "";
   const SP = ["탑스핀", "플랫", "슬라이스"], RS = [["in", "들어감", "g"], ["net", "네트", "r"], ["long", "길게", "r"], ["wide", "옆으로", "r"]], unsure = A.reduce((a, k) => a + k.n - RS.reduce((b, r) => b + (k.res[r[0]] || 0), 0), 0);
   return `${A.map(k => `<div class="air"><div class="spread"><b>${esc(k.kind)}</b><span><b class="kmh">${k.kmh}</b> km/h <em>${k.n > 1 ? `최고 ${k.max} · ` : ""}${k.n}구</em></span></div>
       <div class="chips">${SP.filter(t => k.spin[t]).map(t => `<span>${t} ${k.spin[t]}</span>`).join("")}${RS.filter(r => k.res[r[0]]).map(r => `<span class="${r[2]}">${r[1]} ${k.res[r[0]]}</span>`).join("")}</div></div>`).join("")}
-    <p class="hint" style="margin:8px 0 0">속도는 친 직후 속도예요. 속도계로 잰 값이 아니라서 조금 다를 수 있어요. 네트에 걸리거나 나간 샷은 점수가 깎여요.${unsure ? ` ${unsure}구는 라인이나 네트에 아슬아슬해서 정하지 않았어요.` : ""}${tip}</p>${askHTML(S)}`;
+    <p class="hint" style="margin:8px 0 0">친 직후 속도예요. 속도계로 잰 값과 조금 다를 수 있어요.${unsure ? ` ${unsure}구는 아슬아슬해서 정하지 않았어요.` : ""}${tip}</p>${askHTML(S)}`;
 }
 
 // 선수와 비교 (2026-12-24): 값·선수 숫자는 리포트가 준 S.pro 그대로. 초록 띠 = 선수들 값, 점 = 나(중간값)
@@ -534,7 +518,7 @@ function proHTML(S) {
   const by = [...new Set(R.map(r => r.kind))];
   return `<div class="pro">
     ${by.map(k => `<h3>${esc(k)} <em>${Math.max(...R.filter(r => r.kind === k).map(r => r.n))}구의 중간값</em></h3><ul>${R.filter(r => r.kind === k).map(row).join("")}</ul>`).join("")}
-    ${R.length ? `<p class="hint" style="margin:8px 0 0">점 = 나, 초록 = 선수들. 선수만큼 해야 합격인 건 아니에요. 합격선은 더 낮고, 선수 값까지 가면 그 항목이 만점이에요.${R.some(r => r.near) ? " 거리는 클수록 좋은 게 아니라 선수와 비슷할수록 좋아요." : ""}</p>` : `<p class="hint">이번 영상에는 선수 값과 견줄 샷이 없었어요.</p>`}
+    ${R.length ? `<p class="hint" style="margin:8px 0 0">점 = 나, 초록 = 선수들. 선수만큼 해야 합격인 건 아니에요. 합격선은 더 낮고, 선수 값까지 가면 그 항목이 만점이에요.${R.some(r => r.near) ? " 거리는 클수록 좋은 게 아니라 선수와 비슷할수록 좋아요." : ""}</p>` : `<p class="hint">아직 선수 값과 견줄 샷이 없어요.</p>`}
     ${S.basis ? `<details><summary>평가 기준은 어디서 왔나요?</summary>${S.basis.map(([t, L]) => `<h3>${esc(t)}</h3><ul class="basis">${L.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ul>`).join("")}<p class="hint">선수 이름은 자료를 밝히려고 적었어요. 선수나 대회와 관계가 있는 앱은 아니에요.</p></details>` : ""}</div>`;
 }
 // ---------- 공이 어디로 갔나요? (2026-12-24, 네트·아웃 판정의 정답 모으기) ----------
@@ -546,7 +530,7 @@ const askable = (S) => S.shots.filter(x => x.video && x.m.air);
 const airTold = (x) => { const L = loadL()[`${x.video}|${x.i}`]; return L && L.air && Math.abs((L.contact ?? x.contact) - x.contact) <= 6 ? L.air.truth : null; };
 function askHTML(S) {
   const A = askable(S), n = A.filter(airTold).length; if (!A.length) return "";
-  return `<button class="btn" id="airAsk" style="width:100%;margin-top:10px">공이 어디로 갔는지 알려 주기${n ? ` (${n}/${A.length})` : ""}</button><p class="hint" style="margin:6px 0 0">앱이 본 결과가 맞는지 확인하는 데 써요. 틀렸으면 점수도 고쳐져요.</p>`;
+  return `<button class="btn" id="airAsk" style="width:100%;margin-top:10px">공이 어디로 갔는지 알려 주기${n ? ` (${n}/${A.length})` : ""}</button>`;
 }
 function setAir(x, v) {  // 돌려주는 값: 점수가 바뀌는지
   const key = `${x.video}|${x.i}`, a = x.m.air, auto = a.auto || null, r2 = (q) => q == null ? "" : Math.round(q * 100) / 100;
@@ -598,22 +582,89 @@ function bragLine(S, fresh, vs, P, st, ck) {
   return null;
 }
 
+// ---------- 짧은 영상 (2026-12-31): 샷 하나를 선수 쪽으로 당겨서 되풀이. 맞는 순간만 느리게. 영상이 없으면 사진 ----------
+const itemOf = (sess, x) => sess.items[x.ci];
+function clipHTML(id, sess, x, hooks) {
+  const D = itemOf(sess, x).D, s = D.shots[x.i], src = hooks.shotImg(x.ci, x.i), A = 4 / 3, [x0, y0, side] = s.box || [0, 0, D.H];
+  if (!src && !hooks.hasVideo(x.ci)) return "";
+  // 사진을 자른 네모(선수 둘레)의 높이가 칸 높이에 꽉 차게, 영상 밖은 안 보이게. 값은 칸 크기에 대한 비율
+  const k = Math.max(1 / side, 1 / D.H, A / D.W), w = D.W * k / A, h = D.H * k, lim = (v, a) => Math.max(1 - a, Math.min(0, v));
+  const l = lim(0.5 - (x0 + side / 2) * k / A, w), t = lim(0.5 - (y0 + side / 2) * k, h), p = (v) => (100 * v).toFixed(2) + "%";
+  return `<span class="clip">${src ? `<img src="${src}" alt="${esc(x.kind)} 공 맞은 순간">` : ""}${hooks.hasVideo(x.ci) ? `<video id="${id}" muted playsinline preload="auto" style="width:${p(w)};height:${p(h)};left:${p(l)};top:${p(t)}"></video>` : ""}</span>`;
+}
+// 되풀이 재생. 화면에서 안 보이거나 다른 화면이 위에 열리면 멈춤. 돌려주는 값: { hold(f) = 그 장면에 멈춤, free() = 다시 재생, held }
+function playLoop(v, sess, x, hooks, { pre = 1.2, post = 1.1, slow = 0.35, onTime = null } = {}) {
+  if (!v) return null;
+  const { D, url } = itemOf(sess, x), t0 = D.t0 || 0, tc = D.ts[x.contact], a = Math.max(0, tc - pre), b = Math.min(D.ts[D.n - 1], tc + post), inSheet = !!v.closest(".bottom");
+  const still = window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches, me = { held: null };
+  let ready = false;
+  v.src = url; v.onloadedmetadata = () => { ready = true; v.currentTime = t0 + (me.held != null ? D.ts[me.held] + 0.4 / D.fps : a); };
+  v.onplaying = v.onseeked = () => { v.style.opacity = 1; };
+  const free = () => !document.hidden && !$("sess").hidden && $("coach").hidden && $("reel").hidden && (inSheet ? !v.closest(".bottom").hidden : ![...document.querySelectorAll(".bottom")].some(q => !q.hidden));
+  const seen = () => { const r = v.parentElement.getBoundingClientRect(); return r.bottom > 40 && r.top < innerHeight - 40; };
+  const timer = setInterval(() => {
+    if (!v.isConnected) { clearInterval(timer); v.pause(); v.removeAttribute("src"); v.load(); return; }  // 다시 그려서 없어진 영상은 놓아 줌
+    if (!ready || me.held != null) return;
+    const want = !still && free() && seen();
+    if (!want) { if (!v.paused) v.pause(); return; }
+    const rel = v.currentTime - t0;
+    if (rel > b || rel < a - 0.3 || v.ended) v.currentTime = t0 + a;
+    const rate = Math.abs(rel - tc) < 0.3 ? slow : 1; if (v.playbackRate !== rate) v.playbackRate = rate;
+    if (v.paused) v.play().catch(() => {});
+    if (onTime) onTime(rel - tc);
+  }, 80);
+  me.hold = (f) => { me.held = f; v.pause(); if (ready) v.currentTime = t0 + D.ts[f] + 0.4 / D.fps; };
+  me.free = () => { me.held = null; };
+  return me;
+}
+// 고친 내용: 리포트와 같은 저장(tennis-fix-<영상>[샷 번호]). 비면 지움
+const FIX = "tennis-fix-", readFix = (video) => { try { return JSON.parse(localStorage.getItem(FIX + video) || "{}") || {}; } catch (e) { return {}; } };
+function editFix(video, i, fn) {
+  const fix = readFix(video), d = fix[i] || {}; fn(d);
+  if (Object.keys(d).length) fix[i] = d; else delete fix[i];
+  try { if (Object.keys(fix).length) localStorage.setItem(FIX + video, JSON.stringify(fix)); else localStorage.removeItem(FIX + video); } catch (e) { window.dispatchEvent(new Event("tennis-nostore")); }
+}
+const offShots = (sess) => sess.items.flatMap(({ D }) => Object.entries(readFix(D.video)).filter(([i, d]) => d.excl && D.shots[i]).map(([i]) => [D.video, +i]));  // '이 샷 빼기'로 뺀 샷
+
 // ---------- 샷 하나 (아래에서 올라오는 창) ----------
+// 2026-12-31: 영상이 바로 되풀이되고, 글은 고칠 점 2개·잘한 점 1개까지만. 자세한 리포트에 있던 '맞은 순간 고치기·샷 빼기'를 여기 '고치기' 칸으로 옮김
 function openShot(x, hooks) {
   if (!x) return;
-  const el = $("shotSheet"), src = hooks.shotImg(x.ci, x.i), ic = { g: "✓", r: "!", n: "·" };
-  el.innerHTML = `<div class="grab"></div><div class="spread" style="margin-bottom:8px"><div><b style="font-size:18px">${esc(x.kind)}</b> <span class="${clsOf(x.score)}" style="font-weight:800">${x.score == null ? "점수 없음" : x.score + "점"}</span> <span class="hint">${esc(x.grade || "")} · ${esc(x.t)}</span></div><button class="btn sm" data-close>닫기</button></div>
-    ${x.m.air ? `<div class="chips" style="margin:0 0 10px"><span>시속 ${x.m.air.kmh}km</span>${x.m.air.spin ? `<span>${esc(x.m.air.spin)}</span>` : ""}${x.m.air.res ? `<span class="${x.m.air.res === "in" ? "g" : "r"}">${esc(x.m.air.txt.split(" · ").pop())}</span>` : ""}</div>` : ""}
-    ${src ? `<img class="big" src="${src}" alt="공 맞힌 순간">` : ""}
-    <video id="shotVid" playsinline muted controls hidden></video>
-    <div class="row" style="margin:10px 0"><button class="btn" id="shotCoach" style="flex:1">▶ 코칭 보며 재생</button><button class="btn" id="shotPlay" style="flex:1">0.5배속만</button><button class="btn" id="shotFix" style="flex:1">자세히 · 고치기</button></div>
-    <ul class="pts">${x.fb.map(f => `<li><span class="ic ${f.type}">${ic[f.type] || "·"}</span><div><b>${esc(f.title)}</b><span>${esc(f.why)}</span>${f.ref ? `<span class="pref"><em>선수 ${esc(f.ref.b)}</em>${esc(f.ref.t)}</span>` : ""}</div></li>`).join("")}</ul>
-    ${labelHTML(x, sessNow)}`;
-  sheet(el, true);
-  bindLabels(el, x, hooks);
-  $("shotPlay").onclick = () => { const v = $("shotVid"); v.hidden = false; hooks.play(v, x.ci, x.i); };
-  $("shotFix").onclick = () => { sheet(el, false); hooks.openDetail(x.ci); };
+  const el = $("shotSheet"), a = x.m.air, D = itemOf(sessNow, x).D, s0 = D.shots[x.i], vid = hooks.hasVideo(x.ci), fx = readFix(D.video)[x.i] || {};
+  const cue = (f) => { const c = (sessNow.summary.cues || {})[f.id]; return c ? `<span class="tip">${esc(c)}</span>` : `<span>${esc(f.why)}</span>`; };  // 이유와 숫자는 '더 자세히'에
+  const li = (f, long) => `<li><span class="ic ${f.type}">${{ g: "✓", r: "!", n: "·" }[f.type] || "·"}</span><div><b>${esc(f.title)}</b>${long === 1 ? cue(f) : long ? `<span>${esc(f.why)}</span>${f.ref ? `<span class="pref"><em>선수 ${esc(f.ref.b)}</em>${esc(f.ref.t)}</span>` : ""}` : ""}</div></li>`;
+  const bad = x.fb.filter(f => f.type === "r"), good = x.fb.filter(f => f.type === "g"), show = [...bad.slice(0, 2), ...good.slice(0, bad.length ? 1 : 2)], note = x.fb.filter(f => f.type !== "r" && f.type !== "g");
+  const list = show.length ? show : note.slice(0, 1);
+  el.innerHTML = `<div class="grab"></div><div class="spread" style="margin-bottom:8px"><div><b style="font-size:18px">${esc(x.kind)}</b> <span class="${clsOf(x.score)}" style="font-weight:800;font-size:20px">${x.score == null ? "" : x.score + "점"}</span></div><button class="btn sm" data-close>닫기</button></div>
+    ${clipHTML("shotVid", sessNow, x, hooks)}
+    ${a ? `<div class="chips" style="margin:10px 0 0"><span><b>${a.kmh}</b> km/h</span>${a.spin ? `<span>${esc(a.spin)}</span>` : ""}${a.res ? `<span class="${a.res === "in" ? "g" : "r"}">${esc(a.txt.split(" · ").pop())}</span>` : ""}</div>` : ""}
+    <ul class="pts">${list.map(f => li(f, f.type === "g" ? 0 : 1)).join("")}</ul>
+    <button class="btn pri" id="shotCoach" style="width:100%;margin:6px 0 10px">▶ 이 샷 코칭 보기</button>
+    ${x.fb.length > list.length || good.length ? `<details class="mini"><summary>더 자세히</summary><ul class="pts">${x.fb.map(f => li(f, true)).join("")}</ul></details>` : ""}
+    <details class="mini" id="shotFix"><summary>판정이 틀렸어요</summary>
+      ${vid ? `<div class="lab-row"><span class="lab-t">공 맞은 순간 <em id="fxAt"></em></span><div class="lab-b"><button class="btn sm" data-step="-1">◀ 한 장면 앞</button><button class="btn sm" data-step="1">한 장면 뒤 ▶</button><button class="btn sm pri" id="fxSet" hidden>여기로 고치기</button></div><p class="hint" id="fxHint" style="margin:4px 0 0">위 영상을 한 장면씩 넘겨서 맞은 순간을 찾아요.</p></div>` : `<p class="hint">영상이 남아 있으면 공 맞은 순간도 고칠 수 있어요.</p>`}
+      ${labelHTML(x, sessNow)}
+      <div class="row" style="margin-top:10px">${fx.contact != null || fx.ball !== undefined ? `<button class="btn sm" id="fxUndo">맞은 순간 원래대로</button>` : ""}<button class="btn sm" id="fxOff">이 샷 빼기</button></div></details>`;
+  sheet(el, true); el.scrollTop = 0;
+  bindLabels(el, x, hooks); el.classList.remove("fixing");
+  $("shotFix").ontoggle = () => { el.classList.toggle("fixing", $("shotFix").open); el.scrollTop = 0; if (P && !$("shotFix").open) { P.free(); dot.hidden = true; ball = null; f = x.contact; } };  // 고치는 동안은 영상과 고치기 단추만
+  const P = playLoop($("shotVid"), sessNow, x, hooks, { pre: 1.0, post: 0.9 }), dot = document.createElement("i");
+  let f = x.contact, ball = null;
+  const again = () => { sheet(el, false); hooks.refresh(); };
   $("shotCoach").onclick = () => { sheet(el, false); hooks.coach(x.ci, x.i); };
+  $("fxOff").onclick = () => { editFix(D.video, x.i, d => { d.excl = true; }); again(); };
+  if ($("fxUndo")) $("fxUndo").onclick = () => { editFix(D.video, x.i, d => { delete d.contact; delete d.ball; delete d.airRes; }); again(); };
+  if (!P) return;
+  const box = $("shotVid").parentElement; dot.className = "fxdot"; dot.hidden = true; box.append(dot);
+  const say = () => { const n = f - x.contact; $("fxAt").textContent = n ? `${Math.abs(n)}장면 ${n < 0 ? "앞" : "뒤"}` : "지금 자리"; $("fxSet").hidden = !n && !ball; $("fxHint").textContent = ball ? "공 위치를 표시했어요. '여기로 고치기'를 누르면 다시 채점해요." : "이제 영상 속 공을 눌러 주세요. 그래야 공과의 거리도 다시 재요."; };
+  el.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { if (P.held != null || +b.dataset.step) { f = Math.max(s0.a ?? 0, Math.min(s0.b ?? D.n - 1, P.held == null ? x.contact + +b.dataset.step : f + +b.dataset.step)); ball = null; dot.hidden = true; } P.hold(f); say(); });
+  box.onclick = (e) => {
+    if (P.held == null) return;
+    const r = $("shotVid").getBoundingClientRect(), q = box.getBoundingClientRect();
+    ball = [Math.round((e.clientX - r.left) / r.width * D.W * 10) / 10, Math.round((e.clientY - r.top) / r.height * D.H * 10) / 10];
+    dot.style.left = e.clientX - q.left + "px"; dot.style.top = e.clientY - q.top + "px"; dot.hidden = false; say();
+  };
+  $("fxSet").onclick = () => { editFix(D.video, x.i, d => { if (f === s0.contact) delete d.contact; else d.contact = f; d.ball = ball; }); again(); };
 }
 // ---------- 판정이 맞나요? (2026-12-20, 정답 모으기) ----------
 // 샷 종류 = 리포트와 같은 저장(tennis-fix-<영상> kindLabel, 틀리면 kind도 바꿔서 점수에 반영) → 리포트 '샷 종류 확인'과 같은 수치.
@@ -629,7 +680,7 @@ function labelHTML(x, sess) {
   const L = loadL()[`${x.video}|${x.i}`] || {}, sa = spAuto(x);
   const kOk = x.kindLabel != null, row = (t, inner) => `<div class="lab-row"><span class="lab-t">${t}</span><div class="lab-b">${inner}</div></div>`;
   const pick = (grp, val, cur, txt, auto) => `<button class="btn sm${cur === val ? " pri" : ""}" data-lab="${grp}:${val}">${txt}${auto === val ? " (자동)" : ""}</button>`;
-  return `<div class="labels"><div class="eyebrow">판정이 맞나요? · 눌러 주면 정확도를 재는 데 써요</div>
+  return `<div class="labels"><div class="eyebrow">맞는 답을 눌러 주세요</div>
     ${row(`샷 종류 <em>자동: ${esc(x.kindAuto || x.kind)}</em>`, `<button class="btn sm${kOk && x.kindLabel === x.kindAuto ? " pri" : ""}" data-lab="kind:ok">맞아요</button>
       <select class="lab-sel" data-labsel="kind"><option value="">틀려요 → 정답 고르기</option>${KINDS.filter(k => k !== x.kindAuto).map(k => `<option${x.kindLabel === k ? " selected" : ""}>${k}</option>`).join("")}</select>`)}
     ${sa ? row(`공과 몸 사이 거리 <em>자동: ${SP_TXT[sa]}</em>`, ["close", "ok", "far"].map(v => pick("sp", v, L.sp && L.sp.truth, SP_TXT[v], sa)).join("")) : ""}
@@ -904,6 +955,7 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
       <p class="hint" style="margin:8px 0 0">게임은 공이 더 까다로워서 연습보다 낮게 나오기 쉬워요.</p></div>` : ""}
     ${RG ? `<div class="card"><div class="eyebrow">공과 몸 사이 거리 · 언제 떨어지나</div>${runHTML(RG)}</div>` : ""}
     <div id="thenNow"></div>
+    ${(() => { const e = [...H].reverse().find(x => x.pro && x.pro.length); if (!e) return ""; let basis = null; try { basis = JSON.parse(localStorage.getItem(B_KEY)); } catch (err) {} return `<details class="card fold"><summary><b>선수와 비교</b><span>${md(e.date)} 영상</span></summary><div>${proHTML({ pro: e.pro, basis })}</div></details>`; })()}
     <div class="card"><div class="eyebrow">이룬 것 ${ach.length}</div>${ach.slice(0, cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}${ach.length > cut ? `<details><summary class="hint">이전 것 ${ach.length - cut}개 더 보기</summary>${ach.slice(cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}</details>` : ""}</div>
     ${st.cur.map((id, k) => lineChart("chTask" + k, `과제 ${NO[k]} ${TASKS[id].label} %`, series[k], { goal: GOAL })).join("")}
     ${lineChart("chSc", "평균 샷 점수", sc, { unit: "점" })}
@@ -941,7 +993,7 @@ async function thenNow(H, ups, lib) {
   }
 }
 // 백업: 기록·훈련·과제·설정·정답·고친 내용 (영상·사진·결과 저장본은 뺌). 불러오기 = 기록은 합치고, 과제·설정은 이 폰에 없을 때만 넣음
-const BK_SKIP = [D_KEY, "tennis-speed", "tennis-install-hide", "tennis-videos"];
+const BK_SKIP = [D_KEY, B_KEY, "tennis-speed", "tennis-install-hide", "tennis-videos"];
 async function backupSave() {
   const data = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("tennis-") && !BK_SKIP.includes(k)) data[k] = localStorage.getItem(k);
   const f = new File([JSON.stringify({ app: "tennis-coach", v: 1, saved: new Date().toISOString(), data })], `테니스_기록백업_${today().replace(/-/g, "")}.json`, { type: "application/json" });

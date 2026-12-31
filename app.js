@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { retryGpu, analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=ccd177e7";
-import { findRallies, clock } from "./rally.js?v=ccd177e7";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=ccd177e7";
-import { openCoach } from "./coach.js?v=ccd177e7";
-import { openReel } from "./reel.js?v=ccd177e7";
-import { stamp } from "./growth.js?v=ccd177e7";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=ccd177e7";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=ccd177e7";
+import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=04be658b";
+import { findRallies, clock } from "./rally.js?v=04be658b";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=04be658b";
+import { openCoach } from "./coach.js?v=04be658b";
+import { openReel } from "./reel.js?v=04be658b";
+import { stamp } from "./growth.js?v=04be658b";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=04be658b";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=04be658b";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -572,7 +572,7 @@ async function makeCut(m, sel, one) {
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=ccd177e7");
+    const { cutVideo } = await import("./cut.js?v=04be658b");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }
@@ -692,7 +692,7 @@ function sessMode() {
 }
 let openRun = 0;
 async function openSession(refresh = false, stored = false) {  // stored = 저장된 결과를 연 것(묶음을 다시 저장하지 않음)
-  const ok = okItems(), my = ++openRun, c = { key: sessKey, title, date: sessDate, short: match ? "경기 리포트" : restoredShort || "오늘의 스윙", md: sessMode(), kind: match || items.some(x => /^r:/.test(x.ck || "")) ? "match" : "clips", all: items, stopped };  // 계산하는 동안 다른 결과를 열어도 이 결과는 제 이름으로 저장되게
+  const ok = okItems(), my = ++openRun, c = { key: sessKey, title, date: sessDate, short: match ? "경기 결과" : (restoredShort || "오늘의 스윙").replace("리포트", "결과"), md: sessMode(), kind: match || items.some(x => /^r:/.test(x.ck || "")) ? "match" : "clips", all: items, stopped };  // 계산하는 동안 다른 결과를 열어도 이 결과는 제 이름으로 저장되게
   if (!ok.length) { showResults(); return; }
   if (!refresh) {
     $("sess").hidden = false; document.body.style.overflow = "hidden"; $("sess").scrollTo(0, 0);
@@ -714,8 +714,8 @@ async function openSession(refresh = false, stored = false) {  // stored = 저�
     saveVideos(ok).catch(e => console.warn("영상 남기기 실패", e));
   } catch (err) {
     console.error(err); if (my !== openRun) return;
-    $("sessBody").innerHTML = `<div class="card"><h2>결과를 정리하지 못했어요</h2><p class="muted">${esc(err.message)}</p><button class="btn" id="sRetry">다시 시도</button> <button class="btn" id="sRaw">자세한 리포트 열기</button></div>`;
-    $("sRetry").onclick = () => openSession(false, stored); $("sRaw").onclick = () => hooks.openDetail(0);
+    $("sessBody").innerHTML = `<div class="card"><h2>결과를 정리하지 못했어요</h2><p class="muted">${esc(err.message)}</p><button class="btn" id="sRetry">다시 시도</button></div>`;
+    $("sRetry").onclick = () => openSession(false, stored);
   }
 }
 const hooks = {
@@ -724,8 +724,6 @@ const hooks = {
     openCoach(sess, (k) => { const x = okItems()[k]; return { D: x.D, url: x.url, label: x.label }; }, ci == null ? null : { ci, i }); },
   reel: () => { if (!sess) return; if (okItems().some(x => !x.url)) { needVideo(); return; }
     openReel(sess, (k) => { const x = okItems()[k]; return { D: x.D, url: x.url, label: x.label, video: () => videoOf(x) }; }, toast); },
-  openDetail: (ci) => { const x = okItems()[ci]; if (!x) return; viewStack = [{ kind: "one", i: items.indexOf(x) }]; show(viewStack[0]); },
-  openAll: () => { viewStack = [{ kind: "all" }]; show(viewStack[0]); },
   shotImg: (ci, i) => {
     const x = okItems()[ci], s = x && x.D.shots[i];
     if (!s) return null;
@@ -744,84 +742,18 @@ const hooks = {
 $("sClose").onclick = () => { $("sess").hidden = true; document.body.style.overflow = ""; showResults(); };
 $("sShare").onclick = () => { if (sess) openShare(sess, hooks).catch(e => toast("공유 이미지를 못 만들었어요: " + e.message)); };
 
-// ---------- 자세한 리포트 (기존 리포트 화면) ----------
-let viewStack = [];  // [{kind: "all"} | {kind: "one", i}]
 async function videoOf(x) {  // 지난 결과: 저장한 영상을 다시 엶
   if (!x.V && x.vfile) { const V0 = await openVideo(x.vfile); x.V = x.seg ? segment(V0, x.seg[0], x.seg[1]) : V0; }
   return x.V;
 }
-async function fullOf(x) {
-  if (x.full) return x.full;
-  if (!await videoOf(x)) return x.D;  // 영상을 저장 못 한 지난 결과: 저장된 사진(샷마다 2장)만
-  $("vTitle").textContent = `${x.label} · 사진 만드는 중…`;
-  const D = { ...x.D, shots: x.D.shots.map(s => ({ ...s })) };
-  await photos(x.V, D.shots);
-  if (items.length === 1) x.full = D;  // 영상 하나면 다시 열 때 바로 (여러 개는 메모리 때문에 그때그때)
-  return D;
-}
-const savedSrc = (x) => match ? match.file.name : (x.V && x.V.name) || x.label;  // 저장본은 같은 폴더의 영상 파일 이름으로
-async function render(v, forSave = false) {
-  if (v.kind === "all") return combinedHTML(okItems().map(x => slim({ ...x.D, src: forSave ? savedSrc(x) : x.url })), title, { tasks: curTasks(), hcm: settings.heightCm || null });
-  const x = items[v.i], D = await fullOf(x);
-  return reportHTML({ ...D, src: forSave ? savedSrc(x) : x.url, tasks: curTasks(), hcm: settings.heightCm || null });
-}
-// 리포트는 srcdoc(같은 출처)로 열고, 다 그려지면 리포트가 'report-ready'를 알려 줌. 오류·시간 초과는 화면에 표시 (2026-12-19: 폰에서 빈 화면)
-let frameListener = null, frameTimer = null;
-function viewerError(msg, html) {
-  $("vTitle").textContent = "리포트를 열지 못했어요";
-  toast("리포트 오류: " + msg, html ? { label: "새 창으로 열어 보기", fn: () => window.open(URL.createObjectURL(new Blob([html], { type: "text/html" }))) } : null);
-}
-function loadFrame(html, name) {
-  const f = $("frame");
-  let ready = false;
-  if (frameListener) window.removeEventListener("message", frameListener);
-  frameListener = (e) => {
-    if (e.source !== f.contentWindow || !e.data) return;
-    if (e.data.type === "report-ready") { ready = true; $("vTitle").textContent = name; }
-    else if (e.data.type === "report-error") viewerError(e.data.msg, html);
-  };
-  window.addEventListener("message", frameListener);
-  clearTimeout(frameTimer);
-  frameTimer = setTimeout(() => { if (!ready) viewerError("20초 안에 열리지 않았어요", html); }, 20000);
-  f.srcdoc = html;
-}
-async function show(v) {
-  const name = v.kind === "all" ? `종합 리포트 · ${title}` : items[v.i].label;
-  $("viewer").hidden = false; document.body.style.overflow = "hidden";
-  $("vBack").textContent = viewStack.length > 1 ? "← 종합으로" : "← 결과로";
-  $("vTitle").textContent = name + " · 여는 중…";
-  try { loadFrame(await render(v), name); }
-  catch (e) { console.error(e); viewerError(e.message); }
-}
-window.addEventListener("message", (e) => {
-  if (e.source !== $("frame").contentWindow || !e.data || e.data.type !== "open-clip") return;
-  const x = okItems()[e.data.i]; if (!x) return;
-  viewStack.push({ kind: "one", i: items.indexOf(x) }); show(viewStack[viewStack.length - 1]);
-});
-$("vBack").onclick = () => {
-  viewStack.pop();
-  if (viewStack.length) { show(viewStack[viewStack.length - 1]); return; }  // 종합으로 돌아가면 고친 내용을 다시 읽어 반영
-  $("viewer").hidden = true; $("frame").srcdoc = "";
-  if ($("sess").hidden) document.body.style.overflow = "";
-  else openSession(true);  // 리포트에서 고친 내용(공 위치·샷 종류)을 결과 화면·기록에 반영
-};
-$("vSave").onclick = async () => {
-  const v = viewStack[viewStack.length - 1]; if (!v) return;
-  const html = await render(v, true);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-  a.download = v.kind === "all" ? `${title}_종합.html` : `${items[v.i].D.video}_분석.html`;
-  a.click();
-};
 
 // ---------- 뒤로가기 (2026-12-20, 사용자 요청: 분석 후 폰 뒤로가기를 누르면 페이지를 떠나 결과가 다 사라졌음) ----------
-// 화면(결과·리포트·코칭·아래 시트)이 열려 있거나 분석 중이거나 홈에 결과가 있으면 history에 표시 하나를 넣어 둠.
+// 화면(결과·코칭·아래 시트)이 열려 있거나 분석 중이거나 홈에 결과가 있으면 history에 표시 하나를 넣어 둠.
 // 뒤로가기 = 맨 위 화면 닫기. 분석 중이면 그대로, 홈이면 '한 번 더 누르면 나가요' 안내 후 다음 뒤로가기에 나감.
 const LAYERS = [  // 위에 있는 것부터 [열려 있나, 닫기]
   [() => [...document.querySelectorAll(".bottom")].some(b => !b.hidden), () => $("dim").click()],
   [() => !$("coach").hidden, () => { const b = $("cClose"); if (b) b.click(); else $("coach").hidden = true; }],
   [() => !$("reel").hidden, () => $("rClose").click()],
-  [() => !$("viewer").hidden, () => $("vBack").click()],
   [() => !$("sess").hidden, () => $("sClose").click()],
 ];
 let guarded = false, skipPop = 0, exitArmed = false;
@@ -842,7 +774,7 @@ window.addEventListener("popstate", () => {
 new MutationObserver(() => setTimeout(guardCheck, 0)).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
 
 // ---------- 지난 분석 결과 (이 폰 IndexedDB, 마지막 1개) ----------
-// 페이지를 떠나거나 새로 열어도 결과 화면·자세한 리포트를 다시 볼 수 있음.
+// 페이지를 떠나거나 새로 열어도 결과 화면을 다시 볼 수 있음.
 // 영상: 분석한 영상마다 이 폰에 남김 (keep.js '남기는 영상', 2026-12-25) → 재생·코칭·하이라이트·사진까지 그대로. 남은 것이 없으면 그 자리에서 골라 붙임(needVideo).
 let restoredShort = null, lastRec = null;
 const recItem = (x) => ({ label: x.label, sub: x.sub, D: { ...x.D, src: null }, vid: x.vfile ? x.vfile.name : null, seg: x.seg || null, ck: x.ck || null });
@@ -875,7 +807,7 @@ $("file3").onchange = (ev) => {
 };
 // 여러 영상을 분석하는 중에는 영상 하나가 끝날 때마다 저장 → 브라우저가 꺼져도 끝낸 것은 남고, 같은 영상을 다시 고르면 거기부터 이어서
 function savePartial(total) {
-  lastRec = { savedAt: Date.now(), title: title || `${sessDate} 영상 ${total}개`, sessDate, sessKey, short: match ? "경기 리포트" : null, partial: true, total, items: okItems().map(recItem) };
+  lastRec = { savedAt: Date.now(), title: title || `${sessDate} 영상 ${total}개`, sessDate, sessKey, short: match ? "경기 결과" : null, partial: true, total, items: okItems().map(recItem) };
   lastPut(lastRec).catch(e => console.warn("중간 저장 실패", e));
 }
 // ---------- 분석 결과 보관함 (2026-12-20, 사용자 요청 '분석한 결과를 원할 때 다시 찾기') ----------
@@ -932,8 +864,8 @@ function showLast() {
   const n = lastRec.items.length, sh = lastRec.items.reduce((a, x) => a + x.D.shots.length, 0), d = new Date(lastRec.savedAt);
   $("lastSum").textContent = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} · 영상 ${lastRec.partial ? `${n}/${lastRec.total}` : n}개 · 샷 ${sh}개`;
   $("lastNote").textContent = lastRec.partial ? "분석이 중간에 멈췄어요. 끝낸 영상까지는 볼 수 있고, 같은 영상을 다시 고르면 멈춘 곳부터 이어서 분석해요."
-    : lastRec.items.every(x => hasVideo(vidOf(x.ck, x.vid))) ? "점수·피드백·리포트와 영상 재생·코칭까지 다시 볼 수 있어요."
-    : "점수·피드백·리포트를 다시 볼 수 있어요. 코칭과 하이라이트는 영상을 한 번 골라 주면 나와요.";
+    : lastRec.items.every(x => hasVideo(vidOf(x.ck, x.vid))) ? "점수와 영상, 코칭까지 그대로 다시 볼 수 있어요."
+    : "점수를 다시 볼 수 있어요. 코칭과 하이라이트는 영상을 한 번 골라 주면 나와요.";
   $("lastCard").hidden = false;
 }
 $("lastOpen").onclick = async () => {
@@ -949,9 +881,9 @@ $("lastOpen").onclick = async () => {
 async function rescore() {
   const rule = await ruleId(), S = new Map((await libAll("sessions")).map(s => [s.key, s]));
   if (fillClipKeys(new Map([...S].map(([k, s]) => [k, s.clipKeys])))) { renderHomeTasks(); if (!$("tab-hist").hidden) showHistory(); }  // 영상 이름표가 없던 기록에 채움(겹치는 기록 찾기, 2026-12-26)
-  const idle = async () => { while (busy || !$("sess").hidden || !$("viewer").hidden) await new Promise(r => setTimeout(r, 2000)); };
-  let n = 0;
-  for (const h of loadHistory().filter(e => e.rule !== rule && S.has(e.key))) {
+  const idle = async () => { while (busy || !$("sess").hidden) await new Promise(r => setTimeout(r, 2000)); };
+  let n = 0, more = 0;
+  for (const h of loadHistory().filter(e => (e.rule !== rule || !e.pro) && S.has(e.key))) {  // pro 없음 = 선수와 비교가 기록 탭으로 오기 전 기록 (2026-12-31)
     await idle();
     try {
       const recs = (await Promise.all(S.get(h.key).clipKeys.map(async k => { const x = await libGet("clips", k); return x && { ...x, ck: k }; }))).filter(x => x && x.D.shots.length);
@@ -959,11 +891,12 @@ async function rescore() {
       const ex = { tasks: curTasks(), hcm: settings.heightCm || null, sum: true };
       const summary = await reportSummary(recs.length === 1 ? await reportHTML({ ...noImgs(recs[0].D), ...ex }) : await combinedHTML(recs.map(x => noImgs(slim(x.D))), h.title, ex));
       if (!loadHistory().some(e => e.key === h.key)) continue;  // 그 사이 지움
-      saveEntry(makeEntry({ key: h.key, date: h.date, title: h.title, items: recs, summary, rule })); saveDrills(summary.drills); n++;
+      saveEntry(makeEntry({ key: h.key, date: h.date, title: h.title, items: recs, summary, rule })); saveDrills(summary.drills, summary.basis); if (h.rule !== rule) n++; else more++;
     } catch (e) { console.warn("다시 채점 실패", h.key, e); }
   }
-  if (!n) return;
+  if (!n && !more) return;
   renderHomeTasks(); if (!$("tab-hist").hidden) showHistory();
+  if (!n) return;
   toastOk(`채점 기준이 새로워져서 지난 기록 ${n}개를 같은 기준으로 다시 채점했어요.`);
 }
 setTimeout(() => rescore().catch(e => console.warn("다시 채점 못 함", e)), 1500);
