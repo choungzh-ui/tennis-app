@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=f9f4e550";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=f9f4e550";
+import { clocks } from "./flight.js?v=ccd177e7";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=ccd177e7";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -879,6 +879,8 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
   const SK = allSkills(H).sort((a, b) => (st.cur.includes(b.id) - st.cur.includes(a.id)) || b.stage - a.stage), W = week(H, P), ach = achievements(H).reverse(), upOf = (r) => SK.flatMap(s => Object.keys(MODES).filter(m => s.by[m].cmp === r).map(m => ({ ...s, ...s.by[m], m }))), ups = upOf("up"), ups2 = upOf("up?");
   const nameOf = (s) => `${esc(TASKS[s.id].label)}${s.both ? ` [${MODES[s.m]}]` : ""}`, GP = two ? SK.filter(s => s.both && s.id !== "bhSpace" && s.by.prac.n >= STAGE_MIN && s.by.game.n >= STAGE_MIN && s.by.prac.place === s.by.game.place) : [], worst = gaps(GP)[0], RG = runGap(H, ckOf);
   const cut = ach.length > 6 ? 5 : 6;
+  // 기록 탭 순서 (2026-12-31): 내 성장(지금 과제만 펼침) → 분석 기록(최근 3개) → 나머지. 전에는 '결과 보기'가 3화면 넘게 아래였음
+  const SHOW = 3, rest = SK.filter(s => !st.cur.includes(s.id)), skHTML = (s) => `<div class="sk"><div class="head"><span class="lab">${st.cur.includes(s.id) ? "▶ " : ""}${esc(TASKS[s.id].label)}${isDone(s.id, st) ? " 🎓" : ""}${hasStar(s.id, H) ? " 🌟" : ""}</span><span class="v">${nowTwo(s)}</span></div>${stageBar(s)}<div class="sub"><b>${s.need > 0 ? `단계까지 ${s.need}구` : (s.below ? "최고 기록: " : "") + STAGES[s.stage].name}</b> · ${growTxt(s, true)}${s.both ? `<br>${growTxt(s, true, s.mode === "prac" ? "game" : "prac")}` : ""}</div></div>`;
   // 목록 한 줄. 이름에 든 날짜·시각은 '오후 4:22'처럼 (파일 이름 그대로는 읽기 어려움)
   const rows = [...all].reverse().map(e => `<li><div class="grow"><div class="t"><span>${md(e.date)} · ${esc(niceTitle(e.title))}</span>${modeBtns(e.key, modeOf(e))}</div>
         <div class="s">평균 ${e.avg ?? "–"}점 · ${st.cur.map((id, k) => `${NO[k]} ${ckOf(e)[id].pct ?? "–"}% (${ckOf(e)[id].n}구) · `).join("")}샷 ${e.shots}개${H.includes(e) ? "" : `<br>같은 영상이 든 기록이 또 있어서 성장에는 한 번만 셌어요`}</div></div>
@@ -892,8 +894,11 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
     </div>
     <div class="card"><div class="eyebrow">내 성장 · 처음과 지금</div>
       <p class="grsum">${ups.length ? `<b>${ups.map(nameOf).join(", ")}</b> 확실히 늘었어요!` : ups2.length ? `<b>${ups2.map(nameOf).join(", ")}</b> 늘고 있는 것 같아요. 샷이 더 모이면 확실해져요.` : SK.some(s => Object.values(s.by).some(p => p.cmp !== "none")) ? "꾸준히 쌓는 중이에요. 우연이 아니라고 볼 만큼 달라지면 여기에 알려 드려요." : "다른 날 찍은 영상을 하나 더 분석하면 처음과 지금을 비교해 드려요."}</p>
-      ${SK.map(s => `<div class="sk"><div class="head"><span class="lab">${st.cur.includes(s.id) ? "▶ " : ""}${esc(TASKS[s.id].label)}${isDone(s.id, st) ? " 🎓" : ""}${hasStar(s.id, H) ? " 🌟" : ""}</span><span class="v">${nowTwo(s)}</span></div>${stageBar(s)}<div class="sub"><b>${s.need > 0 ? `단계까지 ${s.need}구` : (s.below ? "최고 기록: " : "") + STAGES[s.stage].name}</b> · ${growTxt(s, true)}${s.both ? `<br>${growTxt(s, true, s.mode === "prac" ? "game" : "prac")}` : ""}</div></div>`).join("")}
+      ${SK.filter(s => st.cur.includes(s.id)).map(skHTML).join("")}${rest.length ? (rest.length === SK.length ? rest.map(skHTML).join("") : `<details class="hmore"><summary>다른 항목 ${rest.length}개 더 보기</summary>${rest.map(skHTML).join("")}</details>`) : ""}
       <p class="hint" style="margin:8px 0 0">%는 최근 약 30구를 모은 성공률이에요. 30구보다 적으면 운에 따라 크게 달라져요. 막대는 지금까지 오른 최고 단계예요. 🎓 = 졸업, 🌟 = 게임에서도 성공.${two ? " 연습은 연습끼리, 게임은 게임끼리 비교해요." : ""}${nSide ? ` 찍은 자리가 다른 기록 ${nSide}개는 비교와 그래프에서 뺐어요.` : ""}${nOld ? ` 저장된 결과가 없는 예전 기록 ${nOld}개는 채점 기준이 달라서 비교에서 뺐어요.` : ""}</p></div>
+    <div class="card"><div class="spread"><h2 style="margin:0">분석 기록</h2><button class="btn sm" id="hCsv">CSV 저장</button></div>
+      <ul class="list hist">${rows.slice(0, SHOW).join("")}</ul>${rows.length > SHOW ? `<details class="hmore"><summary>이전 기록 ${rows.length - SHOW}개 더 보기</summary><ul class="list hist">${rows.slice(SHOW).join("")}</ul></details>` : ""}
+      <p class="hint">기록과 분석 결과는 이 폰 브라우저에만 저장돼요. '결과 보기'로 그때 결과와 영상을 다시 볼 수 있어요. 영상이 지워졌으면 한 번만 다시 골라 주면 돼요.</p></div>
     ${GP.length ? `<div class="card"><div class="eyebrow">연습과 게임</div><p class="grsum">${worst ? `연습보다 게임에서 가장 많이 떨어지는 것은 <b>${esc(TASKS[worst.id].label)}</b>예요. 다음 게임에서는 이것 하나만 떠올려 봐요.` : "게임에서 확실히 떨어지는 것은 아직 없어요. 샷이 더 모이면 분명해져요."}</p>
       <table class="pg"><thead><tr><th></th><th>연습</th><th>게임</th></tr></thead><tbody>${GP.map(s => `<tr${worst && worst.id === s.id ? ' class="on"' : ""}><th>${esc(TASKS[s.id].label)}</th><td>${s.by.prac.now.pct}%</td><td>${s.by.game.now.pct}%</td></tr>`).join("")}</tbody></table>
       <p class="hint" style="margin:8px 0 0">게임은 공이 더 까다로워서 연습보다 낮게 나오기 쉬워요.</p></div>` : ""}
@@ -902,9 +907,6 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
     <div class="card"><div class="eyebrow">이룬 것 ${ach.length}</div>${ach.slice(0, cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}${ach.length > cut ? `<details><summary class="hint">이전 것 ${ach.length - cut}개 더 보기</summary>${ach.slice(cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}</details>` : ""}</div>
     ${st.cur.map((id, k) => lineChart("chTask" + k, `과제 ${NO[k]} ${TASKS[id].label} %`, series[k], { goal: GOAL })).join("")}
     ${lineChart("chSc", "평균 샷 점수", sc, { unit: "점" })}
-    <div class="card"><div class="spread"><h2 style="margin:0">분석 기록</h2><button class="btn sm" id="hCsv">CSV 저장</button></div>
-      <ul class="list hist">${rows.slice(0, 5).join("")}</ul>${rows.length > 5 ? `<details class="hmore"><summary>이전 기록 ${rows.length - 5}개 더 보기</summary><ul class="list hist">${rows.slice(5).join("")}</ul></details>` : ""}
-      <p class="hint">기록과 분석 결과는 이 폰 브라우저에만 저장돼요. '결과 보기'로 그때 결과와 영상을 다시 볼 수 있어요. 영상이 지워졌으면 한 번만 다시 골라 주면 돼요.</p></div>
     ${backupHTML(true)}
     ${P.length ? `<div class="card"><h2>훈련 기록</h2><ul class="list">${[...P].reverse().slice(0, 14).map(p => `<li><div class="grow"><div class="t">${md(p.date)}</div><div class="s">${esc(p.title)}</div></div></li>`).join("")}</ul></div>` : ""}`;
   const pair = (p, f) => `${md(p.date)} · ${[["연습", p], ["게임", p.g]].filter(x => x[1].v != null).map(([t, q]) => `${t} ${f(q)}`).join(" · ") || "판정 못 함"}`;

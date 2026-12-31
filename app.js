@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=f9f4e550";
-import { findRallies, clock } from "./rally.js?v=f9f4e550";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=f9f4e550";
-import { openCoach } from "./coach.js?v=f9f4e550";
-import { openReel } from "./reel.js?v=f9f4e550";
-import { stamp } from "./growth.js?v=f9f4e550";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=f9f4e550";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=f9f4e550";
+import { retryGpu, analyze, reportHTML, combinedHTML, slim, photos, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=ccd177e7";
+import { findRallies, clock } from "./rally.js?v=ccd177e7";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=ccd177e7";
+import { openCoach } from "./coach.js?v=ccd177e7";
+import { openReel } from "./reel.js?v=ccd177e7";
+import { stamp } from "./growth.js?v=ccd177e7";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=ccd177e7";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=ccd177e7";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -129,7 +129,7 @@ async function pickFiles(all, input) {
   $("go").disabled = !picked.length || busy;  // 분석하는 동안 다음 영상을 골라 둘 수는 있지만 시작은 끝난 뒤에
   $("angle").hidden = true; $("dupe").hidden = true;
   if (picked.length) checkDupe(picked, mode());
-  keepFiles(picked, [...items.map(x => x.vfile), match && match.file, ...(busy ? working : [])].filter(Boolean));  // 분석 도중 폰이 읽기 권한을 거둬도 되게 임시 사본 (keep.js)
+  keepFiles(picked, [...items.map(x => x.vfile), match && match.file, found && found.file, ...(busy ? working : [])].filter(Boolean));  // 분석 도중 폰이 읽기 권한을 거둬도 되게 임시 사본 (keep.js)
   for (const f of picked) cantRead(f).then(bad => { if (bad && picked.includes(f) && !busy) { $("fileInfo").textContent = "이 영상을 읽지 못했어요. 다시 골라 주세요."; toast(readMsg(f)); } });
   if (picked.length && mode() === "clips" && !busy) checkAngle(picked[0], $("angle"));
 }
@@ -165,7 +165,7 @@ async function checkDupe(files, md) {
         $("dupeRedo").onclick = () => { if (waitBusy()) return; el.hidden = true; runClips(files, true); };
       } else el.innerHTML = `<b>${hit.length}개는 이미 분석한 영상이에요</b><span>분석 시작을 누르면 나머지 ${files.length - hit.length}개만 분석하고, 결과는 함께 보여 드려요.</span>`;
     } else {
-      const f = files[0], ss = (await libAll("sessions")).filter(s => s.kind === "match" && s.fid === fileId(f)).sort((a, b) => b.savedAt - a.savedAt);
+      const f = files[0], ss = (await libAll("sessions")).filter(s => (s.kind === "match" || /^r:/.test((s.clipKeys || [])[0] || "")) && s.fid === fileId(f)).sort((a, b) => b.savedAt - a.savedAt);
       if (my !== dupeRun || !ss.length) return;
       const was = (await Promise.all(ss[0].clipKeys.map(k => libGet("clips", k)))).filter(h => h && h.D), off = was.some(h => offPlayer(h.D)), old = off || was.some(h => airOld(h.D)); if (my !== dupeRun) return;
       el.innerHTML = `<b>이미 분석한 경기 영상이에요</b><span>랠리 ${ss[0].clipKeys.length}개 결과가 있어요. '랠리 찾기'를 누르면 랠리를 다시 고를 수 있고, 이미 분석한 랠리는 건너뛰어요.</span>
@@ -313,7 +313,7 @@ const setBar = (p) => { beat = performance.now(); $("barFill").style.width = (Ma
 async function startWork(t, steps = true) {
   $("lastCard").hidden = $("results").hidden = true; restoredShort = null; runHand = settings.hand;
   bgStart(t);
-  busy = true; stop = false; workT0 = beat = performance.now(); plan = null;
+  busy = true; stop = false; workT0 = beat = performance.now(); plan = null; gpuBad = 0; usedCpu = false; retryGpu();
   $("work").hidden = false; $("workTitle").textContent = t; setBar(0); status("");
   $("go").disabled = true; $("goRally").disabled = true; $("cancel").disabled = false;
   $("work").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -353,16 +353,21 @@ function swapKept(f) { kept(f).then(k => { if (k !== f) for (const x of items) i
 let working = [];  // 지금 분석하는 영상들 (그 사이 다른 영상을 골라도 사본을 지우지 않게)
 const errMsg = (e, f) => isReadErr(e) ? readMsg(f) : e.message;
 
-let gpuLost = false;  // 화면을 끈 동안 브라우저가 GPU를 회수하면 GPU 계산이 실패할 수 있음 → 그 영상부터 CPU로 다시 (느리지만 계속됨)
-async function analyzeInto(V, name, i, N, extra = {}) {
-  const dg = Q.get("cpu") || gpuLost ? "CPU" : settings.delegate;
-  try { return await analyzeOnce(V, name, i, N, extra, dg); }
+// GPU 계산이 실패한 영상은 CPU로 다시(폰에서 약 10배 느림). 다음 영상은 다시 GPU로 하고, 연달아 2번 실패하면 이번 분석이 끝날 때까지 CPU로.
+// 전에는 한 번 실패하면 앱을 새로 열 때까지 모두 CPU였고, 선수가 없는 영상처럼 GPU 탓이 아닌 오류도 실패로 셌음 (2026-12-31)
+let gpuBad = 0, usedCpu = false;
+const pickDg = () => Q.get("cpu") || gpuBad > 1 ? "CPU" : settings.delegate;
+async function withGpu(run) {
+  const dg = pickDg(); if (dg === "CPU") { usedCpu = true; return run(dg); }
+  try { const r = await run(dg); gpuBad = 0; return r; }
   catch (e) {
-    if (e.message === STOPPED || dg === "CPU" || isReadErr(e)) throw e;
-    console.warn("GPU 분석 실패 → CPU로 다시", e); gpuLost = true;
-    return await analyzeOnce(V, name, i, N, extra, "CPU");
+    if (e.message === STOPPED || isReadErr(e) || e.final) throw e;
+    if (e.decode) { console.warn("영상 읽기 실패 → 한 번 더", e); return run(dg); }
+    console.warn("GPU 실패 → 이 영상은 CPU로 다시", e); gpuBad++; usedCpu = true;
+    return run("CPU");
   }
 }
+const analyzeInto = (V, name, i, N, extra = {}) => withGpu((dg) => analyzeOnce(V, name, i, N, extra, dg));
 // 이번에 할 일의 양 (2026-12-25): w = 영상마다 길이(이미 분석한 것은 0). 진행 막대와 남은 시간은 새로 분석할 것만으로 셈
 // (전에는 영상 수로만 나눠, 4개 중 3개가 끝난 영상이면 한참 '분석 준비 중'이고 남은 시간도 약 4배로 나왔음)
 let plan = null;
@@ -372,7 +377,7 @@ const clk = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 async function analyzeOnce(V, name, i, N, extra, delegate) {
   const pre = N > 1 ? `${i + 1}/${N} · ` : "", len = V.ts[V.n - 1];
   const D = await analyze(V, {
-    name, hand: runHand, delegate, debug: !!Q.get("cmp"),
+    name, hand: runHand, delegate, debug: !!Q.get("cmp"), few: !Q.get("cmp"),
     onStatus: (t) => { const m = /^자세 찾는 중 (\d+)\//.exec(t); status(pre + (m ? `스윙 보는 중… ${clk(V.ts[m[1] - 1])} / ${clk(len)}` : t)); },
     onProgress: (p) => {
       if (stop) throw new Error(STOPPED);
@@ -413,7 +418,7 @@ async function runClips(files, force = false, open = false) {  // force = 다 �
       const D = await analyzeInto(V, name, i, files.length);
       keep(D, V, urlOf(f), name, `${(D.n / D.fps).toFixed(0)}초`, f);
       analyzed++; clipSave(items[items.length - 1]);
-      if (files.length === 1) items[0].full = D;
+      if (Q.get("cmp") && files.length === 1) items[0].full = D;
       if (files.length > 1) savePartial(files.length);
     } catch (e) {
       if (e.message === STOPPED) break;
@@ -441,7 +446,7 @@ function saveSpeed() {
   const vid = ran.vid;  // 저장된 결과를 연 영상은 빼고 (전에는 같이 세서 실제보다 빠르게 나왔음, 2026-12-24)
   if (stopped || vid < 3) return;
   let L = []; try { L = JSON.parse(localStorage.getItem(SPEED_KEY) || "[]"); } catch (e) {}
-  L.push({ at: new Date().toISOString(), vid: +vid.toFixed(1), sec: +lastSec.toFixed(1), n: okItems().length, gpu: settings.delegate === "GPU" && !gpuLost && !Q.get("cpu"), st: ran.st.map(x => +x.toFixed(1)) });
+  L.push({ at: new Date().toISOString(), vid: +vid.toFixed(1), sec: +lastSec.toFixed(1), n: okItems().length, gpu: settings.delegate === "GPU" && !usedCpu, st: ran.st.map(x => +x.toFixed(1)) });
   try { localStorage.setItem(SPEED_KEY, JSON.stringify(L.slice(-20))); } catch (e) {}
 }
 function speedText() {
@@ -453,7 +458,8 @@ function speedText() {
 }
 
 // ---------- 경기 전체 영상: 랠리 찾기 ----------
-let match = null;  // { V, file, stem, segs, dur, dropped }
+let found = null;  // 랠리 목록에 보이는 경기 { V, file, stem, segs, dur, dropped }
+let match = null;  // 지금 결과가 경기면 그 경기. 다른 결과를 열면 비움 → 목록은 found로 (2026-12-31, 저장된 결과를 연 뒤 랠리 단추들이 오류가 나던 것)
 // 소리로 찾은 랠리는 그 구간만 화면을 봐서 공 줍기·처음 피드 장면을 뺌(by "trim", 2026-12-26).
 // by = "auto": 소리로 찾고, 소리가 없거나 하나도 못 찾으면 화면만 보고 찾음(rally_vision.js, 2026-12-22). "video": 바로 화면으로.
 async function findMatch(f, by = "auto") {
@@ -481,14 +487,14 @@ async function findMatch(f, by = "auto") {
       }
     }
     if (!r) r = await findOnScreen(V, mk + ":v", snd);
-    match = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), hasSound: !!(snd && snd.segs.length), ...r };
-    endWork(!!match.by); showRallies();  // 화면으로 찾기는 오래 걸려서 화면을 꺼 뒀으면 딩동
+    found = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), hasSound: !!(snd && snd.segs.length), ...r };
+    endWork(!!found.by); showRallies();  // 화면으로 찾기는 오래 걸려서 화면을 꺼 뒀으면 딩동
     // 랠리 6개를 고르게 골라 각도 확인 (20분 전체를 다 읽지 않음)
-    const sg = match.segs, pick = [...new Set([0, 1, 2, 3, 4, 5].map(k => Math.floor(k * sg.length / 6)))].map(k => [sg[k].a, sg[k].b]);
-    if (sg.length) checkAngle(match.V, $("angleM"), pick);
+    const sg = found.segs, pick = [...new Set([0, 1, 2, 3, 4, 5].map(k => Math.floor(k * sg.length / 6)))].map(k => [sg[k].a, sg[k].b]);
+    if (sg.length) checkAngle(found.V, $("angleM"), pick);
   } catch (e) {
     endWork(false);
-    if (match && match.file === f) showRallies();  // 다시 찾다가 멈추면 앞에 찾은 목록 그대로
+    if (found && found.file === f) showRallies();  // 다시 찾다가 멈추면 앞에 찾은 목록 그대로
     if (e.message !== STOPPED) { console.error(e); alert("랠리를 찾지 못했어요: " + errMsg(e, f0)); }
   }
 }
@@ -510,29 +516,24 @@ async function findOnScreen(V, key, snd, only = null) {
       } });
     };
     status(doing + "…"); setBar(0);
-    const dg = Q.get("cpu") || gpuLost ? "CPU" : settings.delegate;
-    try { r = await run(dg); }
-    catch (e) {
-      if (e.message === STOPPED || dg === "CPU" || isReadErr(e)) throw e;
-      console.warn("GPU 실패 → CPU로 다시", e); gpuLost = true; r = await run("CPU");
-    }
+    r = await withGpu(run);
     libPut("clips", key, { ...r, hand: runHand, savedAt: Date.now() }).catch(e => console.warn(e));
   }
   return { ...r, serves: r.ev.filter(e => e.kind === "serve").length, segs: combine(snd ? snd.segs : [], r.ev, r.dur, hits, !!only).map(s => ({ ...s, hs: hits.filter(h => h >= s.a && h <= s.b) })) };
 }
 function showRallies() {
-  const { segs, dur } = match;
+  const { segs, dur } = found;
   $("rallyCard").hidden = false;
   const ral = segs.filter(s => !s.serveOnly), tot = ral.reduce((a, s) => a + s.b - s.a, 0);
   $("rallySum").textContent = `${ral.length}개 · ${(tot / 60).toFixed(1)}분 (전체의 ${Math.round(tot / dur * 100)}%)`;
-  const vid = match.by === "video", cut = match.by === "trim", mine = vid || cut;  // mine = 화면에서 내 스윙을 봤음
+  const vid = found.by === "video", cut = found.by === "trim", mine = vid || cut;  // mine = 화면에서 내 스윙을 봤음
   $("rallyNote").textContent = !segs.length ? "랠리를 못 찾았어요. 선수가 너무 작거나 화면 밖에 있을 수 있어요."
     : (vid ? "내 스윙이 나온 장면을 모두 찾았어요. " : cut ? "공 치는 소리로 찾은 랠리예요. " : "공 치는 소리로 찾은 랠리예요. ▶로 보고 랠리가 아닌 것(공 줍기·걸어오기)은 체크를 빼 주세요.")
       + (mine ? "공 줍기와 처음 피드하는 장면은 뺐고, 서브만 넣고 끝난 장면은 체크를 빼 뒀어요. ▶로 볼 수 있어요." : "");
-  $("byOther").hidden = vid && !match.hasSound;
+  $("byOther").hidden = vid && !found.hasSound;
   $("byOther").textContent = vid ? "소리로 찾은 목록 보기" : "빠진 랠리가 있나요? 영상을 보면서 더 찾기";
-  $("byOther").onclick = () => { if (!busy) findMatch(match.file, vid ? "auto" : "video"); };
-  $("isMatch").checked = match.isMatch0 = !mine || match.serves >= (vid ? 3 : 1);  // 영상을 봤는데 내 서브가 거의 없으면 연습·레슨 → 서브 리턴 코칭을 꺼 둠 (2026-12-23)
+  $("byOther").onclick = () => { if (!busy) findMatch(found.file, vid ? "auto" : "video"); };
+  $("isMatch").checked = found.isMatch0 = !mine || found.serves >= (vid ? 3 : 1);  // 영상을 봤는데 내 서브가 거의 없으면 연습·레슨 → 서브 리턴 코칭을 꺼 둠 (2026-12-23)
   $("isMatch").closest("label").hidden = vid && !segs.some(s => s.hs.length);  // 서브 리턴은 타구음이 있어야 찾음
   closePreview();  // 목록을 새로 그리기 전에 영상을 목록 밖으로 (안 그러면 같이 지워짐)
   $("rallyList").innerHTML = segs.map((s, i) => `<li><input type="checkbox" id="rs${i}"${s.serveOnly || (mine && !s.swings) ? "" : " checked"}>
@@ -543,7 +544,7 @@ function showRallies() {
     const sel = segs.filter((_, i) => $("rs" + i).checked), sec = sel.reduce((a, s) => a + s.b - s.a, 0);
     $("goRally").textContent = sel.length ? `선택한 랠리 ${sel.length}개 분석 (영상 ${(sec / 60).toFixed(1)}분)` : "랠리를 골라 주세요";
     $("goRally").disabled = !sel.length || busy;
-    $("cutGo").hidden = !sel.length; $("cutGo").textContent = `선택한 랠리 ${sel.length}개 폰에 저장 (약 ${mbTxt(match.file.size * sec / dur)})`;
+    $("cutGo").hidden = !sel.length; $("cutGo").textContent = `선택한 랠리 ${sel.length}개 폰에 저장 (약 ${mbTxt(found.file.size * sec / dur)})`;
     $("cutOut").hidden = true;  // 고른 것이 바뀌면 다시 묻기
   };
   segs.forEach((_, i) => $("rs" + i).onchange = upd);
@@ -559,7 +560,7 @@ const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 let cutUrls = [], cutJob = 0;
 const saveFile = (f) => { const u = URL.createObjectURL(f), a = document.createElement("a"); cutUrls.push(u); a.href = u; a.download = f.name; a.click(); };
 $("cutGo").onclick = () => {
-  const m = match, sel = m.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked), el = $("cutOut"); if (!sel.length) return;
+  const m = found, sel = m.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked), el = $("cutOut"); if (!sel.length) return;
   el.hidden = false; cutJob++;
   if (sel.length === 1) return makeCut(m, sel, false);
   el.innerHTML = `<b>어떻게 저장할까요?</b><div class="row" style="margin-top:8px"><button class="btn" id="cutOne" style="flex:1">하나로 이어서</button><button class="btn" id="cutEach" style="flex:1">랠리마다 따로</button></div>`;
@@ -567,11 +568,11 @@ $("cutGo").onclick = () => {
   requestAnimationFrame(() => el.scrollIntoView({ behavior: "smooth", block: "nearest" }));
 };
 async function makeCut(m, sel, one) {
-  const el = $("cutOut"), me = ++cutJob, live = () => me === cutJob && match === m, files = [];
+  const el = $("cutOut"), me = ++cutJob, live = () => me === cutJob && found === m, files = [];
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=f9f4e550");
+    const { cutVideo } = await import("./cut.js?v=ccd177e7");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }
@@ -602,7 +603,7 @@ function preview(s, btn) {
   row.id = "prevRow"; row.className = "prevrow"; btn.closest("li").after(row); row.append(v); btn.textContent = "■";
   v.hidden = false;
   requestAnimationFrame(() => row.scrollIntoView({ behavior: "smooth", block: "nearest" }));
-  const go = () => { v.currentTime = s.a; v.play().catch(() => {}); }, url = urlOf(match.file);
+  const go = () => { v.currentTime = s.a; v.play().catch(() => {}); }, url = urlOf(found.file);
   v.ontimeupdate = () => { if (v.currentTime >= s.b) v.pause(); };
   v.onloadedmetadata = go;  // 다 열리기 전에 다른 랠리를 누르면 마지막에 누른 것
   if (v.getAttribute("src") !== url) v.src = url;  // 다른 영상을 고르면 새 영상으로 (2026-12-24, 앞 영상이 재생되던 것)
@@ -611,12 +612,12 @@ function preview(s, btn) {
 $("goRally").onclick = async () => {
   if (waitBusy()) return;
   stopAngle();
-  const sel = match.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked);
+  const sel = found.segs.map((s, i) => ({ ...s, no: i + 1 })).filter(s => $("rs" + (s.no - 1)).checked);
   closePreview();
   const redo = !!($("redoAll") && $("redoAll").checked);  // 옛 결과를 새로 (checkDupe)
   await startWork("분석 준비 중");
   analyzed = 0; ran.vid = 0; ran.st = [0, 0, 0];
-  match.isMatch = $("isMatch").checked;
+  match = found; match.isMatch = $("isMatch").checked;
   items = []; title = match.stem;
   sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
   sessKey = "match:" + match.stem + ({ video: ":v2:", trim: ":t:" }[match.by] || ":") + sel.map(s => s.no).join(",");
@@ -628,7 +629,7 @@ $("goRally").onclick = async () => {
       const V = segment(match.V, s.a, s.b);
       const old = olds[i];
       // 서브 리턴 (2026-12-21): 경기 영상이면 이 랠리의 타구음 시각을 영상 첫 프레임 기준 초로 넘김 → 리포트가 첫 샷이 리턴인지 봄
-      const ret = (D) => { D.match = $("isMatch").checked; D.hits = (s.hs || []).map(h => Math.round((h - (D.t0 || 0)) * 1000) / 1000).filter(h => h >= 0); return D; };
+      const ret = (D) => { D.match = match.isMatch; D.hits = (s.hs || []).map(h => Math.round((h - (D.t0 || 0)) * 1000) / 1000).filter(h => h >= 0); return D; };
       if (old) { keep(ret({ ...old.D }), V, urlOf(match.file), old.label, old.sub, match.file, [s.a, s.b]); setBar(planAt(i, 1)); status(`이미 분석한 랠리 ${i + 1}/${sel.length}`); continue; }
       const D = ret(await analyzeInto(V, `${match.stem}_랠리${no}`, i, sel.length, { rally: s.no, start: clock(s.a) }));
       keep(D, V, urlOf(match.file), `랠리 ${no}`, `${clock(s.a)} · ${(s.b - s.a).toFixed(0)}초`, match.file, [s.a, s.b]);
@@ -691,7 +692,7 @@ function sessMode() {
 }
 let openRun = 0;
 async function openSession(refresh = false, stored = false) {  // stored = 저장된 결과를 연 것(묶음을 다시 저장하지 않음)
-  const ok = okItems(), my = ++openRun, c = { key: sessKey, title, date: sessDate, short: match ? "경기 리포트" : restoredShort || "오늘의 스윙", md: sessMode(), kind: match ? "match" : "clips", all: items, stopped };  // 계산하는 동안 다른 결과를 열어도 이 결과는 제 이름으로 저장되게
+  const ok = okItems(), my = ++openRun, c = { key: sessKey, title, date: sessDate, short: match ? "경기 리포트" : restoredShort || "오늘의 스윙", md: sessMode(), kind: match || items.some(x => /^r:/.test(x.ck || "")) ? "match" : "clips", all: items, stopped };  // 계산하는 동안 다른 결과를 열어도 이 결과는 제 이름으로 저장되게
   if (!ok.length) { showResults(); return; }
   if (!refresh) {
     $("sess").hidden = false; document.body.style.overflow = "hidden"; $("sess").scrollTo(0, 0);
@@ -755,6 +756,7 @@ async function fullOf(x) {
   $("vTitle").textContent = `${x.label} · 사진 만드는 중…`;
   const D = { ...x.D, shots: x.D.shots.map(s => ({ ...s })) };
   await photos(x.V, D.shots);
+  if (items.length === 1) x.full = D;  // 영상 하나면 다시 열 때 바로 (여러 개는 메모리 때문에 그때그때)
   return D;
 }
 const savedSrc = (x) => match ? match.file.name : (x.V && x.V.name) || x.label;  // 저장본은 같은 폴더의 영상 파일 이름으로
@@ -867,7 +869,7 @@ $("file3").onchange = (ev) => {
   }
   if (!got.size) { toast("이 결과를 분석했던 영상이 아니에요. 같은 영상을 골라 주세요.", { label: "다시 고르기", fn: () => $("file3").click() }); return; }
   const fs = [...got.values()], left = okItems().filter(x => !x.url).length;
-  keepFiles(fs, [...items.map(x => x.vfile), ...picked, match && match.file].filter(Boolean)); fs.forEach(swapKept);
+  keepFiles(fs, [...items.map(x => x.vfile), ...picked, match && match.file, found && found.file].filter(Boolean)); fs.forEach(swapKept);
   saveVideos(okItems()).catch(e => console.warn("영상 남기기 실패", e));
   if (left) toast(`영상 ${left}개를 더 골라 주세요.`, { label: "영상 고르기", fn: () => $("file3").click() }); else toastOk("영상을 찾았어요. 이제 코칭과 하이라이트를 볼 수 있어요.");
 };
@@ -912,7 +914,7 @@ async function openStored(rec, file = null) {
 async function showHistory() {
   let ss = []; try { ss = await libAll("sessions"); } catch (e) { console.warn(e); }
   const byKey = new Map(ss.map(s => [s.key, s]));
-  renderHistory(() => {}, {
+  renderHistory(renderHomeTasks, {
     has: (k) => byKey.has(k) || (lastRec && !lastRec.partial && lastRec.sessKey === k),
     open: (k) => { if (byKey.has(k)) openStored(byKey.get(k)); else $("lastOpen").click(); },
     photo: async (ref) => {  // 그때와 지금: 저장된 결과에서 공 맞힌 순간 사진 1장

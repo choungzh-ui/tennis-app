@@ -1,12 +1,12 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=f9f4e550";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=f9f4e550";
-import * as A from "./analysis.js?v=f9f4e550";
-import * as B from "./ball.js?v=f9f4e550";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=f9f4e550";
-import * as F from "./flight.js?v=f9f4e550";
-import { openPoser } from "./pose_gpu.js?v=f9f4e550";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=ccd177e7";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=ccd177e7";
+import * as A from "./analysis.js?v=ccd177e7";
+import * as B from "./ball.js?v=ccd177e7";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=ccd177e7";
+import * as F from "./flight.js?v=ccd177e7";
+import { openPoser } from "./pose_gpu.js?v=ccd177e7";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -56,12 +56,13 @@ export async function getLandmarker(delegate) {
 // ---- 자세 찾기 두 가지. 어느 쪽이든 step(item, look, state)를 프레임마다 부름(기다림). look은 analysis.js 설명 참고. step은 선수를 찾았으면 true
 // (1) WebGPU (2026-12-26): 영상을 몇 곳(lanes)에서 나란히. 갤럭시 S23+에서 분석 시간 −47%, 값은 예전 방식보다 PC에 가까움. 안 되면 (2)로
 export const opt = { gpu: true, K: 2 };  // K = 나란히 몇 곳 (폰에서 2곳이 가장 빠름)
-let poser = null, noGpu = 0;
+let poser = null, noGpu = 0, worked = false;
+export const retryGpu = () => { if (worked) noGpu = Math.min(noGpu, 1); };  // 분석을 새로 시작할 때: 된 적이 있는 폰이면 한 번 더 해 봄 (2026-12-31)
 class GpuErr extends Error {}
 async function getPoser() {
   if (poser && !poser.lost()) return poser;
   if (poser) { poser.close(); poser = null; }
-  try { log("분석 모델 불러오는 중… (처음 한 번 약 16MB)"); poser = await openPoser(unzip(await taskFile(), "pose_landmarks_detector.tflite")); }
+  try { log("분석 모델 불러오는 중… (처음 한 번 약 16MB)"); poser = await openPoser(unzip(await taskFile(), "pose_landmarks_detector.tflite")); worked = true; }
   catch (e) { console.warn("WebGPU를 쓸 수 없음 → 예전 방식", e); if (!document.hidden) noGpu++; }
   return poser;
 }
@@ -152,7 +153,7 @@ export async function eachPose(V, delegate, want, state, step) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=f9f4e550", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=ccd177e7", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -178,7 +179,7 @@ export async function quickView(V, ranges, { delegate = "GPU", hand = "r", maxN 
 }
 
 // input = File 또는 이미 연 영상(openVideo / segment 결과). name = 리포트에 쓸 이름(기본: 파일 이름)
-export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = () => {}, onProgress = () => {}, debug = false, pose = null, world = null, view: pcView = null, name = null } = {}) {
+export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = () => {}, onProgress = () => {}, debug = false, pose = null, world = null, view: pcView = null, name = null, few = false } = {}) {  // few = 사진을 샷마다 앱이 남기는 2장만
   // pose (개발용): PC 리포트의 포즈를 그대로 써서 공·접촉 계산만 비교 → 차이가 포즈 때문인지 이식 오류인지 가름
   log = onStatus;
   const t0 = performance.now();
@@ -216,7 +217,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const tm = [performance.now()];  // 단계별 걸린 시간 (자세 / 공 / 사진·친 공): meta.st
   const cover = P.filter(fr => fin(fr[0][0])).length / n;
   const Hpx = A.heightPx(P);
-  if (!fin(Hpx)) throw new Error("선수를 찾지 못했어요. 선수가 크게 보이게 찍은 영상으로 다시 해 주세요.");
+  if (!fin(Hpx)) throw Object.assign(new Error("선수를 찾지 못했어요. 선수가 크게 보이게 찍은 영상으로 다시 해 주세요."), { final: true });  // final = 다른 방식으로 다시 해도 같음
   const Hs = A.heightTrack(P, V.ts, Hpx, fps);  // 프레임마다 키 (2026-12-24)
   const { picked, v } = A.findShots(P, fps, Hpx, hand, Hs);
   const view = pcView || A.cameraView(P, Wd, hand);  // pcView (개발용) = PC 포즈로 비교할 때 PC의 촬영 방향
@@ -321,7 +322,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
       if (p) { x.blobs[i - 2] = B.ballBlobs(p, m, q, x.roi[0], x.roi[1], x.h, big); x.store.delete(i - 4); }
       if (i === x.b) x.store.clear();
     }
-  } } : null, step);
+  } } : null, step, few);
   tm.push(performance.now());
   for (const x of FW) x.s.flight = F.flight(cam, x.blobs, x.c, V.ts, x.xy, !!x.s.ball, x.feet, x.h, fps, W, H, x.stand);
   const r1 = (x) => fin(x) ? Math.round(x * 10) / 10 : null;
@@ -341,10 +342,12 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
 
 // 샷 구간 사진만 잘라서 저장 (PC와 같이 360px JPEG). 종합 리포트에서 랠리 리포트를 열 때 다시 부른다.
 // also = {want(i), on(i, item)}: 같은 읽기에서 다른 계산도 같이 (친 뒤의 공)
-export async function photos(V, shots, also = null, step = () => {}) {
+// few = 준비 자세·공 맞힌 순간 두 장만 (2026-12-31). 앱은 어차피 slim으로 두 장만 남기는데 샷마다 75장을 만들고 있었음. 나머지는 자세한 리포트를 열 때 만듦
+const twoOf = (s) => [s.backswing_auto ?? s.backswing, s.contact_auto ?? s.contact];
+export async function photos(V, shots, also = null, step = () => {}, few = false) {
   log("사진 만드는 중…");
   const need = new Map();
-  shots.forEach(s => { s.imgs = []; for (let f = s.a; f <= s.b; f++) need.set(f, (need.get(f) || []).concat([s])); });
+  shots.forEach(s => { s.imgs = []; const two = few && twoOf(s); for (let f = s.a; f <= s.b; f++) if (!two || two.includes(f)) need.set(f, (need.get(f) || []).concat([s])); });
   const out = document.createElement("canvas"); out.width = out.height = 360;
   const oc = out.getContext("2d");
   if (need.size || also) for await (const item of frames(V, (i) => need.has(i) || !!also && also.want(i), !!also)) {
@@ -365,7 +368,7 @@ const shAngles = (Wd, kp) => { const l = kp.indexOf("l_sh"), r = kp.indexOf("r_s
 export function slim(D) {
   const shots = D.shots.map(s => {
     const keep = {};
-    for (const f of [s.backswing_auto ?? s.backswing, s.contact_auto ?? s.contact]) {
+    for (const f of twoOf(s)) {
       const j = f - s.a;
       const im = Array.isArray(s.imgs) ? s.imgs[j] : (s.imgs || {})[f];
       if (im) keep[f] = im;
