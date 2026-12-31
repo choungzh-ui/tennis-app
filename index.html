@@ -188,8 +188,9 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .welcome .two{display:flex;gap:8px}.welcome .two .opt{flex:1;justify-content:center;margin:0}.welcome .lvp{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 8px}
 .welcome .court{width:100%;height:auto;display:block;margin:4px 0 8px;border-radius:10px;background:#2f7a4f}
 /* ───── 짧은 결과 화면 (2026-12-31) ───── */
+button,summary,.clip{touch-action:manipulation}  /* 두 번 누르기(확대)를 기다리지 않게: 폰에서 누르고 반응까지 0.2초 줄어듦 */
 .clip{position:relative;display:block;width:100%;aspect-ratio:4/3;overflow:hidden;background:#1f2a24;border-radius:14px}
-.clip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.clip video,.bottom .clip video{position:absolute;max-width:none;border-radius:0;background:none;opacity:0;transition:opacity .25s}
+.clip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.clip video,.bottom .clip video{position:absolute;max-width:none;border-radius:0;background:none;opacity:0}
 .best{position:relative;display:block;width:100%;padding:0;border:0;background:none;margin:0 0 12px;cursor:pointer;color:#fff;font:inherit;text-align:left}
 .best::after{content:"";position:absolute;inset:auto 0 0 0;height:45%;border-radius:0 0 14px 14px;background:linear-gradient(transparent,rgba(0,0,0,.62));pointer-events:none}
 .best .btag{position:absolute;left:12px;top:12px;background:var(--ball);color:var(--brand);font-weight:800;font-size:13px;border-radius:99px;padding:3px 11px;z-index:1}
@@ -198,7 +199,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .focus .t{font-size:22px;line-height:1.3;word-break:keep-all}.focus p+.coachbtn,.focus .t+.coachbtn{margin:14px 0 0}.focus .coachbtn{width:100%;display:block;font-size:17px;min-height:52px}
 .focus details.steps{border:0;padding:0}.focus:has(details.steps:not([open])){padding-bottom:6px}.focus details.steps>summary{color:var(--muted);font-weight:600;padding:12px 0 8px}.focus .drill .steps{margin:0}
 .task+.task{padding-top:12px;border-top:1px solid var(--line)}
-.strip .hscroll{margin:10px -16px 10px;padding:2px 16px 8px;scroll-padding:0 16px;scrollbar-width:none}.strip .hscroll::-webkit-scrollbar{display:none}.strip .shotc{width:112px;position:relative}.strip .shotc img,.strip .shotc .noimg{width:112px;height:112px}.strip .shotc div{padding:7px 8px 8px;line-height:1.3}.strip .shotc b{display:block;font-size:20px;line-height:1.1}.strip .shotc span{font-size:12px;color:var(--muted)}
+.strip .hscroll{margin:10px -16px 10px;padding:2px 16px 8px;scroll-padding:0 16px;scrollbar-width:none}.strip .hscroll::-webkit-scrollbar{display:none}.strip .shotc{width:112px;position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}.strip .shotc img,.strip .shotc .noimg{width:112px;height:112px}.strip .shotc div{padding:7px 8px 8px;line-height:1.3}.strip .shotc b{display:block;font-size:20px;line-height:1.1}.strip .shotc span{font-size:12px;color:var(--muted)}
 .strip .shotc.sc-g b{color:var(--good)}.strip .shotc.sc-m b{color:var(--warn)}.strip .shotc.sc-r b{color:var(--bad)}
 .won .btn{width:100%;margin-top:6px}.airc{padding-bottom:4px}.airc .tiles{margin-bottom:10px}.airc .tile{border:0;padding:0}.tile .v.sp{font-size:18px;line-height:33px}.pts .tip{color:var(--brand);font-size:15px;font-weight:600}.task .delta{margin-left:0}.tpick summary{font-size:14px;color:var(--muted)}
 #shotSheet.fixing>.pts,#shotSheet.fixing>.chips,#shotSheet.fixing>#shotCoach,#shotSheet.fixing>.mini:not(#shotFix){display:none}
@@ -254,7 +255,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .ccard{background:#15221c;border:1px solid #22302a;border-left:5px solid #8a9a91;border-radius:var(--r);padding:14px 16px;min-height:96px}
 .ccard.c-g{border-left-color:#22c55e}.ccard.c-r{border-left-color:#ef4444}.ccard.c-m{border-left-color:#f59e0b}
 .ccard .k{font-size:13px;color:#b9cbbf;font-weight:700}.ccard .t{font-size:19px;font-weight:800;margin:4px 0;line-height:1.35}.ccard p{margin:4px 0 0;color:#cfe0d6;font-size:14px}
-.ccard .hint{color:#9fb2a6}.cext{color:var(--ball)}
+.ccard .hint{color:#9fb2a6}.cext{display:block;color:var(--ball);font-size:18px;line-height:1.4}.cnext{display:block;margin-top:12px;font-size:13px;font-weight:700;color:#b9cbbf}.cnum{display:block;margin-top:12px;font-size:13px;color:#9fb2a6}
 .coach .eyebrow{color:#9fd3b0}
 .clog{list-style:none;margin:0;padding:0}.clog li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #22302a;cursor:pointer}
 .clog li>b{flex:none;width:48px;font-size:17px}.clog li span{display:block;font-size:12px;color:#9fb2a6}.clog em{display:block;font-style:normal;color:var(--ball);font-size:13px}
@@ -264,7 +265,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 .cvp .cvon{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-weight:700}.cvp input{accent-color:var(--ball);width:18px;height:18px}
 .cvp .hint{color:#9fb2a6;line-height:1.6}
 .coach .ln{display:block;margin:3px 0;line-height:1.45}.coach .ln.g{color:#86efac}.coach .ln.r{color:#fca5a5}.coach .ln.c{color:var(--ball)}.coach .ln.n{color:#9fb2a6}
-.ccard p .ln{font-size:16px;font-weight:600}
+.ccard p .ln{font-size:16px;font-weight:600}.ccard p .ln.ref{font-size:13px;font-weight:500;color:#9fb2a6}
 .grad{margin-top:12px;padding:12px 14px;border-radius:12px;background:#ecfccb;border:1px solid #bef264;display:flex;flex-direction:column;gap:6px}.grad span{font-size:14px;color:#3f6212}
 .tpick{margin-top:12px}.tpick summary{font-weight:700;cursor:pointer;min-height:40px;display:flex;align-items:center}.tpick label{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.06)}
 .tpick label span{flex:1}.tpick em{font-style:normal;font-size:13px;color:var(--mute,#6b7280)}.tpick input{width:18px;height:18px}.tpick .btn{margin-top:10px}
@@ -490,7 +491,7 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   </div></details>
 </section>
 </main>
-<footer><span id="ver">버전 04be658b</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 95d509f8</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -551,6 +552,6 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
   <div id="installHow"></div>
 </div>
 <div class="toast" id="toast" hidden></div>
-<script type="module" src="app.js?v=04be658b"></script>
+<script type="module" src="app.js?v=95d509f8"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=04be658b";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=04be658b";
+import { clocks } from "./flight.js?v=95d509f8";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=95d509f8";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -225,7 +225,7 @@ const D_KEY = "tennis-drills", B_KEY = "tennis-basis";
 const drills = () => { try { return JSON.parse(localStorage.getItem(D_KEY) || "{}"); } catch (e) { return {}; } };
 export const saveDrills = (d, basis) => { if (d) store(D_KEY, d); if (basis) store(B_KEY, basis); };  // basis = 평가 기준의 근거 (기록 탭 '선수와 비교')
 // 집중할 것 하나: 그 분석에서 과제가 목표 미만이면 그 과제의 훈련, 넘었으면 점수를 가장 많이 잃는 것. 결과 화면 '고칠 1가지'와 홈 '오늘의 훈련'이 같이 씀
-function focusOf(e, cur) {
+export function focusOf(e, cur) {
   const ck = ckOf(e), task = cur.find(id => ck[id].pct != null && ck[id].pct < GOAL);
   const tp = e.top.find(x => !RETIRED[x.id]);  // 옛 기록에는 끝낸 훈련이 1순위일 수 있음
   return task ? { task, id: drillOf(task, [e]) } : { task: null, id: tp ? tp.id : cur.length ? drillOf(cur[0], [e]) : null };
@@ -993,7 +993,7 @@ async function thenNow(H, ups, lib) {
   }
 }
 // 백업: 기록·훈련·과제·설정·정답·고친 내용 (영상·사진·결과 저장본은 뺌). 불러오기 = 기록은 합치고, 과제·설정은 이 폰에 없을 때만 넣음
-const BK_SKIP = [D_KEY, B_KEY, "tennis-speed", "tennis-install-hide", "tennis-videos"];
+const BK_SKIP = [D_KEY, B_KEY, "tennis-speed", "tennis-install-hide", "tennis-videos", "tennis-coach-said"];
 async function backupSave() {
   const data = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("tennis-") && !BK_SKIP.includes(k)) data[k] = localStorage.getItem(k);
   const f = new File([JSON.stringify({ app: "tennis-coach", v: 1, saved: new Date().toISOString(), data })], `테니스_기록백업_${today().replace(/-/g, "")}.json`, { type: "application/json" });
