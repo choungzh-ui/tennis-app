@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=00ef0c0a";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=00ef0c0a";
+import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=60746c6f";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=60746c6f";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -175,6 +175,8 @@ function goodText(pick, id, lv, kind, zone) {
   return lv === 2 && pick("gt" + id, GOOD_TOP[id]) || isBH(kind) && pick("gb" + id, GOOD_BH[id]) || pick("g" + id, GOOD[id]);
 }
 // 같이 놓친 점으로 만든 설명. with = 이 말에 들어 있는 점
+// 그 점이 보이는 차례: 0 = 치기 전, 1 = 맞는 순간, 2 = 친 직후, 3 = 공이 떨어질 때. 아직 안 일어난 일을 먼저 말하지 않게
+const STEP = { turn: 0, toss: 0, trophy: 0, sknee: 0, tilt: 0, retlow: 0, head: 2, finish: 2, follow: 2, net: 3, long: 3, wide: 3 }, stepOf = (id) => STEP[id] ?? 1;
 function pairOf(id, lvs, m) {
   const L = (k) => lvs[k] || 0, air = AIR_IDS.includes(id);
   if ((id === "far" || id === "close") && m.run >= 1.5) return ["run"];
@@ -221,7 +223,7 @@ function planCoaching(shots, top, mem = saidMem(), fixed = null, heard = []) {
       const ref = !again && f.ref && f.ref.say && !cited.has(f.ref.say) ? f.ref.say : ""; if (ref) cited.add(ref);  // 선수 이야기는 화면에 작은 글씨로만 (말이 길어지지 않게)
       q.told++; q.lv = lvs[id]; q.at = q.talkAt = i; if (w) s.with = w; s.talks.push({ id, text: (pre ? pre + " " : "") + t, ref, link: pre ? lk : "" }); return { w };
     };
-    const lead = fx && BUT[fx] ? fx : first && AIR_IDS.includes(first) && list.length === 1 && oks.length >= 3 ? "form" : "", did = first && talk(first, lead);
+    const lead = fx && BUT[fx] && !(first && stepOf(fx) > stepOf(first)) ? fx : first && AIR_IDS.includes(first) && list.length === 1 && oks.length >= 3 ? "form" : "", did = first && talk(first, lead);
     if (did) {
       if (fx && s.talks[0].link === fx) S(fx).fixAt = S(fx).at = i;
       const more = list.find(id => id !== first && id !== did.w && !S(id).told && major(id) && !later.some(y => y.fb.some(f => f.id === id))); if (more) talk(more, "");  // 이번에 말 안 하면 다시 나올 데가 없는 큰 점만 하나 더
@@ -398,18 +400,33 @@ export function openCoach(sess, clip, start = null) {
   let shown = null; const canFrame = "requestVideoFrameCallback" in HTMLVideoElement.prototype, onFrame = (_, md) => { shown = md.mediaTime; if (el.hidden || !v.isConnected) return; if (v.paused) draw(); v.requestVideoFrameCallback(onFrame); }; if (canFrame) v.requestVideoFrameCallback(onFrame);
   let cam = null;  // 확대: 화면 좌표의 초점(fx, fy)과 배율 z. 선수(골반)를 천천히 따라감
 
+  // 친 공이 네트에 닿는/떨어지는 시각 (2026-12-31, 사용자 '코칭 타이밍이 안 맞음'): 전에는 공이 아직 날아가는 중(맞고 0.3초 뒤)에 '나갔죠?'라고 했음 — 떨어지는 건 1.1~2초 뒤.
+  //  공기저항만 넣은 어림식(친 자리는 네트에서 12.2m로 봄), 친 공 계산과 차이 가운데 0.05초(네트)·0.08초(떨어짐)라 그만큼 더함
+  const fly = (d, kmh) => (Math.exp(0.0196 * d) - 1) / (0.0196 * kmh / 3.6);
+  const outAt = (x, id = null) => { const a = x.m.air; return !a ? x.tc + 0.5 : x.tc + ((id || a.res) === "net" ? fly(12.2, a.kmh) + 0.05 : fly(12.2 + Math.max(0, a.over + (a.serve ? 6.4 : 11.885)), a.kmh) + 0.08); };
+  // 다음 샷 이야기와 겹치지 않는 마지막 시각
+  const lastAt = (x, dur, shots) => { const n = shots.find(y => y.tc > x.tc); return Math.min(dur - 0.1, x.tc + 2.3, n ? Math.max(x.tc + 0.5, Math.min(n.tc - 1.2, (n.tc + x.tc) / 2 - 0.1)) : 9e9); };
+  // 마무리: 친 뒤 0.7초 안에 라켓 손이 가장 높이 간 장면 (리포트 finishH와 같음)
+  const topAt = (D, x) => {
+    const I = Object.fromEntries(D.kp.map((k, i) => [k, i])), p = (f, k) => { const q = D.pose[f][I[k]]; return q && q[1] != null && !(q[2] < 0.5) ? q[1] : null; }; let best = null;
+    for (let f = x.contact; f < D.n && D.ts[f] <= x.tc + 0.7; f++) { const w = p(f, (D.hand || "r") + "_wr"), a = p(f, "l_sh"), b = p(f, "r_sh"); if (w != null && a != null && b != null) { const h = (a + b) / 2 - w; if (!best || h > best.h) best = { h, t: D.ts[f] }; } }
+    return best ? Math.max(best.t, x.tc + 0.1) : x.tc + 0.3;
+  };
   function stopsOf(D, dur, shots) {
-    // 고칠 점마다 그 점이 보이는 시각. 0.12초 안에 붙은 장면은 한 번만 멈춰 같이 말함
+    // 고칠 점마다 그 점이 보이는 시각. 같은 순간(0.12초 안, 같은 차례)의 이야기는 한 번만 멈춰 같이 말함
     const at = (x, f) => {
       const sf = x.m.sv && x.m.sv.f;
-      return sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "finish" ? x.tc + 0.4 : AIR_IDS.includes(f) && x.m.air ? D.ts[x.m.air.path[Math.floor(x.m.air.path.length * 0.8)][0]] : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : x.tc + 0.2) : f === "retlow" && x.m.ret ? x.tc - x.m.ret.gap - 0.35 : f === "turn" ? (x.m.turnF != null ? D.ts[x.m.turnF] : x.tc - 0.4) : x.tc;
+      return sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "finish" ? topAt(D, x) : AIR_IDS.includes(f) && x.m.air ? Math.min(outAt(x, f), lastAt(x, dur, shots)) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : x.tc + 0.2) : f === "retlow" && x.m.ret ? x.tc - x.m.ret.gap - 0.35 : f === "turn" ? (x.m.turnF != null ? D.ts[x.m.turnF] : x.tc - 0.4) : x.tc;
     };
     const stops = [];
     for (const x of shots) {
       const L = saidOf(x).talks.map(q => ({ ...q, at: Math.max(0, Math.min(dur - 0.1, at(x, q.id))) })).sort((a, b) => a.at - b.at);
       x.stops = [];
-      for (const q of L) { const p = x.stops[x.stops.length - 1]; if (p && q.at - p.at <= 0.12) p.items.push(q); else x.stops.push({ x, at: q.at, items: [q] }); }
+      for (const q of L) { const p = x.stops[x.stops.length - 1]; if (p && q.at - p.at <= 0.12 && stepOf(p.items[0].id) === stepOf(q.id)) p.items.push(q); else x.stops.push({ x, at: q.at, items: [q], air: AIR_IDS.includes(q.id) }); }
       stops.push(...x.stops);
+      // 결과 카드·한 마디가 나오는 때: 친 뒤 0.5초, 공이 어디로 갔는지 말할 거면 떨어진 다음
+      const sx = saidOf(x), air = AIR_IDS.includes(x.m.air && x.m.air.res) ? x.m.air.res : sx.why && AIR_IDS.includes(sx.why.id) && x.m.air ? sx.why.id : null;
+      x.end = air ? Math.max(x.tc + 0.5, Math.min(outAt(x, air), lastAt(x, dur, shots))) : x.tc + 0.5; x.out = x.m.air ? Math.max(x.tc + 0.3, Math.min(outAt(x), lastAt(x, dur, shots))) : 9e9;
       x.from = Math.min(x.tc - 1.6, x.m && x.m.ret ? x.tc - x.m.ret.gap - 2.3 : 9e9, x.stops.length ? x.stops[0].at - 0.5 : 9e9);
     }
     stops.sort((a, b) => a.at - b.at);
@@ -419,7 +436,7 @@ export function openCoach(sess, clip, start = null) {
     quiet(); endHold(false); ci = newCi; ended = false; prevRel = -1; fired = new Set(); phaseKey = "";
     const c = clip(ci), D = c.D, t0 = D.t0 || 0, dur = D.ts[D.n - 1] + 1 / D.fps;
     const shots = all.filter(x => x.ci === ci).map(x => ({ ...x, k: all.indexOf(x), tc: D.ts[x.contact],
-      ha: x.hold ? D.ts[x.hold[0]] : null, hb: x.hold ? Math.max(D.ts[x.hold[1]], x.elF != null ? D.ts[x.elF] : 0) : null }));  // 팔꿈치를 잰 프레임까지 준비 자세로 보여 줌
+      ha: x.hold ? D.ts[x.hold[0]] : null }));
     const first = seekI == null ? shots[0] : shots.find(x => x.i === seekI); if (first) replan(first.k);
     const stops = stopsOf(D, dur, shots);
     // 확대·공 원 크기 기준 = 샷 순간 키의 중앙값 (2026-12-24): 선수가 카메라 앞을 지나간 랠리는 영상 키가 커져 선수가 작게 보였음
@@ -464,12 +481,13 @@ export function openCoach(sess, clip, start = null) {
   const WHERE = { net: "친 공", long: "친 공", wide: "친 공", turn: "어깨가 가장 많이 돈 순간", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간", tilt: "트로피 자세" };
   function startHold(q) {
     const x = q.x, G = SIDE[grpOf(x.kind)], me = hold = { x, ids: new Set(q.items.map(p => p.id)), timer: 0 };
-    fired.add(q); q.items.forEach(p => heard.add(grpOf(x.kind) + p.id)); prevRel = q.at; v.pause(); v.currentTime = C.t0 + q.at + 0.4 / C.D.fps;  // 장면 가운데로: 시작 시각에 딱 맞추면 앞 장면이 나오는 영상이 있음
+    fired.add(q); q.items.forEach(p => heard.add(grpOf(x.kind) + p.id)); prevRel = q.at; v.pause(); if (!q.air) v.currentTime = C.t0 + q.at + 0.4 / C.D.fps;  // 장면 가운데로: 시작 시각에 딱 맞추면 앞 장면이 나오는 영상이 있음
     const where = WHERE[q.items[0].id] || "공 맞는 순간", texts = q.items.map(p => p.text);
     cue(`<span>${esc(where)}</span><b>${esc(q.items.map(p => G.name[p.id]).join(" · "))}</b>`);  // 영상 위는 짧게(팔 선·공이 가리지 않게), 문장은 아래 카드
     card(`${esc(x.kind)} · ${esc(where)}`, "", q.items.map(p => `<span class="ln r">! ${esc(p.text)}</span>` + (p.ref ? `<span class="ln ref">${esc(p.ref)}</span>` : "")).join("") + (tapTip ? "" : `<span class="ln ref">화면을 누르면 바로 넘어가요</span>`), "c-r"); tapTip = true;
     $("cBig").hidden = true; $("cPlay").textContent = "❚❚";
     const next = () => { if (hold === me) me.timer = setTimeout(() => { if (hold === me) endHold(true); }, 300); };
+    if (q.air) draw();  // 장면을 안 옮겨서 다시 그려 줘야 궤적·결과가 보임
     if (P.voice) say(texts, { onend: next }); else me.timer = setTimeout(next, Math.max(2500, 1500 + 170 * texts.join("").length));
   }
   function endHold(play, skip = false) {
@@ -575,29 +593,29 @@ export function openCoach(sess, clip, start = null) {
     let x = hold ? hold.x : null;
     if (!x) for (const s of C.shots) if (rel >= s.from && rel <= s.tc + 2.4 && (!x || Math.abs(s.tc - rel) < Math.abs(x.tc - rel))) x = s;
     if (P.slow && !v.paused) {
-      const near = C.stops.some(q => !fired.has(q) && q.at > rel && rel >= q.at - 0.35), slow = x && rel >= x.tc - 0.4 && rel <= x.tc + 0.35, hit = x && x.ball && rel >= x.tc - 0.02 && rel <= x.tc + 0.05;  // 맞는 순간은 더 천천히(공과 동그라미가 눈에 들어오게)
+      const near = C.stops.some(q => !q.air && !fired.has(q) && q.at > rel && rel >= q.at - 0.35), slow = x && rel >= x.tc - 0.4 && rel <= x.tc + 0.35, hit = x && x.ball && rel >= x.tc - 0.02 && rel <= x.tc + 0.05;  // 맞는 순간은 더 천천히(공과 동그라미가 눈에 들어오게)
       const want = Math.min(hit ? 0.2 : near ? 0.3 : slow ? 0.5 : 1, talk ? talk.rate : 1); if (v.playbackRate !== want) v.playbackRate = want;
     }
-    airBadge(x && rel >= x.tc + 0.1 && !(hold && !AIR_IDS.some(k => hold.ids.has(k))) ? x : null);  // 다른 점을 짚으려고 멈춘 동안은 다리 등을 가리지 않게 숨김
+    airBadge(x && rel >= x.tc + 0.1 && !(hold && !AIR_IDS.some(k => hold.ids.has(k))) ? x : null, !!x && (rel >= x.out - 0.02 || !!hold));  // 다른 점을 짚으려고 멈춘 동안은 다리 등을 가리지 않게 숨김
     if (!x) { if (phaseKey !== "none") { phaseKey = "none"; cue(""); } return; }
     if (x.tc >= skipTo) reached = Math.max(reached, x.k);
     const s = saidOf(x), inHold = (id) => !!hold && hold.ids.has(id);
     const vs = verdictSp(x);
-    const holdA = x.ha != null ? x.ha - 0.05 : x.tc - 0.55, holdB = x.hb != null ? x.hb + 0.15 : x.tc - 0.35;
-    let phase = rel < holdA ? "cue" : rel <= holdB && rel < x.tc - 0.05 ? "set" : rel < Math.max(x.tc + 0.5, P.slow && x.stops.length ? x.stops[x.stops.length - 1].at + 0.02 : 0) ? "hit" : "res";
+    const holdA = x.ha != null ? x.ha - 0.05 : x.tc - 0.55;  // '공 맞는 순간' 카드는 정말 맞을 때부터 (2026-12-31: 준비 자세가 끝나면 바로 떠서 맞기 약 0.5초 전에 나왔음)
+    let phase = rel < Math.min(holdA, x.tc - 0.1) ? "cue" : rel < x.tc - 0.01 ? "set" : rel < Math.max(x.end, P.slow && x.stops.length ? x.stops[x.stops.length - 1].at + 0.02 : 0) ? "hit" : "res";
     // 서브 리턴 (2026-12-21): 상대가 서브하는 순간(타구음) −0.1~+0.4초 = 스플릿 스텝 큐. 스플릿 스텝은 판정하지 않음(리포트 retInfo 설명)
     const hsR = x.m && x.m.ret ? x.tc - x.m.ret.gap : null;
     if (hsR != null && phase === "cue") phase = rel < hsR - 0.1 ? "ret" : rel <= hsR + 0.4 ? "split" : "cue";
     // 어깨 돌리기를 보는 샷이면 잰 순간(turnF) ±0.2초만 어깨 선·카드 (2026-12-21: '준비 자세' 구간 전체에 그리면 서브 직후 장면에도 그려졌음)
     const seesTurn = s.bad.includes("turn") || s.ok.includes("turn"), tT = x.m && x.m.turnF != null ? C.D.ts[x.m.turnF] : null;
-    if (seesTurn && tT != null) { if (Math.abs(rel - tT) <= 0.2 && phase !== "hit" && phase !== "res") phase = "turn"; else if (phase === "cue" && rel > tT + 0.2) phase = "set"; }  // 잰 순간이 지나면 큐를 다시 띄우지 않게
+    if (seesTurn && tT != null) { if (rel >= tT - 0.03 && rel <= tT + 0.25 && phase !== "hit" && phase !== "res") phase = "turn"; else if (phase === "cue" && rel > tT) phase = "set"; }  // 잰 순간이 지나면 큐를 다시 띄우지 않게
     // 그리기
     const f = seenAt(rel);
     if (hold ? inHold("turn") : phase === "turn") {  // 어깨 회전: 잰 순간의 두 어깨 선 + 돈 각도(추정)
       const a = pt(f, "l_sh"), b = pt(f, "r_sh");
       if (a && b) { const col = COL[s.ok.includes("turn") ? "g" : "r"]; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(...X(a)); ctx.lineTo(...X(b)); ctx.stroke(); label(X(b), x.m.turn != null ? `어깨 약 ${turnDeg(x.m.turn)}° 돎` : "어깨", col); }
     }
-    if ((phase === "hit" || phase === "res") && f >= x.contact && rel <= x.tc + 0.25 && x.ball) {  // 맞은 장면부터 잠깐만: 전에는 맞기 전부터 0.9초 뒤까지 그려서 공 없는 자리에 떠 있었음
+    if ((phase === "hit" || phase === "res") && f >= x.contact && rel <= x.tc + 0.25 && x.ball && !(hold && ![...hold.ids].some(k => stepOf(k) === 1))) {  // 맞은 장면부터 잠깐만: 전에는 맞기 전부터 0.9초 뒤까지 그려서 공 없는 자리에 떠 있었음
       const col = COL[vs ? vs.c : "n"], B = X(x.ball), r = Math.max(9, 0.035 * C.Hp * sc * Z.z);
       ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(B[0], B[1], r, 0, 7); ctx.stroke();
       if (x.cx != null && !x.m.spHold && x.m.spJ !== "mid") {
@@ -609,7 +627,7 @@ export function openCoach(sess, clip, start = null) {
       }
     }
     if (x.m.air && x.m.air.path && !(hold && !AIR_IDS.some(inHold)) && rel >= x.tc) {  // 친 공이 날아간 자리: 지금 프레임까지
-      const q = x.m.air.path.filter(p => p[0] <= f), col = COL[AIR_IDS.includes(x.m.air.res) ? "r" : x.m.air.res ? "g" : "n"], end = rel <= C.D.ts[x.m.air.path[x.m.air.path.length - 1][0]] + 0.8;
+      const q = x.m.air.path.filter(p => p[0] <= f), col = COL[AIR_IDS.includes(x.m.air.res) ? "r" : x.m.air.res ? "g" : "n"], end = rel <= Math.max(C.D.ts[x.m.air.path[x.m.air.path.length - 1][0]] + 0.8, x.out + 0.3);
       if (q.length > 1 && end) {
         ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = col; ctx.beginPath(); if (x.ball) ctx.moveTo(...X(x.ball)); q.forEach((p, i) => i || x.ball ? ctx.lineTo(...X([p[1], p[2]])) : ctx.moveTo(...X([p[1], p[2]]))); ctx.stroke();
       }
@@ -670,19 +688,19 @@ export function openCoach(sess, clip, start = null) {
       else card("공 맞는 순간 · " + kindTxt, "", "");
     } else {
       cue("");
-      card(`${kindTxt}${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", (x.m.air ? `<span class="ln n">${esc(x.m.air.txt)}</span>` : "") + lines(s, x), "c-" + (s.talks.length || s.tone === "r" || s.rest.length > 1 ? "r" : s.good ? "g" : "n"));
+      card(`${kindTxt}${x.score == null ? "" : ` · <span class="sc-${x.cls}">${x.score}점</span>`}`, "", (x.m.air ? `<span class="ln n">${esc(rel >= x.out - 0.02 ? x.m.air.txt : [`시속 ${x.m.air.kmh}km`, x.m.air.spin].filter(Boolean).join(" · "))}</span>` : "") + lines(s, x), "c-" + (s.talks.length || s.tone === "r" || s.rest.length > 1 ? "r" : s.good ? "g" : "n"));
       logShot(x, s); if (x.tc < skipTo) return;
       // 멈춰서 이미 설명한 샷은 다시 말하지 않음. '느리게'가 꺼져 있으면(안 멈춤) 여기서 첫 고칠 점을 말함
       if (!P.slow && s.talks.length) speak([s.talks[0].text], rel, true); else if (s.line) speak([s.line], rel, s.tone === "r");
     }
   }
   // 친 공 표시 (2026-12-24, 사용자 '코칭 영상에도 구질·속도 표현'): 영상 왼쪽 아래에 속도 크게 + 도는 공 그림(탑스핀 = 날아가는 쪽으로, 슬라이스 = 반대로) + 구질·결과. 음성은 숫자를 말하지 않음
-  function airBadge(x) {
-    const c = $("cAir"), a = x && x.m.air, k = a ? `${ci}:${x.i}` : "";
+  function airBadge(x, landed = false) {  // 결과(네트·아웃·들어감)는 공이 떨어진 다음에
+    const c = $("cAir"), a = x && x.m.air, k = a ? `${ci}:${x.i}:${landed}` : "";
     if (c.dataset.k === k) return;
     c.dataset.k = k; c.hidden = !a; if (!a) return;
     const p = a.path, left = p && p.length > 1 && p[p.length - 1][1] < p[0][1], turn = a.spin === "탑스핀" ? !left : a.spin === "슬라이스" ? left : null;  // true = 시계 방향
-    const res = a.res ? a.txt.split(" · ").pop() : "";
+    const res = a.res && landed ? a.txt.split(" · ").pop() : "";
     c.innerHTML = `<b>${a.kmh}<small>km/h</small></b>${a.spin ? `<span class="sp"><i class="${turn == null ? "" : turn ? "cw" : "ccw"}"></i>${esc(a.spin)}</span>` : ""}${res ? `<span class="${a.res === "in" ? "g" : "r"}">${esc(res)}</span>` : ""}`;
   }
   function label(p, text, col) {
