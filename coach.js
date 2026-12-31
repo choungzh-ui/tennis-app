@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=f5307eb8";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=f5307eb8";
+import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=04b543cd";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=04b543cd";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -398,7 +398,7 @@ export function openCoach(sess, clip, start = null) {
   // 볼 점 목록: 종류마다 1순위 → 2순위 → … 순서. 끝 정리에만 씀 — 시작할 때 미리 말하지 않고 그 장면에서 처음 이야기함 (2026-12-22, 사용자 '처음에 먼저 말하지 말고 영상을 보면서 자연스럽게')
   const points = [0, 1, 2].flatMap(k => groups.filter(g => need[g][k]).map(g => ({ g, id: need[g][k] })));
   const saidOf = (x) => said.get(all.find(a => a.ci === x.ci && a.i === x.i));
-  let unlocked = false;
+  let unlocked = false, warmAt = -1e9;
   const heard = new Set();  // 이번에 실제로 이야기한 점(종류+항목). 중간 샷부터 보면 앞 샷 이야기는 안 들은 것
   const cis = [...new Set(all.map(x => x.ci))];
   const el = $("coach");
@@ -476,7 +476,11 @@ export function openCoach(sess, clip, start = null) {
   function go(rel, play = false) { quiet(); endHold(false); fired = new Set(); ended = false; phaseKey = ""; const r = Math.max(0, Math.min(C.dur - 0.05, rel)), nx = C.shots.find(x => x.tc > r); if (nx && replan(nx.k)) C.stops = stopsOf(C.D, C.dur, C.shots); skipTo = r; prevRel = r - 0.001; v.currentTime = C.t0 + r; logged = new Set([...logged].filter(k => !k.startsWith(ci + ":"))); if (play) start_(); }
   const start_ = () => {
     // 아이폰은 화면을 누른 그 순간에 한 번 말해 둬야 나중에 음성이 나옴 → 처음 누를 때 소리 없는 말 한 번
-    if (!unlocked && P.voice && "speechSynthesis" in window) { unlocked = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); }
+    // 안드로이드는 빈칸이면 음성 엔진이 준비되지 않은 채 끝나서 첫 말이 1초 늦음(갤럭시 S23+ 2026-12-31) → 소리 0으로 짧은 말을 하고, 한동안 쉬었으면 다시
+    const droid = /Android/i.test(navigator.userAgent);
+    if (P.voice && "speechSynthesis" in window && (!unlocked || droid && performance.now() - warmAt > 60000 && !speechSynthesis.speaking)) {
+      unlocked = true; warmAt = performance.now(); const u = new SpeechSynthesisUtterance(droid ? "네" : " "), k = pickVoice(); if (droid && k) { u.voice = k; u.lang = k.lang; } u.volume = 0; speechSynthesis.speak(u);
+    }
     v.play().catch(() => {});
   };
   const quiet = () => { hush(); talk = null; gate = false; };
