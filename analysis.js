@@ -23,7 +23,7 @@ export function bodyBbox(pts) {
 // look(x0, y0, w, h, 나갈 가로, 나갈 세로) = 화면의 그 네모를 잘라 사람을 찾음 → {landmarks, worldLandmarks}. 찾는 방식(WebGPU·MediaPipe)은 pipeline.js가 정함 (2026-12-26)
 
 // 앞에서 찾은 선수(prev) 둘레만 512px로 키워 다시 찾기 (look_near)
-async function lookNear(look, W, H, prev) {
+export async function lookNear(look, W, H, prev) {
   const [x1, y1, x2, y2] = bodyBbox(prev);
   const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
   const side = Math.max(x2 - x1, y2 - y1) * 1.9 + 40;
@@ -55,11 +55,12 @@ export function personLike(pts) {
 }
 
 // 작은 선수도 찾도록 프레임을 겹치는 타일로 나눠 탐색. 가장 사람다운 것을 고르고, 흐릿하면 다시 확인 (search_full)
-export async function searchFull(look, W, H) {
-  let found = [];
+async function lookAll(look, W, H, quick) {
+  const found = [];
   for (const tile of [Math.trunc(H * 0.5), Math.trunc(H * 0.8)]) {
     const step = Math.trunc(tile / 2);
     for (let y0 = 0; y0 < Math.max(1, H - tile + 1); y0 += step) {
+      if (quick && tile < H * 0.6 && y0 !== step) continue;  // 작은 조각은 가운데 줄만(선수가 서 있는 높이)
       for (let x0 = 0; x0 < Math.max(1, W - tile + 1); x0 += step) {
         const cw = Math.min(tile, W - x0), ch = Math.min(tile, H - y0);
         const res = await look(x0, y0, cw, ch, cw, ch);
@@ -71,18 +72,25 @@ export async function searchFull(look, W, H) {
       }
     }
   }
+  return found;
+}
+// pick(사람)이 true면 그 사람으로 끝. 가장 사람다운 순서로 물어봄
+async function sureOnes(look, W, H, found, pick) {
   const most = (L, k) => L.reduce((a, c) => (c[k] > a[k] ? c : a));
   while (found.length) {
     const top = most(found, "like");
     const near = found.filter(c => Math.hypot(c.x - top.x, c.y - top.y) <= 0.5 * Math.max(c.h, top.h));  // 여러 타일에서 찾은 같은 사람
     const best = most(near, "score");  // 그중 가장 크고 확실한 것 (예전 규칙)
-    if (visMean(best.pts) >= SURE_VIS) return best;
-    const again = await lookNear(look, W, H, best.pts);
-    if (again && visMean(again.pts) >= NEAR_VIS) return best;
+    let sure = visMean(best.pts) >= SURE_VIS;
+    if (!sure) { const again = await lookNear(look, W, H, best.pts); sure = !!again && visMean(again.pts) >= NEAR_VIS; }
+    if (sure && pick(best)) return best;
     found = found.filter(c => !near.includes(c));
   }
   return null;
 }
+export async function searchFull(look, W, H) { return sureOnes(look, W, H, await lookAll(look, W, H), () => true); }
+// 화면의 모든 사람 (복식에서 나를 고를 때, who.js). quick = 작은 타일은 가운데 줄만(빠름)
+export async function everyone(look, W, H, quick = false) { const L = []; await sureOnes(look, W, H, await lookAll(look, W, H, quick), (p) => { L.push(p); return false; }); return L; }
 
 // 한 프레임 처리. state = { prev, lost } 를 이어서 넘긴다.
 export async function trackFrame(look, W, H, state) {

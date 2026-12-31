@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView } from "./pipeline.js?v=08d6709e";
-import { findRallies, clock } from "./rally.js?v=08d6709e";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=08d6709e";
-import { openCoach } from "./coach.js?v=08d6709e";
-import { openReel } from "./reel.js?v=08d6709e";
-import { stamp } from "./growth.js?v=08d6709e";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=08d6709e";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=08d6709e";
+import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, viewOf } from "./pipeline.js?v=1c5ec1fd";
+import { findRallies, clock } from "./rally.js?v=1c5ec1fd";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=1c5ec1fd";
+import { openCoach } from "./coach.js?v=1c5ec1fd";
+import { openReel } from "./reel.js?v=1c5ec1fd";
+import { stamp } from "./growth.js?v=1c5ec1fd";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=1c5ec1fd";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=1c5ec1fd";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -176,6 +176,81 @@ async function checkDupe(files, md) {
   } catch (e) { console.warn("이미 분석한 영상 확인 실패", e); }
 }
 
+// ---------- 복식: 누가 나인지 고르기 (2026-12-31, 사용자 '나만 선택해서 평가하려면', who.js) ----------
+// 분석 전에 몇 장면만 보고 두 사람이 있으면 한 번 물어봄. 한 사람이면 묻지 않고 예전과 똑같이 분석.
+// 고른 사람은 영상마다 저장(IndexedDB clips 'w:영상')하고, 같은 날 다른 영상에서는 앞에서 고른 사람을 먼저 맞춰 봄(확실할 때만).
+const whoMem = new Map(), whoStem = (n) => n.replace(/\.[^.]+$/, "").replace(/_(랠리(모음|\d+).*|저장.*)$/, "");
+const sameWho = (h, w) => ((h.D && h.D.who || {}).id || null) === ((w || {}).id || null);
+const whoGet = async (f) => { const id = fileId(f); if (whoMem.has(id)) return whoMem.get(id); const r = await libGet("clips", "w:" + id).catch(() => null); if (r) whoMem.set(id, r.who); return r ? r.who : undefined; };
+const whoPut = (f, who) => { whoMem.set(fileId(f), who); libPut("clips", "w:" + fileId(f), { who, savedAt: Date.now() }).catch(e => console.warn(e)); return who; };
+const whoAgain = new Set();  // 다시 고르는 영상은 다른 장면들을 봄
+const whoForget = (f) => { whoAgain.add(fileId(f)); whoMem.delete(fileId(f)); return libDel("clips", ["w:" + fileId(f)]).catch(() => {}); };
+// 앞에서 고른 사람이 이 영상에도 있나: 두 사람이 같이 나온 장면의 85% 이상에서 한 명만 뚜렷이 나일 때
+function matchWho(who, C) {
+  const G = pairsOf(C); let ok = 0;
+  for (const L of G) { const s = L.map(p => scoreOf(who.M, p.f)).sort((a, b) => b - a); if (s[0] > 0.15 && s[1] < -0.15) ok++; }
+  return G.length >= 3 && ok >= 0.85 * G.length;
+}
+const pairsOf = (C) => { const m = new Map(); C.S.forEach(p => p.f && m.set(p.g, [...(m.get(p.g) || []), p])); return [...m.values()].filter(L => L.length > 1); };
+// → null(단식) 또는 { id, M, pic }. ask = false면 물어보지 않고 undefined
+async function whoFor(f, V, { ask = true, prior = [], alive = () => true } = {}) {
+  const had = await whoGet(f); if (had !== undefined) return had;
+  const C = await people(V, [[0, V.dur]], { delegate: pickDg(), alive, shift: whoAgain.has(fileId(f)) ? 0.2 + 0.6 * Math.random() : 0.5 });
+  if (!C || !alive()) return undefined;
+  if (Q.get("src") || Q.get("match")) console.log("crowd", C.two, C.n);
+  if (C.two < 3 || C.two < 0.2 * C.n) return whoPut(f, null);
+  const same = prior.find(w => w && matchWho(w, C)); if (same) return whoPut(f, { ...same, y: C.y });
+  if (!ask) return undefined;
+  const r = await pickWho(C); return r === undefined ? undefined : whoPut(f, r);
+}
+let whoAsk = null;  // 열려 있는 고르기 화면을 닫는 함수
+// 화면 1: 한 장면에서 나를 누름 → 화면 2: 앱이 나라고 본 사진들을 확인(틀린 것은 눌러서 뺌)
+function pickWho(C) {
+  return new Promise((done) => {
+    const el = $("whoSheet"), size = (p) => p.box[3] - p.box[1], P = pairsOf(C).filter(L => C.full.has(L[0].g)).sort((a, b) => good(b) - good(a));
+    function good(L) { const inside = L.every(p => p.box[0] > 0.02 * C.W && p.box[2] < 0.98 * C.W && p.box[1] > 0.02 * C.H && p.box[3] < 0.95 * C.H); return Math.min(...L.map(size)) * apart(L) * (inside ? 1 : 0.3); }  // 둘 다 크고 떨어져 있고 온몸이 보이는 장면부터
+    function apart(L) { return Math.min(1, Math.abs((L[0].box[0] + L[0].box[2]) - (L[1].box[0] + L[1].box[2])) / 2 / size(L[0])); }
+    let k = 0; const end = (v) => { el.hidden = true; el.innerHTML = ""; whoAsk = null; done(v); };
+    whoAsk = () => end(undefined);
+    const bar = (t) => `<div class="sbar"><button class="btn sm" id="wBack">← ${t}</button><span class="grow">나 고르기</span><span style="width:64px"></span></div>`;
+    const one = () => {
+      const L = P[k % P.length], g = L[0].g;
+      el.innerHTML = bar("취소") + `<div class="wrap"><div class="card"><h2>두 사람이 보여요. 누가 나예요?</h2><p class="hint" style="margin:0 0 10px">나를 한 번 누르면 나만 따라가며 평가해요.</p>
+        <div class="whopic"><img src="${C.full.get(g)}" alt="두 사람이 나온 장면">${L.map((p, i) => { const h = size(p), x0 = Math.max(0, p.box[0] - 0.1 * h), x1 = Math.min(C.W, p.box[2] + 0.1 * h), y0 = Math.max(0, p.box[1] - 0.12 * h), y1 = Math.min(C.H, p.box[3] + 0.05 * h); return `<button data-w="${i}" aria-label="${i + 1}번 사람이 나" style="left:${100 * x0 / C.W}%;top:${100 * y0 / C.H}%;width:${100 * (x1 - x0) / C.W}%;height:${100 * (y1 - y0) / C.H}%"><b>${i + 1}</b></button>`; }).join("")}</div>
+        <div class="whogrid" style="grid-template-columns:repeat(${Math.min(3, L.length)},1fr)">${L.map((p, i) => `<button data-w="${i}" style="border-color:var(--brand2)"><img src="${p.pic}" alt="${i + 1}번 사람"><i style="background:var(--brand2)">${i + 1}</i></button>`).join("")}</div>
+        <div class="row">${P.length > 1 ? '<button class="btn sm" id="wNext">다른 장면 보기</button>' : ""}<button class="btn sm" id="wSolo">나 혼자 치는 영상이에요</button></div></div></div>`;
+      el.hidden = false; el.scrollTop = 0;
+      $("wBack").onclick = () => end(undefined); $("wSolo").onclick = () => end(null); if ($("wNext")) $("wNext").onclick = () => { k++; one(); };
+      el.querySelectorAll("[data-w]").forEach(b => b.onclick = () => two(L[+b.dataset.w], L.filter((_, i) => i !== +b.dataset.w)));
+    };
+    const two = (me, other) => {
+      const S = C.S.filter(p => p.f), fixMe = [S.indexOf(me)], fixOt = other.map(p => S.indexOf(p));
+      let R = null;
+      const ask = (again) => {
+      R = learn(S, fixMe, fixOt);
+      const mine = () => S.map((p, i) => [p, i, scoreOf(R.M, p.f)]).filter(q => R.lab[q[1]] === 1).sort((a, b) => a[2] - b[2]);
+      const first = mine(), show = [...first.slice(0, 5), ...first.slice(5).filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 3)) === 0)].slice(0, 8), off = new Set();
+      el.innerHTML = bar("다시 고르기") + `<div class="wrap"><div class="card"><h2>${again ? "다시 골랐어요. " : ""}모두 내가 맞나요?</h2><p class="hint" style="margin:0 0 4px">내가 아닌 사진이 있으면 눌러서 빼 주세요.</p>
+        <div class="whogrid">${show.map((q, i) => `<button data-s="${i}" aria-pressed="true"><img src="${q[0].pic}" alt="사진 ${i + 1}"><i>✓</i></button>`).join("")}</div>
+        <button class="btn pri" id="wOk">맞아요</button></div></div>`;
+      el.scrollTop = 0; $("wBack").onclick = one;
+      el.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const i = +b.dataset.s; off.has(i) ? off.delete(i) : off.add(i); b.classList.toggle("no", off.has(i)); b.querySelector("i").textContent = off.has(i) ? "✕" : "✓"; b.setAttribute("aria-pressed", !off.has(i)); });
+      $("wOk").onclick = () => {
+        if (off.size) {  // 뺀 사진 = 파트너, 그 장면의 다른 사람 = 나, 남긴 사진 = 나
+          show.forEach((q, i) => { const L = off.has(i) ? fixOt : fixMe; if (!L.includes(q[1])) L.push(q[1]); });
+          for (const i of off) S.forEach((p, j) => { if (p.g === show[i][0].g && j !== show[i][1] && !fixOt.includes(j) && !fixMe.includes(j)) fixMe.push(j); });
+          return ask(true);  // 고친 것으로 다시 배워서 한 번 더 확인
+        }
+        const best = mine().at(-1); end({ id: Date.now().toString(36), M: R.M, pic: (best ? best[0] : me).pic, y: C.y, view: viewOf(S.filter((_, i) => R.lab[i] === 1), settings.hand) });
+      };
+      };
+      ask(false);
+    };
+    one();
+  });
+}
+const whoChip = (el, who, again) => { el.hidden = !who; if (who) { el.innerHTML = `<img src="${who.pic}" alt="고른 사람"><span class="grow"><b>복식 · 나만 평가해요</b></span><button class="btn sm">다시 고르기</button>`; el.querySelector("button").onclick = again; } };
+
 // ---------- 촬영 각도 미리 확인 (2026-12-19) ----------
 // 몇 초만 보고 리포트와 같은 골반 방향 계산으로 "다 채점되는 각도인지" 먼저 알려 줌. 측정에는 안 씀. 기준 30°는 리포트의 거리 판정 제외 기준과 같음.
 let angleRun = 0;
@@ -185,6 +260,15 @@ async function checkAngle(input, el, ranges = null) {
   el.hidden = false; el.className = "angle"; el.innerHTML = "<b>찍은 각도 확인 중…</b><span>잠깐이면 끝나요. 바로 분석을 시작해도 돼요.</span>";
   try {
     const V = input.dec ? input : await openVideo(input);
+    const f = input.dec ? null : input;
+    if (f) {  // 두 사람이 있는 영상이면 먼저 나를 고름 (고르기 전에 분석 시작을 누르면 그때 물어봄)
+      const w = await whoFor(f, V, { ask: false, prior: [...whoMem.values()], alive: () => my === angleRun }); if (my !== angleRun) return;
+      if (w !== null) {
+        el.className = "angle ok"; if (w) { el.innerHTML = `<div class="whochip" style="margin:0;padding:0;background:none"></div>`; if (w.view && Math.abs(w.view.yaw) > 30) { el.className = "angle warn"; el.insertAdjacentHTML("beforeend", "<b>! 옆에서 찍혔어요</b><span>공과 몸 사이 거리와 어깨 돌리기는 채점하지 못할 수 있어요.</span>"); } whoChip(el.firstChild, w, async () => { if (waitBusy()) return; await whoForget(f); whoMem.clear(); el.innerHTML = "<b>잠깐만요…</b>"; const x = await whoFor(f, V); if (my === angleRun) checkAngle(input, el, ranges); }); }
+        else { el.innerHTML = `<b>두 사람이 보여요 (복식)</b><span>누가 나인지 고르면 나만 평가해요.</span><div class="row" style="margin-top:8px"><button class="btn pri sm" id="whoNow">나 고르기</button></div>`; $("whoNow").onclick = async (e) => { if (waitBusy()) return; e.target.disabled = true; e.target.textContent = "장면 준비 중…"; await whoFor(f, V); if (my === angleRun) checkAngle(input, el, ranges); }; }
+        return;
+      }
+    }
     const r = await quickView(V, ranges || [[0, V.dur]], { delegate: settings.delegate, hand: settings.hand, alive: () => my === angleRun });
     if (!r || my !== angleRun) return;
     const y = r.view ? Math.abs(r.view.yaw) : null;
@@ -377,7 +461,7 @@ const clk = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 async function analyzeOnce(V, name, i, N, extra, delegate) {
   const pre = N > 1 ? `${i + 1}/${N} · ` : "", len = V.ts[V.n - 1];
   const D = await analyze(V, {
-    name, hand: runHand, delegate, debug: !!Q.get("cmp"), few: !Q.get("cmp"),
+    who: extra.who || null, name, hand: runHand, delegate, debug: !!Q.get("cmp"), few: !Q.get("cmp"),
     onStatus: (t) => { const m = /^자세 찾는 중 (\d+)\//.exec(t); status(pre + (m ? `스윙 보는 중… ${clk(V.ts[m[1] - 1])} / ${clk(len)}` : t)); },
     onProgress: (p) => {
       if (stop) throw new Error(STOPPED);
@@ -388,7 +472,7 @@ async function analyzeOnce(V, name, i, N, extra, delegate) {
       $("workTitle").textContent = el > 4 && r > 0 ? `분석 중 · 남은 시간 약 ${fmtSec(el / r * (1 - done))}` : "분석 중 · 남은 시간 계산 중";
     },
   });
-  Object.assign(D.meta, extra);
+  { const { who, ...x } = extra; Object.assign(D.meta, x); }
   ran.vid += D.n / D.fps; D.meta.st.forEach((x, k) => ran.st[k] += x);
   setBar(planAt(i, 1));
   return D;
@@ -406,7 +490,9 @@ async function runClips(files, force = false, open = false) {  // force = 다 �
   items = []; match = null; title = "";
   sessDate = videoDate(files[0].name, files[0].lastModified);  // 영상을 열면 찍은 날로 다시 (아래)
   sessKey = clipsKey(files);
-  const dates = [], olds = await Promise.all(files.map(f => force ? null : libGet("clips", clipKey(f)).then(h => h && (open || sameHand(h)) ? h : null).catch(() => null)));
+  const whos = new Map();
+  if (!open) try { await askAll(files, force, whos); } catch (e) { endWork(false); if (e.message !== STOPPED) { console.error(e); toast(errMsg(e, files[0])); } return; }
+  const dates = [], olds = await Promise.all(files.map(f => force ? null : libGet("clips", clipKey(f)).then(h => h && (open || sameHand(h) && sameWho(h, whos.get(f))) ? h : null).catch(() => null)));
   setPlan(files.map((f, i) => olds[i] ? 0 : f.size));  // 영상마다 길이 대신 크기 (열기 전이라)
   for (let i = 0; i < files.length && !stop; i++) {
     const f0 = files[i], name = f0.name.replace(/\.[^.]+$/, "");
@@ -415,7 +501,7 @@ async function runClips(files, force = false, open = false) {  // force = 다 �
       const V = await openVideo(f);
       dates.push(videoDate(f.name, f.lastModified, V.created));
       if (old) { keep({ ...old.D }, V, urlOf(f), name, old.sub, f); setBar(planAt(i, 1)); status(`이미 분석한 영상 ${i + 1}/${files.length}`); if (f === f0) swapKept(f0); continue; }
-      const D = await analyzeInto(V, name, i, files.length);
+      const D = await analyzeInto(V, name, i, files.length, { who: whos.get(f0) });
       keep(D, V, urlOf(f), name, `${(D.n / D.fps).toFixed(0)}초`, f);
       analyzed++; clipSave(items[items.length - 1]);
       if (Q.get("cmp") && files.length === 1) items[0].full = D;
@@ -430,6 +516,25 @@ async function runClips(files, force = false, open = false) {  // force = 다 �
   finish();
   if (Q.get("cmp") && items[0] && items[0].full) devCompare(items[0].full);
   openSession();
+}
+// 분석을 시작하기 전에 영상마다 두 사람인지 보고 한꺼번에 물어봄 (도중에 묻느라 멈추지 않게). 같은 원본에서 자른 랠리는 한 번만
+async function askAll(files, force, whos) {
+  const stems = new Map();
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i], st = whoStem(f.name), old = force ? null : await libGet("clips", clipKey(f)).catch(() => null);
+    if (stop) throw new Error(STOPPED);
+    if (force && !stems.has(st)) await whoForget(f);
+    let w = force ? undefined : await whoGet(f);
+    if (w === undefined && old && !(old.D && old.D.who) && sameHand(old) && files.length > 1 && !stems.has(st)) w = null;  // 전에 분석한 단식 영상
+    if (w === undefined && stems.has(st)) w = whoPut(f, stems.get(st));
+    if (w === undefined) {
+      status(files.length > 1 ? `${i + 1}/${files.length} · 화면에 나온 사람 보는 중…` : "화면에 나온 사람 보는 중…");
+      const kf = await getKept(f, i, files.length), V = await openVideo(kf);
+      w = await whoFor(f, V, { prior: [...whos.values()], alive: () => !stop });
+      if (stop || w === undefined) throw new Error(STOPPED);
+    }
+    whos.set(f, w); stems.set(st, w);
+  }
 }
 // 이름이 같은 다른 영상(메신저 'video.mp4' 등)이 앞 기록을 덮어쓰지 않게: 같은 이름의 기록이 있는데 영상이 다르면 크기를 붙임 (2026-12-26)
 function clipsKey(files) {
@@ -470,10 +575,14 @@ async function findMatch(f, by = "auto") {
   try {
     f = await getKept(f0);
     const V = await openVideo(f);
+    status("화면에 나온 사람 보는 중…");
+    const who = await whoFor(f, V, { prior: [...whoMem.values()], alive: () => !stop });  // 복식이면 먼저 나를 고름
+    if (stop || who === undefined) throw new Error(STOPPED);
     status("랠리 찾는 중…");
     const mk = "m:" + fileId(f);  // 같은 경기 영상이면 랠리 찾기도 다시 안 함
     let snd = await libGet("clips", mk).catch(() => null), r = null;
     if (snd && !snd.segs.every(s => Array.isArray(s.hs))) snd = null;  // 타구음 시각(hs)이 없는 옛 결과는 다시 찾음(서브 리턴용, 2026-12-21)
+    const all = !!who && by === "auto";  // 복식은 내가 치는 공이 드물어(한 번 치고 끝나기도 함) 소리로 찾은 구간만 보면 많이 놓침 → 처음부터 영상을 다 봄
     if (by === "auto") {
       if (!snd && V.info.audioTracks.length) {
         try {
@@ -481,17 +590,17 @@ async function findMatch(f, by = "auto") {
           libPut("clips", mk, { segs: snd.segs, dur: snd.dur, dropped: snd.dropped, hits: snd.hits, savedAt: Date.now() }).catch(e => console.warn(e));
         } catch (e) { if (e.message === STOPPED || isReadErr(e)) throw e; console.warn("소리를 못 읽음 → 화면으로 찾기", e); }
       }
-      if (snd && snd.segs.length) {
-        try { r = await findOnScreen(V, mk + ":t", snd, snd.segs); }
+      if (snd && snd.segs.length && !all) {
+        try { r = await findOnScreen(V, mk + ":t", snd, snd.segs, who); }
         catch (e) { if (isReadErr(e)) throw e; if (e.message !== STOPPED) console.warn("다듬지 못함 → 소리로 찾은 그대로", e); r = snd; }  // 멈추면 다듬기 전 목록
       }
     }
-    if (!r) r = await findOnScreen(V, mk + ":v", snd);
-    found = { V, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), hasSound: !!(snd && snd.segs.length), ...r };
+    if (!r) r = await findOnScreen(V, mk + ":v", snd, null, who);
+    found = { V, who, file: f, stem: (f.name || V.name).replace(/\.[^.]+$/, ""), hasSound: !who && !!(snd && snd.segs.length), ...r };
     endWork(!!found.by); showRallies();  // 화면으로 찾기는 오래 걸려서 화면을 꺼 뒀으면 딩동
     // 랠리 6개를 고르게 골라 각도 확인 (20분 전체를 다 읽지 않음)
     const sg = found.segs, pick = [...new Set([0, 1, 2, 3, 4, 5].map(k => Math.floor(k * sg.length / 6)))].map(k => [sg[k].a, sg[k].b]);
-    if (sg.length) checkAngle(found.V, $("angleM"), pick);
+    if (sg.length && !who) checkAngle(found.V, $("angleM"), pick); else $("angleM").hidden = true;
   } catch (e) {
     endWork(false);
     if (found && found.file === f) showRallies();  // 다시 찾다가 멈추면 앞에 찾은 목록 그대로
@@ -500,7 +609,8 @@ async function findMatch(f, by = "auto") {
 }
 // 화면에서 내 스윙 찾기. 영상을 끝까지 봐야 해서 오래 걸림 → 남은 시간 표시, 결과 저장.
 // only = 그 구간만 봄(소리로 찾은 랠리 다듬기). snd = 소리로 찾은 결과(있으면). 소리로 찾은 랠리에 화면에서 찾은 스윙을 더함(2026-12-23), 타구음은 서브 리턴 찾기에도 씀
-async function findOnScreen(V, key, snd, only = null) {
+async function findOnScreen(V, key, snd, only = null, who = null) {
+  if (who) key += ":" + who.id;
   const hits = (snd && snd.hits) || [];
   let r = await libGet("clips", key).catch(() => null);
   if (r && (r.rule !== RULE || r.hand && r.hand !== runHand)) r = null;  // 옛 규칙으로 찾은 결과는 다시 찾음
@@ -508,7 +618,7 @@ async function findOnScreen(V, key, snd, only = null) {
     const doing = only ? "공 줍기·피드 장면 빼는 중" : "영상을 처음부터 보면서 찾는 중";
     const run = (delegate) => {
       const t0 = performance.now(); let last = 0;
-      return findByVideo(V, { only, delegate, hand: runHand, onProgress: (p) => {
+      return findByVideo(V, { only, who: who && who.M, delegate, hand: runHand, onProgress: (p) => {
         if (stop) throw new Error(STOPPED);
         setBar(p);
         const el = (performance.now() - t0) / 1000;
@@ -519,11 +629,12 @@ async function findOnScreen(V, key, snd, only = null) {
     r = await withGpu(run);
     libPut("clips", key, { ...r, hand: runHand, savedAt: Date.now() }).catch(e => console.warn(e));
   }
-  return { ...r, serves: r.ev.filter(e => e.kind === "serve").length, segs: combine(snd ? snd.segs : [], r.ev, r.dur, hits, !!only).map(s => ({ ...s, hs: hits.filter(h => h >= s.a && h <= s.b) })) };
+  return { ...r, serves: r.ev.filter(e => e.kind === "serve").length, segs: combine(snd ? snd.segs : [], r.ev, r.dur, hits, !!only, 2.5, 2.0, !!who).map(s => ({ ...s, hs: hits.filter(h => h >= s.a && h <= s.b) })) };
 }
 function showRallies() {
   const { segs, dur } = found;
   $("rallyCard").hidden = false;
+  whoChip($("whoM"), found.who, async () => { if (waitBusy()) return; const f = found.file; await whoForget(f); whoMem.clear(); findMatch(f); });
   const ral = segs.filter(s => !s.serveOnly), tot = ral.reduce((a, s) => a + s.b - s.a, 0);
   $("rallySum").textContent = `${ral.length}개 · ${(tot / 60).toFixed(1)}분 (전체의 ${Math.round(tot / dur * 100)}%)`;
   const vid = found.by === "video", cut = found.by === "trim", mine = vid || cut;  // mine = 화면에서 내 스윙을 봤음
@@ -572,7 +683,7 @@ async function makeCut(m, sel, one) {
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=08d6709e");
+    const { cutVideo } = await import("./cut.js?v=1c5ec1fd");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }
@@ -621,7 +732,7 @@ $("goRally").onclick = async () => {
   items = []; title = match.stem;
   sessDate = videoDate(match.stem, match.file.lastModified, match.V.created);
   sessKey = "match:" + match.stem + ({ video: ":v2:", trim: ":t:" }[match.by] || ":") + sel.map(s => s.no).join(",");
-  const olds = await Promise.all(sel.map(s => redo ? null : libGet("clips", clipKey(match.file, [s.a, s.b])).then(h => h && sameHand(h) ? h : null).catch(() => null)));
+  const olds = await Promise.all(sel.map(s => redo ? null : libGet("clips", clipKey(match.file, [s.a, s.b])).then(h => h && sameHand(h) && sameWho(h, match.who) ? h : null).catch(() => null)));
   setPlan(sel.map((s, i) => olds[i] ? 0 : s.b - s.a));
   for (let i = 0; i < sel.length && !stop; i++) {
     const s = sel[i], no = String(s.no).padStart(2, "0");
@@ -631,7 +742,7 @@ $("goRally").onclick = async () => {
       // 서브 리턴 (2026-12-21): 경기 영상이면 이 랠리의 타구음 시각을 영상 첫 프레임 기준 초로 넘김 → 리포트가 첫 샷이 리턴인지 봄
       const ret = (D) => { D.match = match.isMatch; D.hits = (s.hs || []).map(h => Math.round((h - (D.t0 || 0)) * 1000) / 1000).filter(h => h >= 0); return D; };
       if (old) { keep(ret({ ...old.D }), V, urlOf(match.file), old.label, old.sub, match.file, [s.a, s.b]); setBar(planAt(i, 1)); status(`이미 분석한 랠리 ${i + 1}/${sel.length}`); continue; }
-      const D = ret(await analyzeInto(V, `${match.stem}_랠리${no}`, i, sel.length, { rally: s.no, start: clock(s.a) }));
+      const D = ret(await analyzeInto(V, `${match.stem}_랠리${no}`, i, sel.length, { rally: s.no, start: clock(s.a), who: match.who }));
       keep(D, V, urlOf(match.file), `랠리 ${no}`, `${clock(s.a)} · ${(s.b - s.a).toFixed(0)}초`, match.file, [s.a, s.b]);
       analyzed++; clipSave(items[items.length - 1]);
       savePartial(sel.length);
@@ -751,6 +862,7 @@ async function videoOf(x) {  // 지난 결과: 저장한 영상을 다시 엶
 // 화면(결과·코칭·아래 시트)이 열려 있거나 분석 중이거나 홈에 결과가 있으면 history에 표시 하나를 넣어 둠.
 // 뒤로가기 = 맨 위 화면 닫기. 분석 중이면 그대로, 홈이면 '한 번 더 누르면 나가요' 안내 후 다음 뒤로가기에 나감.
 const LAYERS = [  // 위에 있는 것부터 [열려 있나, 닫기]
+  [() => !$("whoSheet").hidden, () => $("wBack").click()],
   [() => [...document.querySelectorAll(".bottom")].some(b => !b.hidden), () => $("dim").click()],
   [() => !$("coach").hidden, () => { const b = $("cClose"); if (b) b.click(); else $("coach").hidden = true; }],
   [() => !$("reel").hidden, () => $("rClose").click()],

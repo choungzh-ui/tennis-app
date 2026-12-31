@@ -266,9 +266,9 @@ const svStd = (kind) => kind === "스매시" ? SMASH_STD : SERVE_STD, svEx = (ki
 // 발리 (2026-12-31, 사용자 '발리 코칭이랑 평가 내용도 업데이트해줘'). 그 전에는 발리도 슬라이스 항목(거리·높이·무릎·머리)으로 봐서 '한 걸음 물러나 공이 내려올 때 쳐요'처럼 발리에 안 맞는 말이 나왔음.
 //  기준의 근거: 숙련 선수 12명의 어깨 = 라켓을 뺄 때 포핸드 46°·백핸드 49°, 맞을 때 30°·53° (Katsumi 외 2026). 숙련 선수 15명의 맞을 때 팔꿈치 132°(몸 정면 공)~160°(먼 공),
 //   앞으로 나가는 시간 0.13초, 라켓을 움직이기 시작해서 맞을 때까지 0.47~0.62초 (Chao 외 2008). 나머지(손 높이·친 뒤 손이 간 거리·앞으로 들어간 거리·붙은 공)는 추정.
-//  ★ 2026-12-31까지 찍은 영상에는 발리가 한 구도 없어서 실제 발리로 확인한 적이 없음 → 많이 벗어난 것만 지적하게 느슨하게 잡음.
+//  12/31 복식 영상 2개의 진짜 발리 8구(세 사람)로 처음 확인: 라켓 준비는 8구 모두 골반 0~0.10H 위였고 사진으로는 두 손으로 앞에 든 보통 준비 자세 → 골반보다 0.06H 넘게 아래일 때만 지적, 사이는 말하지 않음. 네트 가까운 자리는 몸이 옆으로 보여 짧은 스윙·붙은 공은 못 잴 때가 많음.
 //  라켓을 뒤로 뺀 크기는 네트 옆 화면에서 앞뒤로 움직인 거리라 안 보임(스트로크 1,700여 구에서도 가운데 0.22H로 작게 나옴) → 말하지 않음. 짧은 스윙(sw = [합격, 많이]): 포핸드 = 친 뒤 손이 몸 가운데를 지나 넘어간 거리(스트로크 1,111구의 95%가 0.10H 넘게 넘어감 → 잘 갈림), 백핸드 = 손이 간 거리(스트로크도 16%가 0.30H 안이라 덜 확실함).
-const VOL = { ready: 0.12, readyTop: 0.20, readyZero: -0.05, sw: { "포핸드": [0.02, 0.12], "백핸드": [0.30, 0.42] }, step: 0.15, back: -0.30, jam: 0.22, turn: 25, turnTop: 45, float: 1.5, skim: 0.8 }, VOL_MID = 0.85;
+const VOL = { ready: 0.10, readyTop: 0.20, readyLow: -0.06, readyZero: -0.25, sw: { "포핸드": [0.02, 0.12], "백핸드": [0.30, 0.42] }, step: 0.15, back: -0.30, jam: 0.22, turn: 25, turnTop: 45, float: 1.5, skim: 0.8 }, VOL_MID = 0.85;
 const volSide = (s) => s.kind_py === "백핸드" ? "백핸드" : "포핸드";
 const BH_KINDS = ["양손 백핸드", "한손 백핸드", "백핸드"];
 const isBH = (k) => BH_KINDS.includes(k);
@@ -666,7 +666,7 @@ const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "�
 //  - 양손/한손 백핸드: twoHands — 접촉 앞뒤 두 손목 거리의 중앙값 < 0.12H면 양손.
 //  - 발리: nearNet(네트 가까이에서 친 샷, 2026-12-31). 카메라 자리(D.cam)를 모르는 영상은 직접 고르기만. 드롭샷: 자동 판별 안 함(직접 고르기만).
 const SLICE_DROP = 0.10;
-const SERVE_GAP = 5;  // 초, refineKind 서브/스매시
+const SERVE_IN = 10.5, SERVE_GAP = 5;  // 초, refineKind 서브/스매시
 const o = h === "r" ? "l" : "r";
 function frameAt(tsec) { let b = 0; for (let f = 0; f < D.n; f++) if (Math.abs(D.ts[f] - tsec) < Math.abs(D.ts[b] - tsec)) b = f; return b; }
 function wristDrop(c) {
@@ -685,6 +685,8 @@ function refineKind(s0) {
   if (k === "서브/스매시") {
     const sec = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, ca = (x) => x.contact_auto != null ? x.contact_auto : x.contact;
     const prev = D.shots.map(ca).filter(f => f < c);
+    // 베이스라인보다 1.4m 넘게 앞에 서서 쳤으면 서브일 수 없음 (2026-12-31, 복식 영상: 네트 앞 스매시 3구가 앞 샷이 없어서 서브로 나왔음)
+    const g = D.cam ? standAt(D.ts[c] - 1.0, D.ts[c] + 0.06) : null; if (g && Math.abs(g[1]) < SERVE_IN) return "스매시";
     return !prev.length || sec(c) - sec(Math.max(...prev)) > SERVE_GAP ? "서브" : "스매시";
   }
   if (k !== "포핸드" && k !== "백핸드") return k;
@@ -698,15 +700,15 @@ function refineKind(s0) {
 }
 // 네트 가까이에서 친 샷 (2026-12-31): 발 자리로 네트까지 거리를 재서 발리·스매시를 가름. 공을 찾은 샷만(공 줍기·걷기 빼기).
 //  네트 8.5m 안에서 공이 코보다 0.15H 넘게 위 + 크게 휘두름(손이 몸 반대쪽으로 넘어가거나 0.40H 넘게 감) = 스매시. 포핸드로 나오던 것 3구, 사진으로 모두 스매시.
-//  발리 = 4.5m 안(낮은 공을 크게 휘두른 것은 빼고) · 5.5m 안이면 크게 휘두르지 않은 것 · 7m 안이면 짧게 끊은 것만. 서비스 라인 6.4m. 바운드는 보지 못해서 추정 규칙.
-//  지금까지 영상 621개·2,144구에서 스트로크를 발리로 잘못 본 것 0구. 진짜 발리로는 확인 못 함(영상에 없음).
+//  발리 = 4.5m 안(낮은 공을 크게 휘두른 것은 빼고) · 5.5m 안이면 크게 휘두르지 않은 것 · 7m(포핸드는 8m) 안이면 짧게 끊은 것만. 서비스 라인 6.4m. 바운드는 보지 못해서 추정 규칙.
+//  지금까지 영상 621개·2,144구에서 스트로크를 발리로 잘못 본 것 0구. 12/31 복식 영상 2개(사진으로 본 진짜 발리 8구)로 확인: 처음 규칙 6구 → 낮은 공을 조금 크게 친 것(0.25·0.50H까지)과 서비스 라인 뒤에서 막은 포핸드(8m, 백핸드까지 넓히면 옛 낮은 양손 백핸드 1구가 발리가 됨)을 넣어 8구.
 function nearNet(s0, c) {
   if (!D.cam || !s0.ball) return null;
   const g = standAt(D.ts[c] - 0.06, D.ts[c] + 0.06), y = g ? Math.abs(g[1]) : 99, n = pt(c, "nose"); if (y > 8.5) return null;
   const go = handGo(c), fh = volSide({ kind_py: s0.kind }) === "포핸드", v = go ? (fh ? go.x : go.v) : null, [T0, T1] = VOL.sw[fh ? "포핸드" : "백핸드"], gy = groundY(c), ht = gy != null ? (gy - s0.ball[1]) / Hs(c) : null;
   if (s0.kind === "포핸드" && n && (n[1] - s0.ball[1]) / Hs(c) > 0.15 && go && (go.v > 0.40 || go.x > 0.05)) return "스매시";
-  if (y <= 4.5) return v > T1 && ht != null && ht < 0.45 ? null : "발리";
-  return v != null && (y <= 5.5 && v < T1 || y <= 7 && v <= T0) ? "발리" : null;
+  if (y <= 4.5) return v > (fh ? 0.25 : 0.50) && ht != null && ht < 0.45 ? null : "발리";
+  return v != null && (y <= 5.5 && v < T1 || y <= (fh ? 8 : 7) && v <= T0) ? "발리" : null;
 }
 // 공 넘기기 = 점수가 끝난 뒤 상대에게 살살 넘겨주는 공 (2026-12-26). 스윙이 아니라서 점수·코칭·과제에서 뺌. 다 넘어야 함:
 //  계산한 공 속도 68km/h 미만(속도를 모르면 판정 안 함), 맞기 0.8초 전부터 손이 골반보다 0.20H 넘게 안 올라가고, 맞은 뒤 0.5초까지 좌우로 0.52H 안에서만 움직임(스윙이 작음),
@@ -1003,7 +1005,7 @@ function fbList(s, m, C) {
     const q = m.vol, td = m.turn == null ? 0 : Math.round(m.turn);
     if (q.ready != null) {
       if (q.ready >= VOL.ready) out.push({ id: "vready_ok", type: "g", ...(q.ready >= VOL.readyTop ? { lv: 2 } : {}), title: "라켓을 들고 기다렸어요", why: `공이 오기 전에 라켓 손이 골반보다 키의 ${pc(q.ready)} 위에 있었어요. 라켓이 이미 올라와 있어서 짧게 칠 수 있어요.` });
-      else { const lv = lvOf(VOL.ready - q.ready, 0.05, 0.11); out.push({ id: "vready", type: "r", lv, title: ["", "기다릴 때 라켓을 조금 더 들어요", "라켓이 낮은 데서 기다렸어요", "라켓을 내린 채 기다렸어요"][lv], why: `공이 오기 전에 라켓 손이 골반 ${q.ready >= 0 ? `위 키의 ${pc(q.ready)}` : `아래`}에 있었어요(기준 ${pc(VOL.ready)} 이상). 발리는 시간이 짧아서 라켓을 들어 올리는 동안 공이 지나가요. 두 손으로 라켓을 가슴 앞에 들고 기다려요.` }); }
+      else if (q.ready < VOL.readyLow) { const lv = lvOf(VOL.readyLow - q.ready, 0.05, 0.11); out.push({ id: "vready", type: "r", lv, title: ["", "기다릴 때 라켓을 조금 더 들어요", "라켓이 낮은 데서 기다렸어요", "라켓을 내린 채 기다렸어요"][lv], why: `공이 오기 전에 라켓 손이 골반보다 아래에 있었어요. 발리는 시간이 짧아서 라켓을 들어 올리는 동안 공이 지나가요. 두 손으로 라켓을 가슴 앞에 들고 기다려요.` }); }
     }
     if (m.turn != null) {
       if (m.turn >= VOL.turn) out.push({ id: "turn_ok", type: "g", ...(m.turn >= VOL.turnTop && m.turn <= 75 ? { lv: 2 } : {}), title: "어깨를 돌려서 받았어요", why: `어깨가 네트에서 약 ${td}° 돌았어요. ${m.turn > 75 ? "발리는 이보다 적게, 45° 안팎만 돌아도 충분해요." : "발리는 이만큼만 돌면 충분해요."}` });
@@ -1420,7 +1422,7 @@ function itemScores(s, m) {
   if (m.vol) {  // 발리: 짧은 스윙·라켓 준비·앞으로 들어가기·어깨·붙은 공. 사이 값은 애매함(VOL_MID, 말하지 않음)
     const q = m.vol, up2 = (x, T, ex) => SV_PASS + (1 - SV_PASS) * clamp01((x - T) / (ex - T));
     if (q.sw != null) { const [T0, T1] = VOL.sw[q.side]; it.vshort = soft(x => x <= T0 ? 1 : x < T1 ? VOL_MID : F(1 - (x - T0) / 0.3), q.sw, SOFT.vshort, T0, T1); }
-    if (q.ready != null) it.vready = soft(x => x >= VOL.ready ? up2(x, VOL.ready, VOL.readyTop) : F((x - VOL.readyZero) / (VOL.ready - VOL.readyZero)), q.ready, SOFT.vready, VOL.ready);
+    if (q.ready != null) it.vready = soft(x => x >= VOL.ready ? up2(x, VOL.ready, VOL.readyTop) : x >= VOL.readyLow ? VOL_MID : F((x - VOL.readyZero) / (VOL.readyLow - VOL.readyZero)), q.ready, SOFT.vready, VOL.ready, VOL.readyLow);
     if (q.step != null) it.vstep = soft(x => x >= VOL.step ? 1 : x > VOL.back ? VOL_MID : F(1 - (VOL.step - x) / 1.2), q.step, SOFT.vstep, VOL.step, VOL.back);
     if (m.turn != null) it.turn = soft(x => x >= VOL.turn ? up2(x, VOL.turn, VOL.turnTop) : F(x / VOL.turn), m.turn, SOFT.turn, VOL.turn);
     if (!m.spHold && m.sp != null) it.space = soft(x => x >= VOL.jam ? 1 : F(x / VOL.jam), m.sp, SOFT.space, VOL.jam);
@@ -1448,7 +1450,7 @@ function itemScores(s, m) {
 function failOf(s, m) {
   const v = m.sv, S = svStd(s.kind), j = spJudge(m), o = { space: j === "close" || j === "far", height: m.ht < 0.4 || m.ht > 0.8, finish: m.fin < FIN_OK, knee: m.knee > m.kneeStd, turn: m.turn < TURN_OK, head: headJ(m.head) === "bad" };
   if (m.cut) { o.lift = m.cut.lift < LIFT_OK; o.arm = m.cut.arm < ARM_OK; o.closed = m.cut.closed < CLOSED_OK; }
-  if (m.vol) { const q = m.vol; o.vshort = q.sw != null && q.sw >= VOL.sw[q.side][1]; o.vready = q.ready != null && q.ready < VOL.ready; o.vstep = q.step != null && q.step <= VOL.back; o.turn = m.turn != null && m.turn < VOL.turn; }
+  if (m.vol) { const q = m.vol; o.vshort = q.sw != null && q.sw >= VOL.sw[q.side][1]; o.vready = q.ready != null && q.ready < VOL.readyLow; o.vstep = q.step != null && q.step <= VOL.back; o.turn = m.turn != null && m.turn < VOL.turn; }
   if (v) for (const k of ["reach", "ext", "toss", "trophy", "follow", "tilt", "leap"]) o[k] = v[k] < S[k];
   if (v) o.sknee = v.sknee > S.knee;
   return o;

@@ -105,6 +105,10 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f3f3;padding:10px;border-r
 /* ───── 결과 화면 (2026-12-19) ───── */
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:9;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .sheet[hidden]{display:none}
+.whopic{position:relative;border-radius:14px;overflow:hidden;background:#000}.whopic img{display:block;width:100%}
+.whopic button{position:absolute;border:3px solid var(--brand2);border-radius:10px;background:rgba(198,242,78,.12);padding:0;touch-action:manipulation}.whopic button b{position:absolute;left:50%;top:-30px;transform:translateX(-50%);background:var(--brand2);color:#fff;font-size:13px;border-radius:9px;padding:3px 9px;white-space:nowrap}
+.whogrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.whogrid button{position:relative;border:3px solid var(--good);border-radius:10px;overflow:hidden;padding:0;background:#000;touch-action:manipulation}.whogrid img{display:block;width:100%}.whogrid button.no{border-color:#c9cfca;opacity:.45}.whogrid button i{position:absolute;right:4px;top:4px;background:var(--good);color:#fff;border-radius:50%;width:22px;height:22px;font-style:normal;display:grid;place-items:center;font-size:13px}.whogrid button.no i{background:#8a938d}
+.whochip{display:flex;align-items:center;gap:10px;background:#ecf7ef;border-radius:12px;padding:8px 10px;margin:10px 0;font-size:14px}.whochip img{height:54px;border-radius:8px}.whochip[hidden]{display:none}
 .sbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(244,246,242,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .sbar .grow{flex:1;font-weight:700;text-align:center}
 .wrap{max-width:620px;margin:0 auto;padding:12px 14px 40px}
@@ -347,6 +351,7 @@ button,summary,.clip{touch-action:manipulation}  /* 두 번 누르기(확대)를
     <div class="spread"><h2 style="margin:0">찾은 랠리</h2><span class="hint" id="rallySum"></span></div>
     <p class="hint" id="rallyNote"></p>
     <button class="btn sm" id="byOther" hidden></button>
+    <div class="whochip" id="whoM" hidden></div>
     <div class="angle" id="angleM" hidden></div>
     <div class="row"><button class="btn sm" id="selAll">모두</button><button class="btn sm" id="selNone">해제</button><button class="btn sm" id="sel10">처음 10개</button></div>
     <video class="prev" id="prev" hidden playsinline controls muted></video>
@@ -423,6 +428,7 @@ button,summary,.clip{touch-action:manipulation}  /* 두 번 누르기(확대)를
         <ul>
           <li><b>짧은 영상</b>: 갤러리에서 하나 또는 여러 개 고르기</li>
           <li><b>경기 통째로</b>: 긴 영상을 고르면 랠리 목록이 나와요. ▶로 보고 랠리가 아닌 건 체크 빼기. 고른 랠리만 <b>폰에 저장</b>할 수도 있어요</li>
+          <li><b>복식</b>: 영상에 두 사람이 보이면 '누가 나예요?'가 나와요. 한 번 고르면 나만 평가해요. 둘이 옷과 신발 색이 다르면 더 정확해요</li>
           <li>처음 한 번은 준비하느라 조금 걸려요. 와이파이에서 시작하세요</li>
         </ul></li>
       <li><b>결과 보기</b>
@@ -491,7 +497,7 @@ button,summary,.clip{touch-action:manipulation}  /* 두 번 누르기(확대)를
   </div></details>
 </section>
 </main>
-<footer><span id="ver">버전 08d6709e</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
+<footer><span id="ver">버전 1c5ec1fd</span><span id="env"></span><br>서브 목표값 자료: <a href="https://github.com/jasnwag/tennis_serve_dataset" target="_blank" rel="noopener">Tennis Serve Dataset</a> (Wang 외 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, 값을 다시 계산함)</footer>
 
 <div class="sheet" id="sess" hidden>
   <div class="sbar"><button class="btn sm" id="sClose">← 닫기</button><span class="grow">분석 결과</span><button class="btn sm" id="sShare">공유</button></div>
@@ -536,6 +542,7 @@ button,summary,.clip{touch-action:manipulation}  /* 두 번 누르기(확대)를
   <button class="btn" id="wSkip" style="width:100%;margin-top:8px;background:none;border:0;color:var(--muted)">건너뛰기 (설정에서 언제든 바꿀 수 있어요)</button>
 </div></div>
 <div class="sheet coach" id="reel" hidden></div>
+<div class="sheet" id="whoSheet" hidden></div>
 <div class="dim" id="dim" hidden></div>
 <div class="bottom" id="shotSheet" hidden></div>
 <div class="bottom" id="shareSheet" hidden>
@@ -552,6 +559,6 @@ button,summary,.clip{touch-action:manipulation}  /* 두 번 누르기(확대)를
   <div id="installHow"></div>
 </div>
 <div class="toast" id="toast" hidden></div>
-<script type="module" src="app.js?v=08d6709e"></script>
+<script type="module" src="app.js?v=1c5ec1fd"></script>
 </body>
 </html>

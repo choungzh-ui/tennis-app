@@ -1,14 +1,15 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=08d6709e";
-import { frames } from "./video.js?v=08d6709e";
-import { eachPose, lanesPose, opt } from "./pipeline.js?v=08d6709e";
+import * as A from "./analysis.js?v=1c5ec1fd";
+import { frames } from "./video.js?v=1c5ec1fd";
+import { eachPose, lanesPose, opt } from "./pipeline.js?v=1c5ec1fd";
+import { colorsOf, scoreOf } from "./who.js?v=1c5ec1fd";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
 const SERVE_TOP = 0.05, SERVE_TOSS = 0.15, CASUAL_STANCE = 0.30, CASUAL_HAND = -0.11;
 const STROKE_SPAN = 0.42, STROKE_PATH = 1.1, WEAK_SPAN = 0.30, WEAK_PATH = 0.65, REAL_V = 1.3, REAL_STANCE = 0.38, FAR_H = 0.78;
-const GAP = 7.0, SERVE_NEW = 5.0, PRE_SERVE = 2.5, PRE_STROKE = 2.8, POST = 2.5;
+const GAP = 7.0, SERVE_NEW = 5.0, PRE_SERVE = 2.5, PRE_STROKE = 2.8, POST = 4.5;
 const FEED_STILL = 0.12, FEED_APART = 0.25, FEED_LEFT = 0.14, FEED_OUT = 0.12, FEED_LOW = -0.10, FEED_HIP = 0.25, FEED_STANCE = 0.26;  // 피드(라켓을 옆에 든 채 서서 떨어뜨려 침)
 const BEND = 0.30, BEND_MIN = 5, HINT_V = 0.6, HIT_NEAR = 0.7, AFTER_FEED = 0.8, AFTER_BEND = 0.4;
 const SWING = new Set(["serve", "stroke", "weak"]);
@@ -113,41 +114,67 @@ export function withHits(ev, hits) {
   return ev.map(e => (e.kind === "weak" || e.kind === "hint") && hits.some(h => Math.abs(h - e.t) <= HIT_NEAR) ? { t: e.t, kind: "stroke" } : e).filter(e => e.kind !== "hint");
 }
 
+// 랠리 중인데 피드·공 줍기로 잘못 본 것을 걸러 냄 (rally_vision.py real_cuts)
+export function realCuts(ev, hits) {
+  const out = []; let last = -99, skip = false;
+  for (let { t, kind } of ev) {
+    const d = t - last;
+    if (kind === "feed" && d < SOON_FEED && !hits.some(h => Math.abs(h - t) <= 0.4)) continue;
+    if (kind === "feed" && SOON_FEED <= d && d <= BACK && hits.some(h => last + OPP[0] <= h && h <= t - 0.8)) kind = "stroke";
+    if (kind === "bend") skip = d < SOON_BEND;
+    if ((kind === "bend" || kind === "rise") && skip) continue;
+    if (SWING.has(kind)) last = t;
+    out.push({ t, kind });
+  }
+  return out;
+}
+
 // 소리로 찾은 랠리 + 화면으로 찾은 스윙 (2026-12-23, 앞뒤 다듬기 2026-12-26, rally_vision.py combine과 같음 — 바꾸면 같이). sound = [{a, b}] (여유 pre·post 포함), hits = 타구음 시각.
 // swings 0 = 소리는 났지만 내 스윙이 안 보이는 구간 → keep일 때만 돌려줌
-const LONG = 30.0, LONG_GAP = 4.5, JOIN = 1.0;  // JOIN: 이 초 안에서 맞닿은 구간은 같은 랠리(같은 샷의 소리와 스윙 시각이 조금 다름)
-export function combine(sound, ev, dur, hits = [], keep = false, pre = 2.5, post = 2.0) {
-  ev = withHits(ev, hits.filter(h => sound.some(s => s.a <= h && h <= s.b)));
+// 랠리가 끝나기 전에 잘리던 것 (2026-12-31, 이유와 숫자는 rally_vision.py): 뒤 여유 2.5 → 4.5초, 상대가 친 소리가 있으면 그 공이 떨어질 때까지, 60초 넘을 때만 5.2초 쉰 곳에서 나눔, 치자마자 나온 피드·숙임은 안 믿음
+const SOON_FEED = 2.4, SOON_BEND = 2.5, BACK = 4.6, OPP = [0.8, 3.2], REPLY = 2.2, leadOf = (kind) => kind === "serve" ? 2.2 : 1.8;
+const LONG = 60.0, LONG_GAP = 5.2, JOIN = 1.0;  // JOIN: 이 초 안에서 맞닿은 구간은 같은 랠리(같은 샷의 소리와 스윙 시각이 조금 다름)
+export function combine(sound, ev, dur, hits = [], keep = false, pre = 2.5, post = 2.0, duo = false) {
+  // duo = 복식 (2026-12-31): 발리는 손이 조금만 움직이고 랠리도 짧아 소리 구간 밖에 있을 때가 많음 → 작은 스윙(weak)은 영상 전체의 타구음과 맞춰 봄. 소리로만 찾은(내가 안 친) 랠리는 뺌
+  if (duo) ev = ev.map(e => e.kind === "weak" && hits.some(h => Math.abs(h - e.t) <= HIT_NEAR) ? { t: e.t, kind: "stroke" } : e);
+  const small = ev.filter(e => (e.kind === "weak" || e.kind === "hint") && hits.some(h => Math.abs(h - e.t) <= HIT_NEAR)).map(e => e.t);  // 작은 움직임 + 소리: 랠리 끝을 늘리는 데만 씀
+  ev = realCuts(withHits(ev, hits.filter(h => sound.some(s => s.a <= h && h <= s.b))), hits);
   const parts = [], todo = group(ev).map(g => [g, g.every(s => s.kind === "serve")]).reverse();
-  while (todo.length) {  // 30초 넘는 랠리는 가장 오래 쉰 곳에서 나눔
+  while (todo.length) {  // 60초 넘는 랠리는 가장 오래 쉰 곳에서 나눔
     const [g, only] = todo.pop(), head = g[0].kind === "serve" ? PRE_SERVE : PRE_STROKE, last = g[g.length - 1].t;
     let gap = 0, at = 0;
     for (let i = 0; i + 1 < g.length; i++) if (g[i + 1].t - g[i].t > gap) { gap = g[i + 1].t - g[i].t; at = i; }
     if (last - g[0].t + head + POST > LONG && gap >= LONG_GAP) todo.push([g.slice(at + 1), only], [g.slice(0, at + 1), only]);
-    else parts.push([g[0].t, last, head, POST, only]);
+    else {
+      let opp = -99;  // 상대가 친 소리. 복식은 그 뒤로 파트너와 상대가 계속 치면(2.6초 안에 이어지면) 끝까지 따라감
+      for (const h of hits) if (h >= last + OPP[0] && (h <= last + OPP[1] || duo && opp > 0 && h - opp <= 2.6)) opp = h; else if (h > last + OPP[1]) break;
+      const end = Math.max(last + POST, opp + REPLY, ...small.filter(t => last + 1.8 <= t && t <= last + 5.0).map(t => t + 3.0));
+      parts.push([g[0].t, last, head, end - last, only, g[0].kind]);
+    }
   }
   const feeds = ev.filter(e => e.kind === "feed").map(e => e.t), mine = [...parts];
   const near = (x, y, a, b) => x <= b + JOIN && a - JOIN <= y;
   const quiet = [];
   for (const s of sound) {
     const a = s.a + pre, b = s.b - post;
-    if (!mine.some(p => near(p[0], p[1], a, b)) && !quiet.some(p => near(p[0], p[1], a, b)) && !feeds.some(t => near(t, t, a, b))) { quiet.push([a, b]); parts.push([a, b, pre, post, false]); }
+    if (!mine.some(p => near(p[0], p[1], a, b)) && !quiet.some(p => near(p[0], p[1], a, b)) && !feeds.some(t => near(t, t, a, b))) { quiet.push([a, b]); parts.push([a, b, pre, post, false, "stroke"]); }
   }
   parts.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   // 앞뒤 여유를 붙이되 옆 랠리와 겹치면 가운데에서 나눔, 피드·공 줍기는 넘지 않음
   const after = [...feeds.map(t => [t, t + AFTER_FEED]), ...ev.filter(e => e.kind === "rise").map(e => [e.t, e.t + AFTER_BEND])];
-  const before = [...feeds.map(t => t - 1.6), ...ev.filter(e => e.kind === "bend").map(e => e.t - 0.2)];
+  const before = [...feeds.map(t => [t, t - 1.0, 1.8]), ...ev.filter(e => e.kind === "bend").map(e => [e.t, e.t - 0.2, 2.5])];  // [언제, 끝낼 곳, 적어도 이만큼은 둠]
+  const cut = parts.slice(1).map((q, i) => Math.max((parts[i][1] + q[0]) / 2, q[0] - leadOf(q[5])));  // 이웃한 랠리를 나누는 곳: 다음 스윙 바로 앞
   return parts.map(([a, b, p0, p1, only], i) => {
-    const lo = i ? (parts[i - 1][1] + a) / 2 : 0, hi = i + 1 < parts.length ? (b + parts[i + 1][0]) / 2 : dur;
+    const lo = i ? cut[i - 1] : 0, hi = i + 1 < parts.length ? cut[i] : dur;
     const x = Math.max(lo, a - p0, 0, ...after.filter(w => w[0] < a).map(w => Math.min(w[1], a - 0.6)));
-    const y = Math.min(hi, b + p1, dur, ...before.filter(w => w > b).map(w => Math.max(w, b + 1.0)));
+    const y = Math.min(hi, b + p1, dur, ...before.filter(w => w[0] > b + 0.6).map(w => Math.min(Math.max(w[1], b + w[2]), w[0] - 0.6)));
     return { a: x, b: y, swings: ev.filter(e => SWING.has(e.kind) && x <= e.t && e.t < y).length, serveOnly: only, hs: [] };
   }).filter(s => keep || s.swings);
 }
 
 // 영상 전체에서 1초 5장 자세 추적 (track_chunk와 같음: 60초마다 새로 시작, 10초마다 전체를 다시 봐서 더 큰 사람이 있으면 옮겨 감)
 // only = [{a, b}]이면 그 구간만 봄(소리로 찾은 랠리의 앞뒤를 다듬을 때). 나머지는 null
-export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, only = null } = {}) {
+export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, only = null, who = null } = {}) {  // who = 복식에서 고른 '나'(who.js)
   const seen = new Set();
   const N = Math.floor(V.dur * FPS), P = new Array(N).fill(null), tick = new Map();
   for (let k = 0, i = 0; k < N; k++) {  // PC의 ffmpeg fps=5와 같은 프레임: (k+0.5)/5초 바로 앞 프레임
@@ -155,15 +182,18 @@ export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, o
     if (!only || only.some(s => s.a - 1 <= k / FPS && k / FPS <= s.b + 1)) tick.set(i, k);
   }
   const height = (pts) => { const q = A.bodyBbox(pts); return q[3] - q[1]; };
-  const step = async ({ i }, look, st) => {
-    let { prev, lost, was } = st;
+  const step = async (item, look, st) => {
+    const { i } = item; let { prev, lost, was } = st;
     const k = tick.get(i), n = k % (60 * FPS);
     if (!n || k > was + 1) { prev = null; lost = 0; }
     was = k;
     // lost: 1 = 이 안에서는 전체 탐색을 하지 않게 (전체 탐색 시점은 아래에서 정함)
     let got = prev && await A.trackFrame(look, V.W, V.H, { prev, lost: 1 });
     got = got ? got.pts : null;
-    if ((!got && lost % FPS === 0) || n % (10 * FPS) === 5 * FPS) {
+    if (who) {  // 장면마다 색을 확인해서 파트너면 버리고, 놓치면 화면 전체에서 나를 찾음
+      if (got && scoreOf(who, colorsOf(item, V, got)) < 0) got = null;
+      if (!got && lost % 3 === 0) { const E = (await A.everyone(look, V.W, V.H, true)).map(p => [scoreOf(who, colorsOf(item, V, p.pts)), p.pts]).filter(p => p[0] > 0).sort((a, b) => b[0] - a[0]); if (E.length) got = E[0][1]; }
+    } else if ((!got && lost % FPS === 0) || n % (10 * FPS) === 5 * FPS) {
       const b = await A.searchFull(look, V.W, V.H);
       if (b && (!got || height(b.pts) > 1.4 * height(got))) got = b.pts;
     }
