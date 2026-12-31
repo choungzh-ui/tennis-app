@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, viewOf } from "./pipeline.js?v=1c5ec1fd";
-import { findRallies, clock } from "./rally.js?v=1c5ec1fd";
-import { findByVideo, combine, RULE } from "./rally_vision.js?v=1c5ec1fd";
-import { openCoach } from "./coach.js?v=1c5ec1fd";
-import { openReel } from "./reel.js?v=1c5ec1fd";
-import { stamp } from "./growth.js?v=1c5ec1fd";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=1c5ec1fd";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=1c5ec1fd";
+import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, nearer, viewOf } from "./pipeline.js?v=7b6e5654";
+import { findRallies, clock } from "./rally.js?v=7b6e5654";
+import { findByVideo, combine, RULE } from "./rally_vision.js?v=7b6e5654";
+import { openCoach } from "./coach.js?v=7b6e5654";
+import { openReel } from "./reel.js?v=7b6e5654";
+import { stamp } from "./growth.js?v=7b6e5654";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=7b6e5654";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=7b6e5654";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -181,7 +181,7 @@ async function checkDupe(files, md) {
 // 고른 사람은 영상마다 저장(IndexedDB clips 'w:영상')하고, 같은 날 다른 영상에서는 앞에서 고른 사람을 먼저 맞춰 봄(확실할 때만).
 const whoMem = new Map(), whoStem = (n) => n.replace(/\.[^.]+$/, "").replace(/_(랠리(모음|\d+).*|저장.*)$/, "");
 const sameWho = (h, w) => ((h.D && h.D.who || {}).id || null) === ((w || {}).id || null);
-const whoGet = async (f) => { const id = fileId(f); if (whoMem.has(id)) return whoMem.get(id); const r = await libGet("clips", "w:" + id).catch(() => null); if (r) whoMem.set(id, r.who); return r ? r.who : undefined; };
+const whoGet = async (f) => { const id = fileId(f); if (whoMem.has(id)) return whoMem.get(id); const r = await libGet("clips", "w:" + id).catch(() => null); if (!r || r.who && r.who.v !== 2) return undefined; whoMem.set(id, r.who); return r.who; };  // v 2: 그 전에는 도중에 들어온 사람을 고르면 다른 사람을 나로 배웠음(2026-12-31) → 다시 물어봄
 const whoPut = (f, who) => { whoMem.set(fileId(f), who); libPut("clips", "w:" + fileId(f), { who, savedAt: Date.now() }).catch(e => console.warn(e)); return who; };
 const whoAgain = new Set();  // 다시 고르는 영상은 다른 장면들을 봄
 const whoForget = (f) => { whoAgain.add(fileId(f)); whoMem.delete(fileId(f)); return libDel("clips", ["w:" + fileId(f)]).catch(() => {}); };
@@ -238,10 +238,10 @@ function pickWho(C) {
       $("wOk").onclick = () => {
         if (off.size) {  // 뺀 사진 = 파트너, 그 장면의 다른 사람 = 나, 남긴 사진 = 나
           show.forEach((q, i) => { const L = off.has(i) ? fixOt : fixMe; if (!L.includes(q[1])) L.push(q[1]); });
-          for (const i of off) S.forEach((p, j) => { if (p.g === show[i][0].g && j !== show[i][1] && !fixOt.includes(j) && !fixMe.includes(j)) fixMe.push(j); });
+          for (const i of off) S.forEach((p, j) => { if (p.g === show[i][0].g && j !== show[i][1] && !fixOt.includes(j) && !fixMe.includes(j) && nearer(S, j, fixMe, show[i][1])) fixMe.push(j); });
           return ask(true);  // 고친 것으로 다시 배워서 한 번 더 확인
         }
-        const best = mine().at(-1); end({ id: Date.now().toString(36), M: R.M, pic: (best ? best[0] : me).pic, y: C.y, view: viewOf(S.filter((_, i) => R.lab[i] === 1), settings.hand) });
+        const best = mine().at(-1); end({ id: Date.now().toString(36), v: 2, M: R.M, pic: (best ? best[0] : me).pic, y: C.y, view: viewOf(S.filter((_, i) => R.lab[i] === 1), settings.hand) });
       };
       };
       ask(false);
@@ -406,7 +406,7 @@ async function startWork(t, steps = true) {
 // 1분 넘게 아무 진행이 없으면 알림 (화면이 켜져 있을 때만). 끝낸 영상은 저장돼 있어 다시 시작하면 이어서 함
 setInterval(() => {
   if (!busy || stop) { $("workSlow").hidden = true; return; }
-  if (document.visibilityState !== "visible") { beat = performance.now(); return; }
+  if (document.visibilityState !== "visible" || whoAsk) { beat = performance.now(); $("workSlow").hidden = true; return; }  // whoAsk = 나 고르기 화면이 열려 있음(사람을 기다리는 중)
   $("workSlow").hidden = performance.now() - beat < 60000;
 }, 3000);
 function endWork(done = true) {
@@ -683,7 +683,7 @@ async function makeCut(m, sel, one) {
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=1c5ec1fd");
+    const { cutVideo } = await import("./cut.js?v=7b6e5654");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }

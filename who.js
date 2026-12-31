@@ -2,10 +2,10 @@
 //  사용자가 한 장면에서 나를 한 번 누르면, 몸 부분별 색(상의·반바지·정강이·양말·신발)으로 두 사람을 구분함. 얼굴은 쓰지 않음.
 //  이유: 12/31 복식 영상 두 개는 둘 다 검은 상의·검은 반바지라 옷 하나로는 못 가림. 양말·신발은 뚜렷이 달랐음(흰 양말 vs 검은 양말: 밝기 차이가 흔들림의 5배).
 //  '나'를 안 고른 영상(단식)은 이 파일을 거치지 않으므로 결과가 그대로.
-import * as A from "./analysis.js?v=1c5ec1fd";
-import { linePoints, medianY } from "./court.js?v=1c5ec1fd";
-import { grayAndYellow } from "./ball.js?v=1c5ec1fd";
-import { calibrate, spot } from "./flight.js?v=1c5ec1fd";
+import * as A from "./analysis.js?v=7b6e5654";
+import { linePoints, medianY } from "./court.js?v=7b6e5654";
+import { grayAndYellow } from "./ball.js?v=7b6e5654";
+import { calibrate, spot } from "./flight.js?v=7b6e5654";
 const NI = A.NI, fin = Number.isFinite, med = (a) => { const b = a.filter(fin).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
 
 // 몸 부분의 색을 읽음: 사람 둘레를 키 200px 정도로 줄여 그린 뒤 관절 사이 점들의 가운데 값. [밝기, 빨강-초록, 파랑-노랑] × 5부분, 안 보이면 NaN
@@ -35,12 +35,14 @@ const NOISE = [14, 6, 6, 14, 6, 6, 18, 9, 9, 30, 9, 9, 28, 9, 9];  // 같은 사
 
 // 배우기: S = [{ f: 색 15개, g: 장면 번호 }], me·other = 사용자가 누른 장면의 나·파트너. 같은 장면의 두 사람은 서로 다른 사람이라는 것을 이용해 나머지에 이름을 붙임
 // me, other = 누른 사람(번호 하나 또는 여러 개). 두 사람이 같이 나온 장면마다 한 명만 나 → 나로 고른 사진들의 색이 가장 고르게 되는 짝 고르기를 찾음(파트너는 도중에 바뀔 수 있음)
+const SPLIT = 5, dist = (f, g) => { let s = 0, n = 0; for (let d = 0; d < 15; d++) if (fin(f[d]) && fin(g[d])) { s += Math.min(36, (f[d] - g[d]) ** 2 / NOISE[d] ** 2); n++; } return n ? s / n : 99; };
+export const nearer = (S, i, me, out) => Math.min(...me.map(k => dist(S[i].f, S[k].f))) < Math.min(...me.map(k => dist(S[out].f, S[k].f)));  // i가 out보다 나(me)와 비슷한가
 export function learn(S, me, other) {
   me = [].concat(me); other = [].concat(other);
   const G = new Map(); S.forEach((s, i) => G.set(s.g, [...(G.get(s.g) || []), i]));
-  const fix = (i) => me.includes(i) ? 1 : other.includes(i) ? -1 : 0, pairs = [...G.values()].filter(I => I.length > 1).map(I => { const y = I.filter(i => fix(i) === 1), c = y.length ? y : I.filter(i => fix(i) === 0); return c.length ? { I, c } : null; }).filter(Boolean), free = pairs.map((_, k) => k).filter(k => pairs[k].c.length > 1);
+  const fix = (i) => me.includes(i) ? 1 : other.includes(i) ? -1 : 0, pairs = [...G.values()].filter(I => I.length > 1).map(I => { const y = I.filter(i => fix(i) === 1), c = y.length ? y : I.some(i => fix(i) === -1) ? [] : I; return c.length ? { I, c } : null; }).filter(Boolean), free = pairs.map((_, k) => k).filter(k => pairs[k].c.length > 1);
   const varOf = (L, d) => { let s = 0, q = 0, n = 0; for (const i of L) { const v = S[i].f[d]; if (fin(v)) { s += v; q += v * v; n++; } } return n > 1 ? Math.max(0, q / n - (s / n) ** 2) : 0; };
-  const cost = (A) => { const a = me.filter(i => !pairs.some(p => p.I.includes(i))).concat(A), o = pairs.flatMap((p, k) => p.I.filter(i => i !== A[k])); let c = 0; for (let d = 0; d < 15; d++) { const n2 = NOISE[d] ** 2; c += Math.log(n2 + varOf(a, d)) + 0.4 * Math.log(n2 + varOf(o, d)); } return c; };
+  const cost = (A) => { const a = me.filter(i => !pairs.some(p => p.I.includes(i))).concat(A), o = pairs.flatMap((p, k) => p.I.filter(i => i !== A[k])); let x = 0, y = 0; for (let d = 0; d < 15; d++) { const n2 = NOISE[d] ** 2; x += Math.log(n2 + varOf(a, d)); y += Math.log(n2 + varOf(o, d)); } return Math.min(x + 0.4 * y, 0.4 * x + y); };  // 둘 중 늘 있던 사람 쪽을 단단히 묶음. 전에는 늘 '나' 쪽이라, 도중에 들어온 사람을 고르면 늘 있던 사람을 나로 배웠음
   let r = 7; const rnd = () => (r = (r * 1103515245 + 12345) % 2147483648) / 2147483648, seeds = me.map(i => S[i].f), far = (f) => { let s = 0, n = 0; for (const q of seeds) for (let d = 0; d < 15; d++) if (fin(q[d]) && fin(f[d])) { s += Math.min(36, (q[d] - f[d]) ** 2 / NOISE[d] ** 2); n++; } return n ? s / n : 99; };
   let best = null;
   for (let t = 0; t < 24; t++) {
@@ -49,12 +51,37 @@ export function learn(S, me, other) {
     if (!best || c < best.c - 1e-9) best = { c, A: A.slice() };
   }
   const lab = S.map((_, i) => fix(i)); pairs.forEach((p, k) => p.I.forEach(i => lab[i] = i === best.A[k] ? 1 : -1));
-  const model = () => {
-    const a = S.filter((_, i) => lab[i] === 1).map(s => s.f), o = S.filter((_, i) => lab[i] === -1).map(s => s.f);
+  const model = (use = () => true) => {
+    const a = S.filter((_, i) => lab[i] === 1 && use(i)).map(s => s.f), o = S.filter((_, i) => lab[i] === -1 && use(i)).map(s => s.f);
     // 두 사람을 잘 가르는 색에 무게를 더 줌
     const w = NOISE.map((n, d) => { const ma = med(a.map(f => f[d])), mo = med(o.map(f => f[d])), sd = med(a.map(f => Math.abs(f[d] - ma))) * 1.48, v = fin(sd) ? (n * n + sd * sd) / 2 : n * n, far = fin(ma) && fin(mo) ? (ma - mo) ** 2 / v : 0; return Math.min(1, 0.05 + far / 4) / v; });
     return { w, me: a, ot: o };
   };
+  // 두 무리로는 맞게 나눴는데 이름이 서로 바뀌었나: 누른 사람(색이 이상하게 읽힌 장면일 수도 있음)을 뺀 나머지로 배워서, 누른 사람이 파트너 쪽에 가까우면 바꿔 단다
+  const loose = (i) => !fix(i) && !(fixedG.has(S[i].g)), fixedG = new Set([...me, ...other].map(i => S[i].g));
+  if (S.filter((_, i) => loose(i) && lab[i] === 1).length > 1 && S.filter((_, i) => loose(i) && lab[i] === -1).length > 1) {
+    const Q = model(loose), v = [...me.map(i => scoreOf(Q, S[i].f)), ...other.map(i => -scoreOf(Q, S[i].f))].filter(fin).reduce((x, y) => x + y, 0);
+    if (v < 0) lab.forEach((l, i) => { if (loose(i)) lab[i] = -l; });
+  }
+  // 파트너가 도중에 바뀐 영상에서 나중에 온 사람을 고르면 앞의 파트너까지 '나'로 묶임 → 나로 본 사진이 뚜렷이 두 무리면 누른 사람 쪽만 남김(내가 없는 장면도 있을 수 있음)
+  // 12/31 영상으로 잰 두 무리의 차이: 한 사람이면 거의 1.5 이하(드물게 4~7), 두 사람이 섞이면 6.4 이상
+  for (let again = 0; again < 2; again++) {
+    const X = S.map((_, i) => i).filter(i => lab[i] === 1), mid = (I) => NOISE.map((_, d) => med(I.map(i => S[i].f[d])));
+    if (X.length < 4) break;
+    let two = null;  // 여러 자리에서 시작해 가장 잘 갈리는 두 무리. 누른 사진이 이상하게 읽힌 장면이어도 되게, 누른 사진은 마지막에 어느 무리인지 고를 때만 씀
+    for (const s of X) {
+      let c = [S[s].f, S[X.slice().sort((a, b) => dist(S[b].f, S[s].f) - dist(S[a].f, S[s].f))[Math.floor(X.length * 0.1)]].f], P = null;
+      for (let k = 0; k < 8; k++) { P = [[], []]; for (const i of X) P[dist(S[i].f, c[0]) <= dist(S[i].f, c[1]) ? 0 : 1].push(i); if (!P[0].length || !P[1].length) break; const n = P.map(mid); if (dist(n[0], c[0]) + dist(n[1], c[1]) < 1e-9) break; c = n; }
+      if (Math.min(P[0].length, P[1].length) < Math.max(2, 0.08 * X.length)) continue;
+      const w = P[0].reduce((q, i) => q + dist(S[i].f, c[0]), 0) + P[1].reduce((q, i) => q + dist(S[i].f, c[1]), 0); if (!two || w < two.w) two = { w, c, P };
+    }
+    if (!two || dist(two.c[0], two.c[1]) < SPLIT) break;
+    // 사람이 바뀐 것이면 시간 순서로도 앞뒤가 갈림. 두 무리가 번갈아 나오면 몸을 숙이거나 가려서 색이 잘못 읽힌 장면일 뿐이라 안 나눔
+    const o = X.slice().sort((a, b) => S[a].g - S[b].g).map(i => two.P[0].includes(i)), runs = 1 + o.filter((v, i) => i && v !== o[i - 1]).length;
+    if (runs > 0.6 * (1 + 2 * two.P[0].length * two.P[1].length / X.length)) break;
+    const near = (c) => me.reduce((q, i) => q + dist(S[i].f, c), 0), B = two.P[near(two.c[0]) <= near(two.c[1]) ? 1 : 0].filter(i => !me.includes(i));
+    B.forEach(i => lab[i] = -1);
+  }
   let M = model(); G.forEach(I => { if (I.length === 1 && !fix(I[0])) lab[I[0]] = scoreOf(M, S[I[0]].f) > 0 ? 1 : -1; });
   M = model(); return { M, lab };
 }
