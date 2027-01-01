@@ -170,8 +170,8 @@ export function heightPx(P) {
     if (fin(t)) tot.push(t);
   }
   if (!tot.length) return NaN;
-  const hi = percentile(tot, 80);
-  return median(tot.filter(t => t >= hi)) / 0.88;
+  const tall = (v) => { const hi = percentile(v, 80); return median(v.filter(t => t >= hi)); }, h = tall(tot), m = median(tot);
+  return (m < 0.45 * h ? tall(tot.filter(t => t <= 2 * m)) : h) / 0.88;  // 카메라 바로 앞을 지나간 큰 몸은 빼고 (2027-01-01, analyze.py와 같음)
 }
 
 // 프레임마다 그 순간 화면 속 키 (height_track, 2026-12-24): ±1초 관절 길이 합 80백분위 ÷ 0.88 × 1.04. 리포트 JS Hs와 같음.

@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, nearer, viewOf, DUO } from "./pipeline.js?v=a4a074be";
-import { findRallies, clock } from "./rally.js?v=a4a074be";
-import { findByVideo, combine, ruleOf } from "./rally_vision.js?v=a4a074be";
-import { openCoach } from "./coach.js?v=a4a074be";
-import { openReel } from "./reel.js?v=a4a074be";
-import { stamp } from "./growth.js?v=a4a074be";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=a4a074be";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=a4a074be";
+import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, nearer, viewOf, DUO } from "./pipeline.js?v=5273b541";
+import { findRallies, clock } from "./rally.js?v=5273b541";
+import { findByVideo, combine, ruleOf } from "./rally_vision.js?v=5273b541";
+import { openCoach } from "./coach.js?v=5273b541";
+import { openReel } from "./reel.js?v=5273b541";
+import { stamp } from "./growth.js?v=5273b541";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=5273b541";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=5273b541";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -695,7 +695,7 @@ async function makeCut(m, sel, one) {
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=a4a074be");
+    const { cutVideo } = await import("./cut.js?v=5273b541");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }

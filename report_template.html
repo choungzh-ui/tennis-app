@@ -738,6 +738,15 @@ function nearNet(s0, c) {
   if (y <= 4.5) return v > (fh ? 0.25 : 0.50) && ht != null && ht < 0.45 ? null : "발리";
   return v != null && (y <= 5.5 && v < T1 || y <= (fh ? 8 : 7) && v <= T0) ? "발리" : null;
 }
+// 네트 앞에서 포핸드로 나온 백핸드 (2027-01-01, 높은 백핸드 발리): 네트 앞 선수는 네트 쪽을 옆으로 보게 되어 분석의 포/백 나누기(정면 기준)가 틀림.
+//  라켓 쪽 어깨가 네트 쪽으로 앞서 있고(0.05H 넘게) 라켓 손도 몸보다 네트 쪽(0.10H 넘게)이면 백핸드. 네트 7.5m 안 14구: 포핸드 9구는 어깨 −0.14·손 −0.12 이하, 이 샷은 +0.18·+0.27. 폰은 늘 네트 옆이라 화면 오른쪽이 네트(뒤집힌 자리면 왼쪽)
+function netBack(s0) {
+  if (s0.kind !== "포핸드" || !D.cam || !s0.ball) return false;
+  const c = s0.contact_auto != null ? s0.contact_auto : s0.contact, g = standAt(D.ts[c] - 0.06, D.ts[c] + 0.06); if (!g || Math.abs(g[1]) > 7.5) return false;
+  const a = [], w = [], sg = D.cam.flip ? -1 : 1;
+  for (let f = Math.max(0, fIdx(D.ts[c] - 0.2)), e = fIdx(D.ts[c] + 0.07); f <= e; f++) { const x = pt(f, h + "_sh"), y = pt(f, o + "_sh"), k = pt(f, h + "_wr"); if (x && y) { a.push(sg * (x[0] - y[0]) / Hs(c)); if (k) w.push(sg * (k[0] - (x[0] + y[0]) / 2) / Hs(c)); } }
+  return a.length > 4 && w.length > 4 && median(a) > 0.05 && median(w) > 0.10;
+}
 // 공 넘기기 = 점수가 끝난 뒤 상대에게 살살 넘겨주는 공 (2026-12-26). 스윙이 아니라서 점수·코칭·과제에서 뺌. 다 넘어야 함:
 //  계산한 공 속도 68km/h 미만(속도를 모르면 판정 안 함), 맞기 0.8초 전부터 손이 골반보다 0.20H 넘게 안 올라가고, 맞은 뒤 0.5초까지 좌우로 0.52H 안에서만 움직임(스윙이 작음),
 //  맞을 때 두 발 사이 0.30H 미만(서서 침), 0.6초 전부터 0.55H 넘게 뛰지 않음.
@@ -797,6 +806,7 @@ function twoHands(c) {
 const oldKind = (k, auto) => k === "백핸드" ? (isBH(auto) ? auto : "양손 백핸드") : k === "서브/스매시" ? (auto === "서브" || auto === "스매시" ? auto : "서브") : k;
 const S = D.shots.map((s0, i) => {
   const s = Object.assign({ cur: s0.contact, excl: false }, s0, { ci, i });
+  if (netBack(s0)) s0 = { ...s0, kind: "백핸드" }, s.kind = "백핸드";
   s.kind_py = s0.kind; s.contact_py = s0.contact; s.kind_auto = refineKind(s0); s.kind = s.kind_auto;
   const f = fix[i] || {};
   Object.assign(s, f);

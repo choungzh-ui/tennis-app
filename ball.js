@@ -1,6 +1,6 @@
 // analyze.py의 ball_blobs / ball_contact를 그대로 옮김 (2026-12-19). 숫자를 바꾸면 analyze.py도 같이.
 // 공 후보 = 움직이는 형광 노랑 덩어리. 나가는 공(빠름)과 들어오는 공을 시간까지 맞춰 외삽해 만나는 점 = 접촉.
-import { clocks, follow, same } from "./flight.js?v=a4a074be";
+import { clocks, follow, same } from "./flight.js?v=5273b541";
 const fin = Number.isFinite;
 
 // RGBA(ROI) → OpenCV와 같은 8비트 회색(BGR2GRAY)과 노란색 마스크(BGR2HSV + inRange (22,60,100)~(50,255,255))
@@ -338,7 +338,7 @@ export function unevenContact(blobs, hip, wr, c0, fps, h) {
 }
 
 // 한 줄로 이어진 공 궤적에서 라켓 손 곁(0.4H 안)인데 속도가 확 바뀐 점 = 맞은 순간 (analyze.py kink_contact와 같음, 2026-12-26). 다른 방법이 모두 못 찾은 샷에만 씀
-export const NEAR_BALL = 0.45;
+export const NEAR_BALL = 0.45, HOLD_UP = 1.0, HOLD = 0.7;  // HOLD_UP·HOLD: 맞는 순간 앞뒤 0.15초에 손이 초당 이만큼(H)은 움직여야 샷 (머리 위·그 밖, analyze.py와 같음)
 function kinkContact(tracks, wr, ank, c0, Hpx, fps, r = 1) {
   const L = [...tracks], ok = (p) => fin(p[0]) && fin(p[1]); let best = null;
   for (const t of tracks) for (const u of tracks) {
@@ -368,6 +368,41 @@ function ballNear(tracks, wr, Hpx) {
   return m;
 }
 // 접촉 프레임·공 위치·짝으로 찾았나 (contact_from). Hpx = 그 순간의 키(analysis.js heightTrack). yel(f) = yellowness 결과(없으면 짝을 이어 붙이지 않음), W·H = 화면 크기. blobs: {프레임: [(x,y,area)]}, hip: 보간된 골반 중심
+// 점 [프레임, x, y]들의 2차 곡선(3점 이하는 직선)으로 프레임 x의 자리 (analyze.py _quad_at)
+function quadAt(pts, x) {
+  const n = pts.length, m = pts.reduce((s, p) => s + p[0], 0) / n, U = pts.map(p => p[0] - m), S = (f) => U.reduce((s, a, i) => s + f(a, i), 0), s2 = S(a => a * a), s3 = S(a => a * a * a), s4 = S(a => a * a * a * a);
+  return [1, 2].map(c => {
+    const mv = pts.reduce((s, p) => s + p[c], 0) / n, r1 = S((a, i) => a * (pts[i][c] - mv)), r2 = S((a, i) => a * a * (pts[i][c] - mv));
+    const k2 = n > 3 ? (r2 - s3 / s2 * r1) / (s4 - s2 * s2 / n - s3 * s3 / s2) : 0, k1 = (r1 - s3 * k2) / s2, d = x - m;
+    return mv - k2 * s2 / n + k1 * d + k2 * d * d;
+  });
+}
+// 헛스윙: 맞았다는 자리를 공이 꺾이지 않고 그대로 지나감 (2027-01-01, analyze.py passed_by와 같음)
+export function passedBy(blobs, c, ball, h, fps) {
+  if (!ball || clocks(fps).length > 1) return false;
+  const r = slowFps(fps), w = Math.trunc(0.15 * fps + 0.5), need = Math.trunc(0.12 * fps + 0.5), at = (f) => blobs[f] || [], L = Math.hypot;
+  for (let f = c - 3; f <= c + 1; f++) for (const p of at(f)) {
+    if (L(p[0] - ball[0], p[1] - ball[1]) > 0.15 * h) continue;
+    for (const g of [1, 2]) for (const q of at(f + g)) {
+      const d = L(q[0] - p[0], q[1] - p[1]) / g; if (!(0.015 * r * h < d && d < 0.3 * r * h)) continue;
+      for (const z of at(f + 2 * g)) {
+        if (L(z[0] - 2 * q[0] + p[0], z[1] - 2 * q[1] + p[1]) > 0.03 * h) continue;
+        const t = [[f, p[0], p[1]], [f + g, q[0], q[1]], [f + 2 * g, z[0], z[1]]];
+        for (const step of [1, -1]) {
+          let k = step > 0 ? t[t.length - 1][0] : t[0][0], miss = 0;
+          while (miss < 3 && Math.abs(k + step - c) <= w) {
+            k += step; const [x, y] = quadAt(step > 0 ? t.slice(-8) : t.slice(0, 8), k); let b = null, e = Infinity;
+            for (const v of at(k)) { const s = L(v[0] - x, v[1] - y); if (s < e) { e = s; b = v; } }
+            if (b && e < 0.04 * h) { if (step > 0) t.push([k, b[0], b[1]]); else t.unshift([k, b[0], b[1]]); miss = 0; } else miss++;
+          }
+        }
+        const K = [t[0][0], t[t.length - 1][0]]; if (K[0] > c - need || K[1] < c + need || t.length < 0.7 * (K[1] - K[0] + 1)) continue;
+        if (t.every(a => { const v = quadAt(t, a[0]); return L(v[0] - a[1], v[1] - a[2]) < 0.02 * h; })) return true;
+      }
+    }
+  }
+  return false;
+}
 // more = 빈 객체를 주면 kink(kinkContact)와 near(ballNear)도 채움. ank = 프레임마다 두 발목 중 아래쪽 y
 export function ballContact(blobs, hip, c0, fps, Hpx, wr, yel, W, H, more = null, ank = null) {
   if (clocks(fps).length > 1) { const b = unevenContact(blobs, hip, wr, c0, fps, Hpx); return b && [b[0], b[1][0] >= 0 && b[1][0] < W && b[1][1] >= 0 && b[1][1] < H ? b[1] : null, true, b[0]]; }

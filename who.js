@@ -2,10 +2,10 @@
 //  사용자가 한 장면에서 나를 한 번 누르면, 몸 부분별 색(상의·반바지·정강이·양말·신발)으로 두 사람을 구분함. 얼굴은 쓰지 않음.
 //  이유: 12/31 복식 영상 두 개는 둘 다 검은 상의·검은 반바지라 옷 하나로는 못 가림. 양말·신발은 뚜렷이 달랐음(흰 양말 vs 검은 양말: 밝기 차이가 흔들림의 5배).
 //  '나'를 안 고른 영상(단식)은 이 파일을 거치지 않으므로 결과가 그대로.
-import * as A from "./analysis.js?v=a4a074be";
-import { linePoints, medianY } from "./court.js?v=a4a074be";
-import { grayAndYellow } from "./ball.js?v=a4a074be";
-import { calibrate, spot } from "./flight.js?v=a4a074be";
+import * as A from "./analysis.js?v=5273b541";
+import { linePoints, medianY } from "./court.js?v=5273b541";
+import { grayAndYellow } from "./ball.js?v=5273b541";
+import { calibrate, spot } from "./flight.js?v=5273b541";
 const NI = A.NI, fin = Number.isFinite, med = (a) => { const b = a.filter(fin).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
 
 // 몸 부분의 색을 읽음: 사람 둘레를 키 200px 정도로 줄여 그린 뒤 관절 사이 점들의 가운데 값. [밝기, 빨강-초록, 파랑-노랑] × 5부분, 안 보이면 NaN
@@ -163,19 +163,35 @@ export async function beside(look, W, H, pt, size, M, read) {
   for (const cx of [pt[0] - 0.3 * s, pt[2] + 0.3 * s]) { if (cx < 0 || cx > W) continue; const b = await inBox(look, W, H, cx, pt[1] - 0.25 * s, s, M, read); if (b && (!best || b.s > best.s)) best = b; }
   return best;
 }
+// 큰 파트너 옆에서는 앞 장면의 나 둘레만 작게 봄(파트너 쪽은 덜 넣음). 보통 크기로 보면 파트너가 잡혀, 찾아 놓고도 다음 장면에서 다시 놓쳤음 (2027-01-01, 170312 영상 8:15 서브)
+const TIGHT = 30;  // 장면. 이만큼 작게 따라간 뒤 보통 크기로 다시 해 봄
+async function tight(look, W, H, me, pt, M, read) {
+  const [x1, y1, x2, y2] = A.bodyBbox(me), c = (x1 + x2) / 2, s = Math.max(1.5 * Math.max(x2 - x1, y2 - y1), 0.16 * H), d = pt ? (c < (pt[0] + pt[2]) / 2 ? -0.15 : 0.15) : 0;
+  const b = await inBox(look, W, H, c + d * s, (y1 + y2) / 2 - 0.5 * s, s, M, read); return b && !jumped(me, b.pts) ? b : null;
+}
+// 튀지 않고 이어 따라가던 중 몇 장면만 살짝 파트너 색으로 읽힌 것은 나 (2027-01-01: 몸을 크게 뻗어 친 포핸드 0.6초가 지워졌음. 진짜 파트너는 −0.8쯤, 헷갈린 나는 −0.07~−0.42)
+const SURELY = 1.0;
+const mild = (st, log) => { if (st.bad && st.neg > -SURELY) for (const k of st.run || []) delete log[k]; st.run = []; };
 export async function followMe(look, W, H, st, M, read, log, i, every = EVERY) {
+  if (st.prev && st.tight > 0) {
+    const b = await tight(look, W, H, st.prev, st.pt, M, read);
+    if (b) { st.tight--; log[i] = b.s; st.bad = 0; st.k = 0; st.me = st.prev = b.pts; st.lost = 0; return { pts: b.pts, w: b.w }; }
+    st.tight = 0;
+  }
   let got = st.prev ? await A.lookNear(look, W, H, st.prev) : null;
   st.k = (st.k || 0) + 1;
-  const hop = got && jumped(st.prev, got.pts), found = (b) => { log[i] = b.s; st.bad = 0; st.k = 0; st.me = b.pts; return { pts: b.pts, w: b.w }; };
+  const hop = got && jumped(st.prev, got.pts), found = (b) => { log[i] = b.s; st.bad = 0; st.k = 0; st.me = b.pts; st.tight = TIGHT; return { pts: b.pts, w: b.w }; };
   if (got && (st.bad || hop || st.k % every === 0)) {
     const s = scoreOf(M, read(got.pts));
     if (s < 0) {
       st.pt = A.bodyBbox(got.pts);
-      const b = st.me ? await nearMe(look, W, H, st.me, M, read) : null;
-      if (b) { if (!hop) log[i] = s; st.bad = 0; st.me = b.pts; got = { pts: b.pts, w: b.w }; }  // 나를 바로 찾음
+      // 튄 동안은 매 장면 파트너가 잡힘: 넓은 네모는 4장면에 한 번(626번 중 6번만 찾음), 오래 못 찾으면 한 장면 걸러 봄 → 파트너가 가까운 랠리의 시간이 줄어듦
+      const rest = hop && st.lost > 4 && st.lost % 2, wide = !hop || st.lost % 4 === 0;
+      const b = st.me && !rest ? await tight(look, W, H, st.me, st.pt, M, read) || (wide ? await nearMe(look, W, H, st.me, M, read) : null) : null;
+      if (b) { st.tight = TIGHT; if (!hop && jumped(got.pts, b.pts)) log[i] = s; else if (!hop) mild(st, log); st.bad = 0; st.me = b.pts; got = { pts: b.pts, w: b.w }; }  // 나를 바로 찾음
       else if (hop) got = null;                                                                 // 튄 곳은 파트너: 앞 자리를 그대로 두고 다음 장면에서 다시
-      else { log[i] = s; st.bad = (st.bad || 0) + 1; if (st.bad >= 3) { got = null; st.prev = null; st.lost = 0; } }
-    } else if (s >= 0) { log[i] = s; st.bad = 0; if (s >= FIND) st.me = got.pts; }
+      else { log[i] = s; st.bad = (st.bad || 0) + 1; st.neg = (st.bad > 1 ? st.neg : 0) + s; (st.run = st.bad > 1 ? st.run : []).push(i); if (st.bad >= 3 && (st.neg < -SURELY || st.bad >= 10)) { got = null; st.prev = null; st.lost = 0; } }
+    } else if (s >= 0) { if (s >= FIND && !hop) mild(st, log); log[i] = s; st.bad = 0; if (s >= FIND) st.me = got.pts; }
   }
   if (!got && (!st.prev || st.lost >= 3) && (st.lost === 0 || st.lost % 15 === 3)) {
     const E = (await A.everyone(look, W, H, true)).map(p => ({ ...p, s: scoreOf(M, read(p.pts)) })), me = E.filter(p => p.s > FIND).sort((a, b) => b.s - a.s)[0], pt = E.filter(p => p.s < 0).sort((a, b) => b.h - a.h)[0];
