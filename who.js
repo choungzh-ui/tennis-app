@@ -2,10 +2,10 @@
 //  사용자가 한 장면에서 나를 한 번 누르면, 몸 부분별 색(상의·반바지·정강이·양말·신발)으로 두 사람을 구분함. 얼굴은 쓰지 않음.
 //  이유: 12/31 복식 영상 두 개는 둘 다 검은 상의·검은 반바지라 옷 하나로는 못 가림. 양말·신발은 뚜렷이 달랐음(흰 양말 vs 검은 양말: 밝기 차이가 흔들림의 5배).
 //  '나'를 안 고른 영상(단식)은 이 파일을 거치지 않으므로 결과가 그대로.
-import * as A from "./analysis.js?v=f2caccc4";
-import { linePoints, medianY } from "./court.js?v=f2caccc4";
-import { grayAndYellow } from "./ball.js?v=f2caccc4";
-import { calibrate, spot } from "./flight.js?v=f2caccc4";
+import * as A from "./analysis.js?v=c39483a5";
+import { linePoints, medianY } from "./court.js?v=c39483a5";
+import { grayAndYellow } from "./ball.js?v=c39483a5";
+import { calibrate, spot } from "./flight.js?v=c39483a5";
 const NI = A.NI, fin = Number.isFinite, med = (a) => { const b = a.filter(fin).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
 
 // 몸 부분의 색을 읽음: 사람 둘레를 키 200px 정도로 줄여 그린 뒤 관절 사이 점들의 가운데 값. [밝기, 빨강-초록, 파랑-노랑] × 5부분, 안 보이면 NaN

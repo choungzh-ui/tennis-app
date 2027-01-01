@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=f2caccc4";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=f2caccc4";
+import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=c39483a5";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=c39483a5";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -147,8 +147,13 @@ const TWEAK = { vready: ["라켓만 조금 더 들고 기다려요."], vshort: [
   toss: ["토스 팔만 조금 더 들어 봐요.", "토스 손만 살짝 더 높게요."], trophy: ["팔꿈치만 조금 더 올려 봐요."], tilt: ["토스 쪽 어깨만 조금 더 들어요.", "기울기만 살짝 더 줘 봐요."], sknee: ["무릎만 살짝 더 깊게요.", "다리만 조금 더 쓰면 돼요."], leap: ["살짝만 더 뜨면 딱이에요.", "위로 조금만 더 올라가 봐요."], reach: ["타점만 살짝 더 높게요."], ext: ["팔만 조금 더 펴 봐요."], follow: ["끝만 조금 더 가 봐요."] };
 const LEAD = ["좋아요,", "잘 쳤어요,", "좋은 샷이에요,", "지금 좋았어요,"];
 // 앞 이야기와 이어 주는 말 (사실일 때만, 한 번 볼 때 한 번씩)
-const LINK = { better: ["아까보다 나아졌어요.", "조금씩 좋아지고 있어요."], back: ["잘 되다가 이번엔 놓쳤네요.", "아까는 됐는데 아쉽네요."], again: ["아까 얘기한 그거예요.", "아까랑 비슷한 장면이네요."], form: ["폼은 참 좋았는데,", "자세는 괜찮았는데,", "스윙은 좋았는데,"] };
-const BUT = { vready: "라켓 준비는 됐고요,", vshort: "짧게 치는 건 됐고요,", vstep: "발은 됐고요,", lift: "라켓 높이는 됐고요,", arm: "팔은 됐고요,", off: "반대 팔은 됐고요,", closed: "몸은 잘 잡았고요,", float: "높이는 됐고요,", turn: "어깨는 됐고요,", close: "거리는 됐고요,", far: "거리는 됐고요,", front: "타점은 됐고요,", finish: "마무리는 됐고요,", knee: "무릎은 됐고요,", head: "머리는 됐고요,", toss: "토스 팔은 됐고요,", trophy: "팔꿈치는 됐고요,", tilt: "기울기는 됐고요,", sknee: "다리는 됐고요,", leap: "점프는 됐고요,", reach: "높이는 됐고요,", ext: "팔은 됐고요,", follow: "끝은 됐고요," };
+const LINK = { better: ["아까보다 나아졌어요.", "조금씩 좋아지고 있어요."], back: ["잘 되다가 이번엔 놓쳤어요.", "아까는 더 잘 됐어요."], again: ["아까 얘기한 그거예요.", "아까랑 비슷한 장면이에요."], form: ["폼은 참 좋았는데,", "자세는 좋았어요.", "스윙은 좋았는데,", "폼은 잘 나왔어요."] };
+const BUT = { vready: "라켓 준비는 됐고요,", vshort: "짧게 치는 건 됐고요,", vstep: "들어가는 건 됐고요,", lift: "라켓 높이는 됐고요,", arm: "팔은 됐고요,", off: "반대 팔은 됐고요,", closed: "몸은 잘 잡았고요,", float: "낮게 가는 건 됐고요,", turn: "어깨는 됐고요,", close: "거리는 됐고요,", far: "거리는 됐고요,", front: "타점은 됐고요,", finish: "마무리는 됐고요,", knee: "무릎은 됐고요,", head: "머리는 됐고요,", toss: "토스 팔은 됐고요,", trophy: "팔꿈치는 됐고요,", tilt: "기울기는 됐고요,", sknee: "무릎은 됐고요,", leap: "점프는 됐고요,", reach: "타점은 됐고요,", ext: "팔 펴는 건 됐고요,", follow: "끝은 됐고요," };
+// 앞말과 설명을 이어 붙이기 (2027-01-01, 사용자 '자세는 괜찮았는데, 거의 넘어갔는데 아깝네요'처럼 겹치는 말 고침)
+//  안 붙이는 경우: '-는데'가 두 번, '-는데,' 뒤에 무엇이 아쉬운지가 없음, 같은 부위를 두 번 말함(몸은 됐고요, 공이 몸에…). 쉼표가 줄줄이 이어지지 않게 '-네요,'에서 한 번 끊음.
+const PARTS = ["어깨", "팔", "무릎", "다리", "라켓", "몸", "머리", "마무리", "스윙", "거리", "타점", "높이", "토스", "기울", "낮", "좋"];
+const clash = (pre, t) => { const c = pre.endsWith("는데,"); return c && (/는데/.test(t) || !/네요|죠\?/.test(t)) || PARTS.some(w => pre.includes(w) && t.includes(w)); };
+const joinSay = (pre, t) => !pre ? t : pre + " " + (pre.endsWith(",") ? t.replace(/^아, /, "").replace("네요, ", "네요. ") : t);
 const SETTLE = { vready: "라켓 준비는 이제 자리 잡았네요!", vshort: "짧게 치는 게 이제 자리 잡았네요!", vstep: "이제 안 물러나네요!", lift: "라켓 드는 건 이제 자리 잡았네요!", arm: "팔 펴는 때가 이제 자리 잡았네요!", off: "반대 팔은 이제 자리 잡았네요!", closed: "이제 몸이 먼저 안 열리네요!", float: "이제 공이 안 뜨네요!", turn: "어깨는 이제 자리 잡았네요!", close: "거리는 이제 자리 잡았네요!", far: "이제 거리가 자리 잡았네요!", front: "타점이 이제 자리 잡았네요!", finish: "마무리는 이제 자리 잡았네요!", knee: "무릎은 이제 걱정 없겠는데요!", head: "머리가 이제 안 흔들리네요!", toss: "토스 팔은 이제 자리 잡았네요!", trophy: "팔꿈치는 이제 자리 잡았네요!", tilt: "어깨 기울기도 자리 잡았네요!", sknee: "이제 다리를 잘 쓰네요!", leap: "이제 위로 잘 올라가네요!", reach: "이제 높은 데서 잘 치네요!", ext: "이제 팔이 잘 펴지네요!", follow: "서브 마무리도 자리 잡았네요!", net: "이제 네트는 잘 넘기네요!", long: "이제 길이가 잘 맞네요!", wide: "이제 안쪽으로 잘 가네요!" };
 const END = { best: ["이번엔 {x} 제일 좋았어요.", "{x} 참 좋았어요."], up: ["{x} 갈수록 좋아졌고요."], one: ["다음엔 이거 하나만 생각해 봐요.", "하나만 기억하고 가요."], two: ["다음엔 두 가지만 생각해 봐요.", "이 두 가지만 챙겨 봐요."], none: ["고칠 게 거의 없네요, 이대로 가요!", "아주 좋아요, 이대로만 계속해요!"] };
 
@@ -273,9 +278,9 @@ function planCoaching(shots, top, mem = saidMem(), fixed = null, heard = []) {
       const q = S(id), again = q.told > 0, b = W(id), f = fbOf(id), pair = again ? null : pairOf(id, lvs, x.m, g === "슬라이스");
       let t = pair && pick("p" + pair[0], PAIR[pair[0]]), w = t ? pair[1] : null; if (!t) t = fixText(pick, id, lvs[id], x.kind, id === "arm" ? (x.m.cut && x.m.cut.late ? "late" : "") : id === "close" ? (x.m.vol && x.m.vol.side === "백핸드" ? "bh" : "") : x.m.kneeZone, !again);
       if (!t) return false;
-      const lk = !again ? lead : !AIR_IDS.includes(id) && b.lv > lvs[id] ? "better" : b.ok >= 2 ? "back" : "again", pre = !lk ? "" : LINK[lk] ? t.length <= 25 && pick("l" + lk, LINK[lk]) : t.length <= 30 && pick("but" + lk, [BUT[lk]]);
+      const lk = !again ? lead : !AIR_IDS.includes(id) && b.lv > lvs[id] ? "better" : b.ok >= 2 ? "back" : "again", pre = !lk ? "" : LINK[lk] ? t.length <= 25 && pick("l" + lk, LINK[lk].filter(l => !clash(l, t))) : t.length <= 30 && !clash(BUT[lk], t) && pick("but" + lk, [BUT[lk]]);
       const ref = !again && f.ref && f.ref.say && !cited.has(f.ref.say) ? f.ref.say : ""; if (ref) cited.add(ref);  // 선수 이야기는 화면에 작은 글씨로만 (말이 길어지지 않게)
-      q.told++; q.lv = lvs[id]; q.at = q.talkAt = i; if (w) s.with = w; s.talks.push({ id, text: (pre ? pre + " " : "") + t, ref, link: pre ? lk : "" }); return { w };
+      q.told++; q.lv = lvs[id]; q.at = q.talkAt = i; if (w) s.with = w; s.talks.push({ id, text: joinSay(pre, t), ref, link: pre ? lk : "" }); return { w };
     };
     const lead = fx && BUT[fx] && !(first && stepOf(fx) > stepOf(first)) ? fx : first && AIR_IDS.includes(first) && list.length === 1 && oks.length >= 3 ? "form" : "", did = first && talk(first, lead);
     if (did) {
@@ -287,7 +292,7 @@ function planCoaching(shots, top, mem = saidMem(), fixed = null, heard = []) {
       if (big.length) { for (const id of big.filter(q => i - S(q).at >= (AIR_IDS.includes(q) ? 2 : 3))) if (say(((own) => pick("s" + (own ? g : "") + kneeId(id, x.m.kneeZone), own || SHORT[kneeId(id, x.m.kneeZone)]))(({ "서브": SHORT_SV, "슬라이스": SHORT_SL, "발리": SHORT_VOL }[g] || {})[id]), "r", "short", id)) { S(id).at = i; break; } }
       else if (settle && say(pick("set" + settle, [SETTLE[settle]]), "g", "settle", settle)) { S(settle).settled = true; S(settle).fixAt = i; }
       else if (fx && say(pick("x" + fx, FIXED[fx]), "g", "fixed", fx)) S(fx).fixAt = S(fx).at = i;
-      else if (small && x.score != null && x.score >= 85 && i - S(small).at >= 6) { const tw = pick("t" + small, TWEAK[small]); if (tw && say([pick("lead", LEAD), tw].filter(Boolean).join(" "), "w", "tweak", small)) S(small).at = i; }
+      else if (small && x.score != null && x.score >= 85 && i - S(small).at >= 6) { const tw = pick("t" + small, TWEAK[small]); if (tw && say([pick("lead", LEAD.filter(l => !clash(l, tw))), tw].filter(Boolean).join(" "), "w", "tweak", small)) S(small).at = i; }
     }
     // 이어서 잘 친 샷: 큰 문제가 없고 공이 안 나갔고 80점 이상
     const clean = !s.talks.length && !list.some(major) && oks.length && (x.score == null ? !list.length : x.score >= 80); run[g] = clean ? (run[g] || 0) + 1 : 0;
