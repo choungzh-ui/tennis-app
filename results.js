@@ -1,15 +1,15 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=7779e5bc";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=7779e5bc";
+import { clocks } from "./flight.js?v=56ef4ace";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=56ef4ace";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 // ---------- 리포트 계산을 보이지 않는 화면에서 돌려 요약 받기 ----------
 // srcdoc(같은 출처)로 열어 blob 주소를 막는 브라우저도 피함. 오류는 그대로 알려 줌.
-// 오늘의 베스트 (2027-01-01): 점수가 가장 높은 샷. 친 뒤의 스윙을 못 잰 정면 포핸드는 어색한 샷이어도 점수가 높을 수 있어 다른 샷이 없을 때만
-const bestShot = (L) => { const blind = (x) => x.kind === "포핸드" && !x.m.spHold && x.m.thru == null ? 1 : 0; return L.filter(x => x.score != null).sort((a, b) => blind(a) - blind(b) || b.score - a.score || (b.m.air ? b.m.air.kmh : 0) - (a.m.air ? a.m.air.kmh : 0))[0]; };
+// 오늘의 베스트 (2027-01-01): 점수가 가장 높은 샷. 친 뒤의 스윙을 못 잰 정면 포핸드·양손 백핸드는 어색한 샷이어도 점수가 높을 수 있어 다른 샷이 없을 때만
+const bestShot = (L) => { const blind = (x) => !x.m.spHold && (x.kind === "포핸드" && x.m.thru == null || x.kind === "양손 백핸드" && x.m.over == null) ? 1 : 0; return L.filter(x => x.score != null).sort((a, b) => blind(a) - blind(b) || b.score - a.score || (b.m.air ? b.m.air.kmh : 0) - (a.m.air ? a.m.air.kmh : 0))[0]; };
 export function reportSummary(html, timeout = 30000) {
   return new Promise((res, rej) => {
     const f = document.createElement("iframe");
