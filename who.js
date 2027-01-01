@@ -2,10 +2,10 @@
 //  사용자가 한 장면에서 나를 한 번 누르면, 몸 부분별 색(상의·반바지·정강이·양말·신발)으로 두 사람을 구분함. 얼굴은 쓰지 않음.
 //  이유: 12/31 복식 영상 두 개는 둘 다 검은 상의·검은 반바지라 옷 하나로는 못 가림. 양말·신발은 뚜렷이 달랐음(흰 양말 vs 검은 양말: 밝기 차이가 흔들림의 5배).
 //  '나'를 안 고른 영상(단식)은 이 파일을 거치지 않으므로 결과가 그대로.
-import * as A from "./analysis.js?v=5273b541";
-import { linePoints, medianY } from "./court.js?v=5273b541";
-import { grayAndYellow } from "./ball.js?v=5273b541";
-import { calibrate, spot } from "./flight.js?v=5273b541";
+import * as A from "./analysis.js?v=f2caccc4";
+import { linePoints, medianY } from "./court.js?v=f2caccc4";
+import { grayAndYellow } from "./ball.js?v=f2caccc4";
+import { calibrate, spot } from "./flight.js?v=f2caccc4";
 const NI = A.NI, fin = Number.isFinite, med = (a) => { const b = a.filter(fin).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
 
 // 몸 부분의 색을 읽음: 사람 둘레를 키 200px 정도로 줄여 그린 뒤 관절 사이 점들의 가운데 값. [밝기, 빨강-초록, 파랑-노랑] × 5부분, 안 보이면 NaN
@@ -127,7 +127,7 @@ export async function crowd(V, ranges, { n = 36, first = 12, shift = 0.5, alive 
     if (cam === undefined) { const L = [...lines.values()]; const y = medianY(out.map(p => p.pts), [A.NI.l_an, A.NI.r_an]); feet = [medianY(out.map(p => p.pts), [A.NI.nose]), y]; cam = calibrate(L.map(l => l[0]), L.map(l => l[1]), y, V.W, V.H); for (const l of L) if (!cam) cam = calibrate([l[0]], [l[1], l[1], l[1]], y, V.W, V.H);  // 도중에 폰이 움직인 영상은 여러 장을 합치면 선이 흐려짐 → 한 장씩
       if (!cam) { const m = med(out.map(p => p.h)), F = out.filter(p => p.h < 0.72 * m); if (F.length >= 3) { const z = medianY(F.map(p => p.pts), [A.NI.l_an, A.NI.r_an]); cam = calibrate(L.map(l => l[0]), L.map(l => l[1]), z, V.W, V.H); if (cam) feet[1] = z; } }  // 가까이 선 사람 발로는 코트 선을 못 찾으면 멀리 있는 사람 발 높이로 (2027-01-01)
       lines.clear(); for (let k = 0; k < 5; k++) lines.set(-1 - k, null); }
-    const top = med(out.map(p => p.h));
+    const big = {}; out.forEach(p => big[p.g] = Math.max(big[p.g] || 0, p.h)); const top = med(Object.values(big));  // 장면마다 가장 큰 사람: 모든 사람의 가운데값이면 네트 건너편 상대가 자주 잡힐 때 상대 키가 기준이 됨 (2027-01-01, 옆 촬영 단식 34개 중 2개)
     for (let k = out.length; k--;) {
       const p = out[k], ft = ["l_an", "r_an", "l_heel", "r_heel", "l_ft", "r_ft"].map(n => p.pts[A.NI[n]]), s = cam && spot(cam, med(ft.map(f => f[0])), Math.max(...ft.map(f => f[1])), V.W, V.H);
       if (s ? s[0] < -SIDE || s[0] > 10.97 + SIDE || s[1] < -1 || s[1] > 11.885 + 7 : p.h < 0.72 * top) out.splice(k, 1);
