@@ -1,9 +1,9 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=7b6e5654";
-import { frames } from "./video.js?v=7b6e5654";
-import { eachPose, lanesPose, opt } from "./pipeline.js?v=7b6e5654";
-import { colorsOf, scoreOf } from "./who.js?v=7b6e5654";
+import * as A from "./analysis.js?v=28e081e7";
+import { frames } from "./video.js?v=28e081e7";
+import { eachPose, lanesPose, opt } from "./pipeline.js?v=28e081e7";
+import { colorsOf, scoreOf } from "./who.js?v=28e081e7";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
@@ -212,7 +212,40 @@ export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, o
   return P;
 }
 
-export async function findByVideo(V, { hand = "r", ...opt } = {}) {
-  const ev = swings(await trackVideo(V, opt), hand);
-  return { ev, rule: RULE, dropped: 0, dur: V.dur, by: opt.only ? "trim" : "video" };
+// 복식: 점수가 난 뒤나 경기가 끝나고 파트너와 라켓을 맞대며 인사하는 장면 (2027-01-01, 사용자 '끝나고 인사하는 장면인데 랠리로 잘못 인식').
+//  라켓 부딪치는 소리가 공 치는 소리로 들려 작은 움직임(weak·hint)이 스윙이 됐음 → 그 순간 앞뒤 0.2초 세 장면 중 둘 이상(하나는 그 순간이거나 그 전)에서
+//  다른 사람이 같은 깊이(키 비율 0.78 이상·발 높이 차 0.2H 안)로 1.9H(약 3m) 안에 있으면 "greet" = 스윙이 아니고 랠리가 끝난 것. 큰 스윙(stroke·serve)은 안 건드림.
+//  12/31 복식 영상 2개(세 사람)에서 걸린 14번을 사진으로 확인: 라켓 맞대기 13번, 공 넘겨 주기 1번, 진짜 샷 0
+const GREET_D = 1.9;
+export async function greets(V, ev, who, hits = null, delegate = "GPU", onProgress = () => {}) {
+  const want = new Map(), near = ev.map(() => []);
+  ev.forEach((e, k) => {
+    if (e.kind !== "weak" && !(e.kind === "hint" && (!hits || hits.some(h => Math.abs(h - e.t) <= HIT_NEAR)))) return;
+    for (const d of [-0.2, 0, 0.2]) {  // 추적할 때와 같은 장면: (t + 0.1)초 바로 앞 프레임
+      const t = e.t + d + 0.1; let lo = 0, hi = V.n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (V.ts[m] <= t) lo = m; else hi = m - 1; }
+      if (!want.has(lo)) want.set(lo, []); want.get(lo).push([k, d]);
+    }
+  });
+  if (!want.size) return ev;
+  const size = (p) => ((p[11][1] + p[12][1]) / 2 - p[0][1]) * 1.13, hip = (p) => (p[7][0] + p[8][0]) / 2, foot = (p) => (p[11][1] + p[12][1]) / 2;
+  const step = async (item, look) => {
+    const E = (await A.everyone(look, V.W, V.H, true)).map(p => [scoreOf(who, colorsOf(item, V, p.pts)), p.pts]).filter(p => fin(p[0])).sort((a, b) => b[0] - a[0]);
+    if (E.length > 1 && E[0][0] > 0) {
+      const me = E[0][1], a = size(me);
+      const ok = E.slice(1).some(([, q]) => { const b = size(q), M = Math.max(a, b); return a > 0 && b > 0 && Math.min(a, b) / M > 0.78 && Math.abs(foot(me) - foot(q)) < 0.2 * M && Math.abs(hip(me) - hip(q)) < GREET_D * M; });
+      if (ok) for (const [k, d] of want.get(item.i)) near[k].push(d);
+    }
+    onProgress(0.99); return true;
+  };
+  const all = [...want.keys()].sort((a, b) => a - b), mid = all[all.length >> 1];
+  const lanes = [(i) => i < mid, (i) => i >= mid].slice(0, opt.K).map((f, j, L) => ({ want: (i) => want.has(i) && (L.length < 2 || f(i)), state: {}, step }));
+  if (!await lanesPose(V, delegate, lanes)) await eachPose(V, delegate, (i) => want.has(i), {}, step);
+  return ev.map((e, k) => { const n = new Set(near[k]); return n.size > 1 && (n.has(0) || n.has(-0.2)) ? { t: e.t, kind: "greet" } : e; });
+}
+
+export const ruleOf = (who) => who ? RULE + 1 : RULE;  // 복식만 인사 장면을 빼므로 전에 찾은 복식 결과는 다시 찾음 (단식은 그대로)
+export async function findByVideo(V, { hand = "r", hits = null, ...opt } = {}) {
+  let ev = swings(await trackVideo(V, opt), hand);
+  if (opt.who) ev = await greets(V, ev, opt.who, hits, opt.delegate, opt.onProgress);
+  return { ev, rule: ruleOf(opt.who), dropped: 0, dur: V.dur, by: opt.only ? "trim" : "video" };
 }

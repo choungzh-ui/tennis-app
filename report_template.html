@@ -475,6 +475,7 @@ function cutM(s) {
     if (v != null && d <= dt) el.push(v);
     if (d >= 0.049) { if (v != null) late.push(v); if (q && q[2] >= 0.2 && m != null) off.push((q[0] - m) * side / Hs(c)); }
   }
+  if (!s.ball && s.contact === s.contact_py) return { lift: up.length > 5 ? up[2][0] : null, liftF: up.length > 5 ? up[2][1] : null, arm: null, late: false, armL: null, off: null, closed: null, closedF: null };  // 공을 못 찾으면 맞은 순간이 0.2초쯤 늦어서 그 순간의 팔·몸은 안 봄 (2027-01-01)
   const R = shSeries(), sg = h === "l" ? -1 : 1, f1 = fIdx(tc + 0.25);
   if (R && f1 < D.n - 1) for (let f = fIdx(tc + 0.17); f <= f1; f++) if (R[f] != null) cl.push(R[f] * sg);
   return { lift: up.length > 5 ? up[2][0] : null, liftF: up.length > 5 ? up[2][1] : null, arm: el.length > 1 ? median(el) : null, late: el.length > 1 && late.length > 1 && median(el) < ARM_OK && median(late) >= ARM_LATE, armL: late.length > 1 ? median(late) : null, off: side && off.length > 1 ? median(off) : null, closed: cl.length > 2 ? Math.max(-90, Math.min(120, median(cl))) : null, closedF: fIdx(tc + 0.21) };
@@ -661,7 +662,7 @@ const t = (f) => (D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps).toFixed(2) + "�
 //  - 슬라이스: 접촉 0.1초 전→0.1초 후 손목(골반 기준)이 0.10H 이상 내려감. 12/18 그라운드 샷 222구 분포: 대부분 −0.12~−0.30(올라감),
 //    20구가 +0.14~+0.33, 그 사이 +0.06 이하만 있음 → 0.10. 눈으로 본 경기 랠리24·손 편집 3번 백핸드는 실제 슬라이스.
 //    선수가 화면 밖으로 나가며 엉뚱한 곳을 잡은 경우(경기 랠리30)를 빼려고 두 시점의 골반이 0.5H 넘게 튀면 판정 안 함.
-//  - 서브/스매시: 그 영상의 첫 샷이면 서브, 아니면 스매시 (랠리 클립은 첫 타구음 2.5초 전부터 시작).
+//  - 서브/스매시: 그 영상의 첫 샷이면 서브, 아니면 스매시 (랠리 클립은 첫 타구음 2.5초 전부터 시작). 토스가 없으면 스매시, 높은 포핸드·하이 발리는 따로(아래 highFh·tossed).
 //    한 손 백핸드는 cutDrop으로 따로(12/24).
 //  - 양손/한손 백핸드: twoHands — 접촉 앞뒤 두 손목 거리의 중앙값 < 0.12H면 양손.
 //  - 발리: nearNet(네트 가까이에서 친 샷, 2026-12-31). 카메라 자리(D.cam)를 모르는 영상은 직접 고르기만. 드롭샷: 자동 판별 안 함(직접 고르기만).
@@ -680,33 +681,60 @@ function wristDrop(c) {
 }
 function refineKind(s0) {
   const k = s0.kind, c = s0.contact_auto != null ? s0.contact_auto : s0.contact;
-  // 서브 = 앞 샷이 없거나 앞 샷과 5초 넘게 떨어짐(폴트 뒤 두 번째 서브도 서브), 스매시 = 랠리 중(앞 샷 5초 안).
+  // 서브 = 앞 샷이 없거나 앞 샷과 5초 넘게 떨어짐(폴트 뒤 두 번째 서브도 서브) + 토스(2027-01-01), 스매시 = 나머지.
   // 2026-12-21 사용자 정답: 레슨 213431 랠리04 #1(두 번째 서브)이 '스매시'로 나옴. 앞 샷 간격: 스매시 3.1·3.1·3.6초, 두 번째 서브 6.5·6.6·13.0초(눈 확인).
-  if (k === "서브/스매시") {
+  if (k === "서브/스매시" && !highFh(s0, c)) {
     const sec = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, ca = (x) => x.contact_auto != null ? x.contact_auto : x.contact;
     const prev = D.shots.map(ca).filter(f => f < c);
     // 베이스라인보다 1.4m 넘게 앞에 서서 쳤으면 서브일 수 없음 (2026-12-31, 복식 영상: 네트 앞 스매시 3구가 앞 샷이 없어서 서브로 나왔음)
-    const g = D.cam ? standAt(D.ts[c] - 1.0, D.ts[c] + 0.06) : null; if (g && Math.abs(g[1]) < SERVE_IN) return "스매시";
-    return !prev.length || sec(c) - sec(Math.max(...prev)) > SERVE_GAP ? "서브" : "스매시";
+    const g = D.cam ? standAt(D.ts[c] - 1.0, D.ts[c] + 0.06) : null, go = handGo(c); if (g && Math.abs(g[1]) < SERVE_IN) {
+      const q = standAt(D.ts[c] - 0.06, D.ts[c] + 0.06) || g;
+      return Math.abs(q[1]) <= HV_NEAR && go && go.v < HV_GO ? "발리" : "스매시";  // 하이 발리: 네트 앞에서 머리 위 공을 짧게 댐
+    }
+    // 코트 선을 못 찾은 영상(네트에 붙어 발이 화면 밖): 화면 속 키로 폰과의 거리를 어림 — 폰이 네트 옆이라 7m 안이면 키가 긴 변의 0.19배 이상(렌즈 0.79 · 키 1.7m)
+    if (!D.cam && Hs(c) > HV_BIG * Math.max(D.W, D.H)) return go && go.v < HV_GO ? "발리" : "스매시";
+    return (!prev.length || sec(c) - sec(Math.max(...prev)) > SERVE_GAP) && tossed(c) ? "서브" : "스매시";
   }
-  if (k !== "포핸드" && k !== "백핸드") return k;
+  if (k !== "포핸드" && k !== "백핸드" && k !== "서브/스매시") return k;
   if (k === "포핸드" && passBall(s0, c)) return "공 넘기기";
   const nn = nearNet(s0, c); if (nn) return nn;
   const two = k === "백핸드" && twoHands(c);
-  if (k === "백핸드" && !two) { const d = cutDrop(c); return d != null && d >= CUT_DROP ? "슬라이스" : "한손 백핸드"; }
+  if (k === "백핸드" && !two) {
+    const d = cutDrop(c), up = cutUp(c), F = s0.flight;
+    return d != null && d >= CUT_DROP || up != null && up < CUT_UP || F && F.ct <= CUT_SPIN ? "슬라이스" : "한손 백핸드";
+  }
   const drop = wristDrop(c);
   if (drop != null && drop >= SLICE_DROP) return "슬라이스";
   return two ? "양손 백핸드" : "포핸드";
 }
+// 머리 위로 친 샷 나누기 (2027-01-01, 사용자 '게임 중 스매시를 서브로', '하이 발리를 스매시로'). 숫자는 영상 20여 개의 머리 위 샷 약 240구, 애매한 26구는 사진으로 확인:
+//  높은 포핸드 = 치기 0.25~0.1초 전에 라켓 손이 아직 어깨 아래(두 어깨 가운데보다 0.06H 위가 안 됨): 스매시·하이 발리 0.08~0.20, 옆에서 휘두른 높은 포핸드와 머리 위로 넘긴 마무리 −0.18~0.04, 서브는 98%가 0.03 이상이고 토스로 구분.
+//   공을 못 찾았는데 그 뒤 손이 거의 안 움직였으면(0.2H 미만) 마무리에서 손이 가장 높이 간 장면을 맞은 순간으로 본 것 → 포핸드.
+//  토스 = 반대 손이 코보다 0.14H 넘게 올라감: 서브 208구 0.18 이상(토스 팔이 낮은 다른 선수 0.15), 머리 위 공을 따라가 친 스매시 0.05~0.12. 베이스라인 자리에 서서 거의 안 움직였으면 0.10부터.
+//  하이 발리 = 네트 7m 안 + 친 뒤 0.3초 동안 손이 0.40H 안에서만 움직임: 하이 발리 0.18·0.27·0.33, 스매시 0.49~0.64.
+const FH_UP = 0.06, TOSS_UP = 0.14, TOSS_LOW = 0.10, HV_NEAR = 7, HV_GO = 0.40, HV_BIG = 0.19;
+function handUp(c) {  // 치기 0.25~0.1초 전 라켓 손 높이(두 어깨 가운데 기준) ÷ H
+  const L = []; for (let f = Math.max(0, fIdx(D.ts[c] - 0.25)), e = fIdx(D.ts[c] - 0.1); f <= e; f++) { const w = pv(f, h + "_wr"), m = midY(f, "l_sh", "r_sh"); if (w && m != null) L.push((m - w[1]) / Hs(c)); }
+  return L.length > 2 ? median(L) : null;
+}
+function tossed(c) {
+  const v = serveM(c).toss; if (v == null || v >= TOSS_UP) return true; if (v < TOSS_LOW || !D.cam) return false;
+  const a = standAt(D.ts[c] - 1.6, D.ts[c] - 1.0), b = standAt(D.ts[c] - 0.06, D.ts[c] + 0.06); return !!a && !!b && Math.abs(a[1]) > 11.7 && Math.abs(a[1]) < 13 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6;
+}
+function highFh(s0, c) {
+  const u = handUp(c), t = serveM(c).toss, go = s0.ball ? null : handGo(c);
+  if (go && go.v < 0.2 && (t == null || t < TOSS_LOW)) return true;
+  return u != null && u < FH_UP && !(t != null && t >= TOSS_UP && u > -0.1);
+}
 // 네트 가까이에서 친 샷 (2026-12-31): 발 자리로 네트까지 거리를 재서 발리·스매시를 가름. 공을 찾은 샷만(공 줍기·걷기 빼기).
-//  네트 8.5m 안에서 공이 코보다 0.15H 넘게 위 + 크게 휘두름(손이 몸 반대쪽으로 넘어가거나 0.40H 넘게 감) = 스매시. 포핸드로 나오던 것 3구, 사진으로 모두 스매시.
+//  네트 8.5m 안에서 공이 코보다 0.15H 넘게 위 + 크게 휘두름(손이 몸 반대쪽으로 넘어가거나 0.40H 넘게 감) = 스매시. 2027-01-01부터 치기 직전에 손이 어깨 위였을 때만(전에 스매시로 바꿨던 3구는 다시 보니 높이 튄 공을 옆에서 휘두른 포핸드).
 //  발리 = 4.5m 안(낮은 공을 크게 휘두른 것은 빼고) · 5.5m 안이면 크게 휘두르지 않은 것 · 7m(포핸드는 8m) 안이면 짧게 끊은 것만. 서비스 라인 6.4m. 바운드는 보지 못해서 추정 규칙.
 //  지금까지 영상 621개·2,144구에서 스트로크를 발리로 잘못 본 것 0구. 12/31 복식 영상 2개(사진으로 본 진짜 발리 8구)로 확인: 처음 규칙 6구 → 낮은 공을 조금 크게 친 것(0.25·0.50H까지)과 서비스 라인 뒤에서 막은 포핸드(8m, 백핸드까지 넓히면 옛 낮은 양손 백핸드 1구가 발리가 됨)을 넣어 8구.
 function nearNet(s0, c) {
   if (!D.cam || !s0.ball) return null;
   const g = standAt(D.ts[c] - 0.06, D.ts[c] + 0.06), y = g ? Math.abs(g[1]) : 99, n = pt(c, "nose"); if (y > 8.5) return null;
   const go = handGo(c), fh = volSide({ kind_py: s0.kind }) === "포핸드", v = go ? (fh ? go.x : go.v) : null, [T0, T1] = VOL.sw[fh ? "포핸드" : "백핸드"], gy = groundY(c), ht = gy != null ? (gy - s0.ball[1]) / Hs(c) : null;
-  if (s0.kind === "포핸드" && n && (n[1] - s0.ball[1]) / Hs(c) > 0.15 && go && (go.v > 0.40 || go.x > 0.05)) return "스매시";
+  if (s0.kind === "포핸드" && n && (n[1] - s0.ball[1]) / Hs(c) > 0.15 && go && (go.v > 0.40 || go.x > 0.05) && handUp(c) >= FH_UP) return "스매시";
   if (y <= 4.5) return v > (fh ? 0.25 : 0.50) && ht != null && ht < 0.45 ? null : "발리";
   return v != null && (y <= 5.5 && v < T1 || y <= (fh ? 8 : 7) && v <= T0) ? "발리" : null;
 }
@@ -732,6 +760,18 @@ function passBall(s0, c) {
 // wristDrop은 한 프레임씩만 봐서 손목이 몸에 가리면(뒷모습) 못 재고, 한 프레임이 튀면 드라이브가 슬라이스가 됐음.
 // 사진으로 답을 정한 128구: 슬라이스 0.072H 이상, 드라이브 −0.029H 이하 (공을 못 찾아 접촉이 틀린 1구 빼고).
 const CUT_DROP = 0.03;
+// 손이 안 내려가는 슬라이스 (2027-01-01, 사용자 '백핸드 슬라이스를 원핸드 백핸드로 잘못 인식'): 몸을 뻗어 낮은 공을 받거나 짧게 밀어 깎으면 손이 처음부터 낮아서 맞은 뒤 내려가지 않음 → cutDrop에 안 걸렸음.
+//  드라이브는 아래에서 위로 쓸어 올려서 맞고 0.2초 안에 손이 골반보다 0.26H 이상 올라감(71구 모두), 놓친 슬라이스 4구는 0~0.18H. 그 사이 0.22H 미만이면 슬라이스.
+//  공 회전(flight.ct): 슬라이스 −0.33~−0.05, 한손 드라이브 +0.03~+0.21. 회전 계산이 어긋난 양손 드라이브가 −0.11까지 있어서 −0.12 이하만 슬라이스로 봄.
+const CUT_UP = 0.22, CUT_SPIN = -0.12;
+function cutUp(c) {  // 맞고 0.03~0.22초 사이 라켓 손의 가장 높은 높이(골반 기준) ÷ H. 한 장면 튐을 막으려고 위에서 10% 자리
+  const t = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, L = [];
+  for (let f = c + 1; f < D.n && t(f) - t(c) <= 0.22; f++) {
+    const w = pt(f, h + "_wr"), l = pt(f, "l_hip"), r = pt(f, "r_hip");
+    if (t(f) - t(c) >= 0.03 && w && l && r) L.push(((l[1] + r[1]) / 2 - w[1]) / Hs(c));
+  }
+  return L.length > 4 && t(Math.min(D.n - 1, c + Math.ceil(0.22 * D.fps))) - t(c) >= 0.15 ? L.sort((a, b) => a - b)[Math.floor(0.9 * (L.length - 1))] : null;
+}
 function cutDrop(c) {
   const t = (f) => D.ts && D.ts[f] != null ? D.ts[f] : f / D.fps, a = [], b = [];
   for (let f = Math.max(0, c - Math.ceil(0.5 * D.fps)); f < D.n && f <= c + Math.ceil(0.3 * D.fps); f++) {
@@ -757,7 +797,7 @@ function twoHands(c) {
 const oldKind = (k, auto) => k === "백핸드" ? (isBH(auto) ? auto : "양손 백핸드") : k === "서브/스매시" ? (auto === "서브" || auto === "스매시" ? auto : "서브") : k;
 const S = D.shots.map((s0, i) => {
   const s = Object.assign({ cur: s0.contact, excl: false }, s0, { ci, i });
-  s.kind_py = s0.kind; s.kind_auto = refineKind(s0); s.kind = s.kind_auto;
+  s.kind_py = s0.kind; s.contact_py = s0.contact; s.kind_auto = refineKind(s0); s.kind = s.kind_auto;
   const f = fix[i] || {};
   Object.assign(s, f);
   if (f.kind) s.kind = oldKind(f.kind, s.kind_auto);
@@ -1457,6 +1497,7 @@ function failOf(s, m) {
 }
 function score(s, m) {
   if (s.excl || !isScored(s)) return null;
+  if (s.kind_py === "서브/스매시" && !s.ball && s.kind !== "서브" && s.kind !== "스매시" && s.contact === s.contact_py) return null;  // 공을 못 찾고 마무리 때 손이 가장 높은 장면을 맞은 순간으로 본 샷(0.2~0.3초 늦음): 점수를 내지 않음 (2027-01-01)
   const W = WEIGHTS[wkey(s)], it = itemScores(s, m);
   const keys = Object.keys(W).filter(k => it[k] != null);
   const avail = keys.reduce((a, k) => a + W[k], 0), full = Object.values(W).reduce((a, b) => a + b, 0);
