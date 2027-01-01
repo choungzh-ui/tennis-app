@@ -1,13 +1,13 @@
 // 영상 → 분석 데이터(D) → 리포트 HTML. analyze.py와 같은 순서: 포즈 추적 → 키 H → 스윙 후보 → 공·접촉 → 종류·세팅 자세 → 사진. 화면(DOM)은 건드리지 않음.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { openVideo, segment, frames, roiPix } from "./video.js?v=28e081e7";
-export { openVideo, segment, fileSource, urlSource } from "./video.js?v=28e081e7";
-import * as A from "./analysis.js?v=28e081e7";
-import * as B from "./ball.js?v=28e081e7";
-import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=28e081e7";
-import * as F from "./flight.js?v=28e081e7";
-import { openPoser } from "./pose_gpu.js?v=28e081e7";
-import * as Who from "./who.js?v=28e081e7";
+import { openVideo, segment, frames, roiPix } from "./video.js?v=a4a074be";
+export { openVideo, segment, fileSource, urlSource } from "./video.js?v=a4a074be";
+import * as A from "./analysis.js?v=a4a074be";
+import * as B from "./ball.js?v=a4a074be";
+import { sampleFrames, linePoints, netDir, medianY } from "./court.js?v=a4a074be";
+import * as F from "./flight.js?v=a4a074be";
+import { openPoser } from "./pose_gpu.js?v=a4a074be";
+import * as Who from "./who.js?v=a4a074be";
 
 const MODEL_REMOTE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";  // 버전 고정 (2026-12-24): latest는 파일이 바뀌면 점수가 예고 없이 달라짐. 안의 모델은 PC 파일과 같음(CRC 확인)
 const fin = Number.isFinite;
@@ -106,11 +106,12 @@ export async function lanesPose(V, delegate, lanes) {
 }
 // 영상 전체를 K곳에서 나란히 따라감. 앞 구역은 자기 끝을 지나 뒤 구역의 자세와 똑같아질 때까지 이어 감 → 한 줄로 따라간 것과 결과가 같음(랠리 12개에서 2~32장이면 같아짐, 시험 215개 최대 56장)
 // who = 복식에서 고른 '나'(who.js learn의 M). 없으면 예전과 똑같이 trackFrame
-const follow = (who, V, log) => who ? (item, look, state) => Who.followMe(look, V.W, V.H, state, who, (pts) => Who.colorsOf(item, V, pts), log, item.i) : (item, look, state) => A.trackFrame(look, V.W, V.H, state);
-async function trackWhole(V, delegate, seen, who = null) {
+export const DUO = 2;  // 복식에서 나를 따라가는 방식. 2 = 가까이 선 파트너 옆의 나도 찾음 (2027-01-01). 다르면 앱이 그 랠리를 새로 분석함
+const follow = (who, V, log, tops = []) => who ? (item, look, state) => Who.followMe(look, V.W, V.H, state, who, (pts) => { const f = Who.colorsOf(item, V, pts); if (f && Who.scoreOf(who, f) > 0) tops.push(f[2]); return f; }, log, item.i) : (item, look, state) => A.trackFrame(look, V.W, V.H, state);
+async function trackWhole(V, delegate, seen, who = null, tops = []) {
   const n = V.n, K = Math.max(1, Math.min(opt.K, Math.floor(n / 90))), at = Array.from({ length: K + 1 }, (_, k) => Math.floor(n * k / K)), owner = (i) => at.findIndex((a, k) => i >= a && i < at[k + 1]);
   const O = Array.from({ length: K }, () => new Map()), end = new Array(K).fill(null), logs = O.map(() => ({}));
-  const go = logs.map(L => follow(who, V, L));
+  const go = logs.map(L => follow(who, V, L, tops));
   const lanes = O.map((mine, k) => ({
     want: (i) => i >= at[k], state: { prev: null, lost: 0 },
     step: async (item, look, state, alive) => {
@@ -158,7 +159,7 @@ export async function eachPose(V, delegate, want, state, step) {
 }
 
 async function loadTemplate() {
-  for (const u of ["report_template.html?v=28e081e7", "../report_template.html"]) {
+  for (const u of ["report_template.html?v=a4a074be", "../report_template.html"]) {
     try { const r = await fetch(u); if (r.ok) return await r.text(); } catch (e) {}
   }
   throw new Error("리포트 양식(report_template.html)을 찾지 못했어요.");
@@ -188,7 +189,7 @@ export async function people(V, ranges, { delegate = "GPU", alive = () => true, 
   const run = async (set, step) => { const one = async (item, look) => { await step(item, look); return true; }, want = (i) => set.has(i); if (!await lanesPose(V, delegate, [{ want, state: {}, step: one }])) await eachPose(V, delegate, want, {}, one); };
   return Who.crowd(V, ranges, { n, shift, alive, run });
 }
-export { learn, scoreOf, nearer } from "./who.js?v=28e081e7";
+export { learn, scoreOf, nearer } from "./who.js?v=a4a074be";
 export const viewOf = (S, hand) => A.cameraView(S.map(s => s.pts), S.map(s => s.w), hand);
 
 // input = File 또는 이미 연 영상(openVideo / segment 결과). name = 리포트에 쓸 이름(기본: 파일 이름)
@@ -202,7 +203,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const P = [], Wd = [];
   const nanRow = () => A.KP_NAMES.map(() => [NaN, NaN, NaN]);
   let done = 0, eng = null;
-  const netAt = sampleFrames(n), lineAt = new Map();  // 코트 선 → 네트 방향(어깨 각도의 0°)·카메라 자리(친 공 계산), 프레임 5장
+  const tops = [], netAt = sampleFrames(n), lineAt = new Map();  // 코트 선 → 네트 방향(어깨 각도의 0°)·카메라 자리(친 공 계산), 프레임 5장
   const grab = (i, ctx) => { if (!netAt.delete(i)) return; const px = ctx.getImageData(0, 0, W, H).data; lineAt.set(i, [linePoints(px, W, H), B.grayAndYellow(px, W, H).gray]); };
   if (pose) { pose.forEach((fr, i) => { P[i] = fr; Wd[i] = world ? world[i] : nanRow(); }); for await (const { i, ctx } of frames(V, (i) => netAt.has(i))) grab(i, ctx); }
   else {
@@ -213,12 +214,12 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
       log(`자세 찾는 중 ${d}/${n} 프레임 · ${sec.toFixed(0)}초 · 남은 시간 약 ${Math.round(sec / d * (n - d))}초`);
       onProgress(0.85 * d / n);  // 자세 85% · 공 8% · 사진과 친 공 7% (공·사진 단계에서도 진행이 보이고 멈출 수 있게, 2026-12-25)
     };
-    const R = await trackWhole(V, delegate, seen, who && who.M);
+    const R = await trackWhole(V, delegate, seen, who && who.M, tops);
     eng = R ? "webgpu" : delegate;
     if (R) R.forEach((got, i) => { P[i] = got ? got.pts : nanRow(); Wd[i] = got ? got.w : nanRow(); });
     else {
       done = 0; log("분석 모델 불러오는 중… (처음 한 번 약 10MB)");
-      const R1 = [], log1 = {}, go = follow(who && who.M, V, log1);
+      const R1 = [], log1 = {}, go = follow(who && who.M, V, log1, tops);
       await eachPose(V, delegate, () => true, { prev: null, lost: 0 }, async (item, look, state) => {
         const got = R1[item.i] = await go(item, look, state); seen(item);
         return !!got;
@@ -243,12 +244,15 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   // 샷마다 그 순간 키 h로 찾음(measure_shots와 같음, 2026-12-24)
   const mk = (c0, h) => ({ c0, h, more: {}, w: B.ballWindow(hip, c0, fps, h, n, W, H), store: new Map(), blobs: {}, yel: new Map(), bc: null });
   const side = (c, prev, h) => A.turnedSide(P, Wd, c, prev, view, fps, h, hand);  // 백핸드 쪽으로 돌아 있었으면 서브가 아님 (measure_shots와 같음)
-  const cand = (c, i, h) => ({ ...mk(side(c, i ? picked[i - 1] : null, h) === "백핸드" ? c : A.serveTop(P, c, fps, h, hand), h), peak: c, vp: v[c] });
+  const cand = (c, i, h) => { const bh = side(c, i ? picked[i - 1] : null, h) === "백핸드"; return { ...mk(bh ? c : A.serveTop(P, c, fps, h, hand), h), bh, peak: c, vp: v[c] }; };
   const BW = picked.map((c, i) => cand(c, i, Hs[c]));
   const wrXY = P.map(fr => [fr[A.NI[hand + "_wr"]][0], fr[A.NI[hand + "_wr"]][1]]);
   const ankY = P.map(fr => Math.max(fr[A.NI.l_an][1], fr[A.NI.r_an][1]));  // 아래쪽 발목 (못 보면 NaN)
   const finish = (x) => { if (x.bc === null && x.w) x.bc = B.ballContact(x.blobs, hip, x.c0, fps, x.h, wrXY, (f) => x.yel.get(f), W, H, x.more, ankY) || undefined; x.yel.clear(); x.store.clear(); };
   let colorPath = null;
+  // 복식에서 고른 내가 공처럼 노란 윗옷이면 옷 위의 점은 공으로 안 봄 (2027-01-01: 걷거나 스텝만 밟았는데 샷이 3개 나왔음)
+  const shirt = tops.length > 2 && tops.slice().sort((a, b) => a - b)[tops.length >> 1] < -60;
+  const onShirt = (p, b, h) => { const q = ["l_sh", "r_sh", "l_hip", "r_hip"].map(k => p[A.NI[k]]), X = q.map(v => v[0]), Y = q.map(v => v[1]), m = 0.07 * h; return b[0] > Math.min(...X) - m && b[0] < Math.max(...X) + m && b[1] > Math.min(...Y) - m && b[1] < Math.max(...Y) + m; };
   const lookFor = async (L) => {
     const inWin = (i) => L.some(x => x.w && i >= x.w.a - 2 && i <= x.w.b + 2);
     if (L.some(x => x.w)) for await (const item of frames(V, inWin, true)) {
@@ -263,6 +267,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
         const f = i - 2;  // f+2 가 막 들어옴
         if (f >= x.w.a && f <= x.w.b && x.store.has(f - 2) && x.store.has(f)) {
           x.blobs[f] = B.ballBlobs(x.store.get(f - 2), x.store.get(f), px, x.w.roi[0], x.w.roi[1], x.h);
+          if (shirt) x.blobs[f] = x.blobs[f].filter(b => !onShirt(P[f], b, x.h));
         }
         x.store.delete(i - 4);
         if (i === x.w.b + 2) finish(x);  // 창이 끝나면 바로 계산하고 메모리를 비움
@@ -278,27 +283,28 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   const wd = (b) => Math.hypot(b[1][0] - wrXY[b[0]][0], b[1][1] - wrXY[b[0]][1]);
   const onBody = (b, h) => !!(front && b[1]) && wd(b) < 0.15 * h && Math.abs(b[1][0] - mid[b[0]]) < 0.15 * h;
   const far = (b, h) => !!b[1] && (wd(b) > 0.7 * h || wd(b) > 0.5 * h && b[1][1] > ankY[b[0]] || onBody(b, h));
+  const toss = (b, h) => A.tossing(P, b[0], fps, h, hand);  // 서브 토스는 샷이 아님 (2027-01-01)
   for (const x of BW) {
     x.seen = !!x.bc && Math.abs(x.bc[0] - x.c0) <= lim && onBody(x.bc, x.h);  // 공은 있었으니 샷은 맞음(자리만 못 믿음)
-    if (!x.bc || Math.abs(x.bc[0] - x.c0) > lim || far(x.bc, x.h)) x.bc = null;
+    if (!x.bc || Math.abs(x.bc[0] - x.c0) > lim || far(x.bc, x.h) || !x.bh && toss(x.bc, x.h)) x.bc = null;
   }
   // 못 찾은 샷만 0.25초 앞, 그다음 0.25초 뒤에서 다시 (2026-12-24, analyze.py measure_shots와 같음). 영상은 한 번만 더 읽음
   const again = [-0.25, 0.25].flatMap(dt => BW.filter(x => !x.bc).map(x => ({ ...mk(Math.max(0, Math.min(n - 1, x.c0 + Math.trunc(dt * fps))), x.h), of: x, dt })));
   // 그래도 없으면 두 번째로 빠른 순간을 보통 후보처럼 (2026-12-25, secondPeak). 영상은 같이 읽고, 판단은 위의 다시 찾기 다음에
   const second = BW.map((x, i) => { const p = x.bc ? null : A.secondPeak(v, x.peak, picked, fps); return p === null ? null : { ...cand(p, i, x.h), of: x }; }).filter(Boolean);
   await lookFor([...again, ...second]);
-  for (const y of again) if (!y.of.bc && y.bc && y.bc[2] && Math.abs(y.bc[0] - y.c0) <= lim && !far(y.bc, y.h) && (y.bc[0] - y.of.c0) * y.dt >= 0 && BW.every(x => !x.bc || Math.abs(x.bc[0] - y.bc[0]) > 0.5 * fps)) y.of.bc = y.bc;
-  for (const { of, peak, h, c0, bc, vp } of second) if (!of.bc && bc && Math.abs(bc[0] - c0) <= lim && !far(bc, h) && BW.every(x => !x.bc || Math.abs(x.bc[0] - bc[0]) > 0.5 * fps)) Object.assign(of, { peak, c0, bc, vp });
+  for (const y of again) if (!y.of.bc && y.bc && y.bc[2] && Math.abs(y.bc[0] - y.c0) <= lim && !far(y.bc, y.h) && !toss(y.bc, y.h) && (y.bc[0] - y.of.c0) * y.dt >= 0 && BW.every(x => !x.bc || Math.abs(x.bc[0] - y.bc[0]) > 0.5 * fps)) y.of.bc = y.bc;
+  for (const { of, peak, h, c0, bc, vp } of second) if (!of.bc && bc && Math.abs(bc[0] - c0) <= lim && !far(bc, h) && !toss(bc, h) && BW.every(x => !x.bc || Math.abs(x.bc[0] - bc[0]) > 0.5 * fps)) Object.assign(of, { peak, c0, bc, vp });
   // 그래도 없으면 한 줄로 이어진 궤적이 라켓 곁에서 꺾인 점 (2026-12-26, kinkContact)
   for (const x of BW) {
     const k = x.bc ? null : x.more.kink;
     if (!k || Math.abs(k[1][0] - mid[k[0]]) < 0.15 * x.h && wd(k) < 0.15 * x.h) continue;
-    if (k[1][0] >= 0 && k[1][0] < W && k[1][1] >= 0 && k[1][1] < H && BW.every(y => !y.bc || Math.abs(y.bc[0] - k[0]) > 0.5 * fps)) x.bc = [k[0], k[1], true, k[0]];
+    if (k[1][0] >= 0 && k[1][0] < W && k[1][1] >= 0 && k[1][1] < H && !toss(k, x.h) && BW.every(y => !y.bc || Math.abs(y.bc[0] - k[0]) > 0.5 * fps)) x.bc = [k[0], k[1], true, k[0]];
   }
   // 복식: 네트 앞에서 친 공은 두세 장면 만에 화면 밖으로 나가 '나간 공'으로 안 보임 → 들어오던 공이 라켓 곁에서 방향을 바꾼 곳 (2026-12-31, who.js quickHit)
   if (who) for (const x of BW) {
     const k = x.bc ? null : Who.quickHit(x.blobs, wrXY, x.h, x.c0, lim);
-    if (k && BW.every(y => !y.bc || Math.abs(y.bc[0] - k[0]) > 0.5 * fps)) x.bc = [k[0], k[1], true, k[0]];
+    if (k && !toss(k, x.h) && BW.every(y => !y.bc || Math.abs(y.bc[0] - k[0]) > 0.5 * fps)) x.bc = [k[0], k[1], true, k[0]];
   }
   const dbgBlobs = !debug ? null : (BW.map(x => ({ c0: x.c0, roi: x.w && x.w.roi, blobs: Object.fromEntries(Object.entries(x.blobs).map(([f, bs]) => [f, bs.map(b => [Math.round(b[0] * 10) / 10, Math.round(b[1] * 10) / 10, b[2]])])) })));
   const pre = Math.trunc(1.05 * fps), post = Math.trunc(0.2 * fps);
@@ -306,7 +312,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
   // 라켓 곁에 공이 없던 것(빈 스윙·공 줍기, NEAR_BALL)도 샷이 아님 (2026-12-26). 긴 영상에서 고른 랠리면 공이 하나도 안 보여도 뺌(is_rally)
   const anyBall = /_랠리\d+$/.test(name || (V.name || "").replace(/\.[^.]+$/, "")) || BW.some(x => x.bc || x.seen);
   let shots = [];
-  for (const { c0, h, bc, peak } of BW.filter(x => x.bc || x.seen || !(x.vp > 5 || anyBall && (x.vp < 2.5 || (x.more.near ?? 9) < B.NEAR_BALL)))) {
+  for (const { c0, h, bc, peak } of BW.filter(x => x.bc || x.seen || A.serveShape(P, x.c0, fps, x.h, hand) || !(x.vp > 5 || anyBall && (x.vp < 2.5 || (x.more.near ?? 9) < B.NEAR_BALL)))) {
     if (!bc && c0 !== peak && shots.length && c0 - shots[shots.length - 1].contact < 1.5 * fps) continue;  // 머리 위로 넘긴 라켓을 내리는 동작이 서브로 보임
     let [c, ball, pair, hit] = bc || [c0, null, false, null];
     const prev = shots.length ? shots[shots.length - 1].contact : null;
@@ -358,7 +364,7 @@ export async function analyze(input, { hand = "r", delegate = "GPU", onStatus = 
     view, net, cam, airV: 3, trk: 2, shots, src: null, t0: Math.round(V.start * 1000) / 1000,
     meta: { app: "web-2", delegate, eng, color: colorPath, sec: Math.round((performance.now() - t0) / 100) / 10, cover: Math.round(cover * 100) / 100, st: [tm[0] - t0, tm[1] - tm[0], tm[2] - tm[1]].map(x => Math.round(x / 100) / 10) },
   };
-  if (who) D.who = { id: who.id, pic: who.pic };  // 복식에서 고른 사람
+  if (who) D.who = { id: who.id, pic: who.pic, e: DUO };  // 복식에서 고른 사람
   if (debug) Object.defineProperty(D, "_blobs", { value: dbgBlobs, enumerable: false });
   return D;
 }

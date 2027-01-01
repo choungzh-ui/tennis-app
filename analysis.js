@@ -276,7 +276,13 @@ export function serveTop(P, c0, fps, Hpx, hand) {
     const d = (P[f][NI.nose][1] - P[f][NI[hand + "_wr"]][1]) / Hpx;
     if (fin(d) && d > best) { best = d; bf = f; }
   }
-  return bf != null && best >= 0.12 && best < 0.5 && c0 - bf >= 0.08 * fps ? bf : c0;
+  const r = bf != null && best >= 0.12 && best < 0.5 && c0 - bf >= 0.08 * fps ? bf : c0, wi = NI[hand + "_wr"];
+  if (P.slice(Math.max(0, c0 - 2), c0 + 3).some(p => p[wi][2] < 0.5)) {  // 토스 중에 라켓 손이 몸에 가려 튄 순간을 스윙으로 고른 경우 (2027-01-01, analyze.py serve_top과 같음)
+    best = 0.12; bf = null;
+    for (let f = c0 + 1; f < Math.min(P.length, c0 + Math.trunc(0.45 * fps) + 1); f++) { const d = (P[f][NI.nose][1] - P[f][wi][1]) / Hpx; if (P[f][wi][2] >= 0.5 && best <= d && d < 0.5) { best = d; bf = f; } }
+    if (bf !== null && serveShape(P, bf, fps, Hpx, hand)) return bf;
+  }
+  return r;
 }
 // ±0.15초 안에 손목이 코보다 0.12H 위로 갔고 접촉 손목이 최고점보다 0.05H 넘게 낮으면 서브: 접촉 = 손목 최고점, 공 버림 (analyze.py serve_fix)
 // 짝으로 찾은 공이 코보다 0.35H 넘게 위가 아니면 서브가 아님 (2026-12-24, 라켓을 머리 위로 넘기는 포핸드 마무리)
@@ -289,6 +295,22 @@ export function serveFix(P, c, ball, fps, Hpx, hand, pair = false) {
     const d = h(f); if (fin(d) && d > best) { best = d; bf = f; }
   }
   return bf != null && best >= 0.12 && best < 0.5 && !(fin(d0) && d0 >= best - 0.05) ? [bf, null] : [c, ball];
+}
+// 서브 토스를 샷으로 본 것인가 (2027-01-01, analyze.py tossing과 같음)
+export function tossing(P, c, fps, h, hand) {
+  const off = NI[(hand === "r" ? "l" : "r") + "_wr"], k0 = Math.max(0, c - Math.trunc(0.15 * fps)), k1 = Math.min(P.length, c + Math.trunc(0.5 * fps) + 1), up = (f) => (P[f][NI.nose][1] - P[f][off][1]) / h;
+  let low = null, best = null;
+  for (let f = k0; f < k1; f++) { const u = up(f); if (!Number.isFinite(u)) continue; if (f <= c + Math.trunc(0.05 * fps) && (low === null || u < low)) low = u; if (f >= c && (best === null || u > up(best))) best = f; }
+  if (low === null || best === null) return false;
+  const rw = (P[best][NI.nose][1] - P[best][NI[hand + "_wr"]][1]) / h;
+  return up(best) >= 0.11 && up(best) - low >= 0.40 && rw <= up(best) - 0.03;
+}
+// 공을 못 찾았어도 서브 모양인가 (2027-01-01, analyze.py serve_shape와 같음)
+export function serveShape(P, c, fps, h, hand) {
+  const ok = (f, w, t) => (P[f][NI.nose][1] - P[f][NI[w + "_wr"]][1]) / h >= t;
+  if (!ok(c, hand, 0.12)) return false;
+  for (let f = Math.max(0, c - Math.trunc(1.5 * fps)); f < Math.max(0, c - Math.trunc(0.2 * fps)); f++) if (ok(f, hand === "r" ? "l" : "r", 0.14)) return true;
+  return false;
 }
 // 한 프레임에서 라켓 손이 몸 어느 쪽인가 (analyze.py side_at)
 function sideAt(P, f, Hpx, hand) {

@@ -1,9 +1,9 @@
 // 소리 없는 경기 영상에서 화면만 보고 랠리 찾기 (2026-12-22). rally_vision.py(swings·group)와 rally_cut.py track_chunk를 숫자 그대로 옮김 — 바꾸면 같이.
 // 1초에 5장만 자세를 보고(영상은 끝까지 읽음) 서브·스트로크를 찾아 묶는다. 기준값의 근거는 rally_vision.py.
-import * as A from "./analysis.js?v=28e081e7";
-import { frames } from "./video.js?v=28e081e7";
-import { eachPose, lanesPose, opt } from "./pipeline.js?v=28e081e7";
-import { colorsOf, scoreOf } from "./who.js?v=28e081e7";
+import * as A from "./analysis.js?v=a4a074be";
+import { frames } from "./video.js?v=a4a074be";
+import { eachPose, lanesPose, opt } from "./pipeline.js?v=a4a074be";
+import { colorsOf, scoreOf, beside } from "./who.js?v=a4a074be";
 
 export const FPS = 5;
 const VIS_MIN = 0.78, SWING_V = 1.0, SWING_GAP = 0.9;
@@ -192,7 +192,11 @@ export async function trackVideo(V, { delegate = "GPU", onProgress = () => {}, o
     got = got ? got.pts : null;
     if (who) {  // 장면마다 색을 확인해서 파트너면 버리고, 놓치면 화면 전체에서 나를 찾음
       if (got && scoreOf(who, colorsOf(item, V, got)) < 0) got = null;
-      if (!got && lost % 3 === 0) { const E = (await A.everyone(look, V.W, V.H, true)).map(p => [scoreOf(who, colorsOf(item, V, p.pts)), p.pts]).filter(p => p[0] > 0).sort((a, b) => b[0] - a[0]); if (E.length) got = E[0][1]; }
+      if (!got && lost % 3 === 0) {
+        const read = (q) => colorsOf(item, V, q), E = (await A.everyone(look, V.W, V.H, true)).map(p => [scoreOf(who, read(p.pts)), p.pts, p.h]), me = E.filter(p => p[0] > 0).sort((a, b) => b[0] - a[0])[0], pt = E.filter(p => p[0] < 0).sort((a, b) => b[2] - a[2])[0];
+        if (me) got = me[1];
+        else if (pt) { const b = await beside(look, V.W, V.H, A.bodyBbox(pt[1]), [0.28, 0.22, 0.35][Math.floor(lost / 3) % 3], who, read); if (b) got = b.pts; }  // 카메라 가까이 선 파트너 바로 옆의 나 (2027-01-01)
+      }
     } else if ((!got && lost % FPS === 0) || n % (10 * FPS) === 5 * FPS) {
       const b = await A.searchFull(look, V.W, V.H);
       if (b && (!got || height(b.pts) > 1.4 * height(got))) got = b.pts;
@@ -243,7 +247,7 @@ export async function greets(V, ev, who, hits = null, delegate = "GPU", onProgre
   return ev.map((e, k) => { const n = new Set(near[k]); return n.size > 1 && (n.has(0) || n.has(-0.2)) ? { t: e.t, kind: "greet" } : e; });
 }
 
-export const ruleOf = (who) => who ? RULE + 1 : RULE;  // 복식만 인사 장면을 빼므로 전에 찾은 복식 결과는 다시 찾음 (단식은 그대로)
+export const ruleOf = (who) => who ? RULE + 2 : RULE;  // 복식만 인사 장면을 빼므로 전에 찾은 복식 결과는 다시 찾음 (단식은 그대로)
 export async function findByVideo(V, { hand = "r", hits = null, ...opt } = {}) {
   let ev = swings(await trackVideo(V, opt), hand);
   if (opt.who) ev = await greets(V, ev, opt.who, hits, opt.delegate, opt.onProgress);

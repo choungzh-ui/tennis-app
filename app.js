@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, nearer, viewOf } from "./pipeline.js?v=28e081e7";
-import { findRallies, clock } from "./rally.js?v=28e081e7";
-import { findByVideo, combine, ruleOf } from "./rally_vision.js?v=28e081e7";
-import { openCoach } from "./coach.js?v=28e081e7";
-import { openReel } from "./reel.js?v=28e081e7";
-import { stamp } from "./growth.js?v=28e081e7";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=28e081e7";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=28e081e7";
+import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, nearer, viewOf, DUO } from "./pipeline.js?v=a4a074be";
+import { findRallies, clock } from "./rally.js?v=a4a074be";
+import { findByVideo, combine, ruleOf } from "./rally_vision.js?v=a4a074be";
+import { openCoach } from "./coach.js?v=a4a074be";
+import { openReel } from "./reel.js?v=a4a074be";
+import { stamp } from "./growth.js?v=a4a074be";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=a4a074be";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=a4a074be";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -156,10 +156,10 @@ async function checkDupe(files, md) {
       const hit = (await Promise.all(files.map(f => libGet("clips", clipKey(f))))).filter(Boolean);
       if (my !== dupeRun || !hit.length) return;
       const hand = hit.some(h => !sameHand(h));  // 설정에서 손을 바꾸기 전에 분석한 결과
-      if (hand && hit.length < files.length) return;  // 분석을 시작하면 손이 다른 것도 새로 분석함
-      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0))), off = hit.some(h => offPlayer(h.D)), stale = hand || off || hit.some(h => h.D && airOld(h.D));  // 공 속도·구질이 없거나 선수가 아닌 곳을 따라간 옛 결과
+      const duo = hit.some(duoOld); if ((hand || duo) && hit.length < files.length) return;  // 분석을 시작하면 손이 다른 것도 새로 분석함
+      const d = new Date(Math.max(...hit.map(h => h.savedAt || 0))), off = hit.some(h => offPlayer(h.D)), stale = hand || off || duo || hit.some(h => h.D && airOld(h.D));  // 공 속도·구질이 없거나 선수가 아닌 곳을 따라간 옛 결과
       if (hit.length === files.length) {
-        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. ${hand ? `그때는 ${settings.hand === "l" ? "오른손잡이" : "왼손잡이"}로 분석했어요. 지금 설정(${settings.hand === "l" ? "왼손잡이" : "오른손잡이"})으로 다시 분석해 주세요.` : off ? "그때는 선수가 아닌 곳을 따라간 장면이 있었어요. 다시 분석하면 고쳐져요." : stale ? "그때는 공 속도와 구질이 안 나왔어요. 다시 분석하면 볼 수 있어요." : "다시 분석하지 않고 그 결과를 바로 보여 드려요."}</span>
+        el.innerHTML = `<b>이미 분석한 영상이에요</b><span>${d.getMonth() + 1}/${d.getDate()}에 분석했어요. ${hand ? `그때는 ${settings.hand === "l" ? "오른손잡이" : "왼손잡이"}로 분석했어요. 지금 설정(${settings.hand === "l" ? "왼손잡이" : "오른손잡이"})으로 다시 분석해 주세요.` : off ? "그때는 선수가 아닌 곳을 따라간 장면이 있었어요. 다시 분석하면 고쳐져요." : duo ? "복식에서 나를 더 잘 찾게 고쳤어요. 다시 분석하면 빠졌던 샷이 나올 수 있어요." : stale ? "그때는 공 속도와 구질이 안 나왔어요. 다시 분석하면 볼 수 있어요." : "다시 분석하지 않고 그 결과를 바로 보여 드려요."}</span>
           <div class="row" style="margin-top:8px"><button class="btn${stale ? "" : " pri"} sm" id="dupeOpen">${stale ? "지난 결과 보기" : "결과 보기"}</button><button class="btn${stale ? " pri" : ""} sm" id="dupeRedo">${stale ? "다시 분석" : "그래도 다시 분석"}</button></div>`;
         $("dupeOpen").onclick = () => { if (waitBusy()) return; el.hidden = true; runClips(files, false, true); };
         $("dupeRedo").onclick = () => { if (waitBusy()) return; el.hidden = true; runClips(files, true); };
@@ -168,7 +168,7 @@ async function checkDupe(files, md) {
       const f = files[0], ss = (await libAll("sessions")).filter(s => (s.kind === "match" || /^r:/.test((s.clipKeys || [])[0] || "")) && s.fid === fileId(f)).sort((a, b) => b.savedAt - a.savedAt);
       if (my !== dupeRun || !ss.length) return;
       const was = (await Promise.all(ss[0].clipKeys.map(k => libGet("clips", k)))).filter(h => h && h.D), off = was.some(h => offPlayer(h.D)), old = off || was.some(h => airOld(h.D)); if (my !== dupeRun) return;
-      el.innerHTML = `<b>이미 분석한 경기 영상이에요</b><span>랠리 ${ss[0].clipKeys.length}개 결과가 있어요. '랠리 찾기'를 누르면 랠리를 다시 고를 수 있고, 이미 분석한 랠리는 건너뛰어요.</span>
+      el.innerHTML = `<b>이미 분석한 경기 영상이에요</b><span>랠리 ${ss[0].clipKeys.length}개 결과가 있어요. '랠리 찾기'를 누르면 랠리를 다시 고를 수 있고, ${was.some(duoOld) ? "복식에서 나를 더 잘 찾게 고쳐서 새로 분석해요." : "이미 분석한 랠리는 건너뛰어요."}</span>
         <div class="row" style="margin-top:8px"><button class="btn pri sm" id="dupeOpen">지난 결과 보기</button></div>${old ? `<label class="check" style="margin:10px 0 0;font-weight:400"><input type="checkbox" id="redoAll"><span>이미 분석한 랠리도 다시 분석하기 (${off ? "선수가 아닌 곳을 비추던 장면이 고쳐져요" : "공 속도와 구질이 나와요"})</span></label>` : ""}`;
       $("dupeOpen").onclick = () => { if (waitBusy()) return; el.hidden = true; openStored(ss[0], keptNow(f)); swapKept(f); };
     }
@@ -180,7 +180,8 @@ async function checkDupe(files, md) {
 // 분석 전에 몇 장면만 보고 두 사람이 있으면 한 번 물어봄. 한 사람이면 묻지 않고 예전과 똑같이 분석.
 // 고른 사람은 영상마다 저장(IndexedDB clips 'w:영상')하고, 같은 날 다른 영상에서는 앞에서 고른 사람을 먼저 맞춰 봄(확실할 때만).
 const whoMem = new Map(), whoStem = (n) => n.replace(/\.[^.]+$/, "").replace(/_(랠리(모음|\d+).*|저장.*)$/, "");
-const sameWho = (h, w) => ((h.D && h.D.who || {}).id || null) === ((w || {}).id || null);
+const duoOld = (h) => !!(h.D && h.D.who && h.D.who.e !== DUO);  // 놓친 샷이 있던 옛 복식 결과 → 새로 분석
+const sameWho = (h, w) => ((h.D && h.D.who || {}).id || null) === ((w || {}).id || null) && !duoOld(h);
 const whoGet = async (f) => { const id = fileId(f); if (whoMem.has(id)) return whoMem.get(id); const r = await libGet("clips", "w:" + id).catch(() => null); if (!r || r.who && r.who.v !== 2) return undefined; whoMem.set(id, r.who); return r.who; };  // v 2: 그 전에는 도중에 들어온 사람을 고르면 다른 사람을 나로 배웠음(2026-12-31) → 다시 물어봄
 const whoPut = (f, who) => { whoMem.set(fileId(f), who); libPut("clips", "w:" + fileId(f), { who, savedAt: Date.now() }).catch(e => console.warn(e)); return who; };
 const whoAgain = new Set();  // 다시 고르는 영상은 다른 장면들을 봄
@@ -694,7 +695,7 @@ async function makeCut(m, sel, one) {
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=28e081e7");
+    const { cutVideo } = await import("./cut.js?v=a4a074be");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }

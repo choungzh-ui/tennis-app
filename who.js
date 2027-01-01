@@ -2,10 +2,10 @@
 //  사용자가 한 장면에서 나를 한 번 누르면, 몸 부분별 색(상의·반바지·정강이·양말·신발)으로 두 사람을 구분함. 얼굴은 쓰지 않음.
 //  이유: 12/31 복식 영상 두 개는 둘 다 검은 상의·검은 반바지라 옷 하나로는 못 가림. 양말·신발은 뚜렷이 달랐음(흰 양말 vs 검은 양말: 밝기 차이가 흔들림의 5배).
 //  '나'를 안 고른 영상(단식)은 이 파일을 거치지 않으므로 결과가 그대로.
-import * as A from "./analysis.js?v=28e081e7";
-import { linePoints, medianY } from "./court.js?v=28e081e7";
-import { grayAndYellow } from "./ball.js?v=28e081e7";
-import { calibrate, spot } from "./flight.js?v=28e081e7";
+import * as A from "./analysis.js?v=a4a074be";
+import { linePoints, medianY } from "./court.js?v=a4a074be";
+import { grayAndYellow } from "./ball.js?v=a4a074be";
+import { calibrate, spot } from "./flight.js?v=a4a074be";
 const NI = A.NI, fin = Number.isFinite, med = (a) => { const b = a.filter(fin).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
 
 // 몸 부분의 색을 읽음: 사람 둘레를 키 200px 정도로 줄여 그린 뒤 관절 사이 점들의 가운데 값. [밝기, 빨강-초록, 파랑-노랑] × 5부분, 안 보이면 NaN
@@ -95,6 +95,20 @@ export function scoreOf(M, f) {
 // ---- 화면에 몇 사람이 있나. ranges = [[초, 초], ...], n = 볼 장면 수. 돌려주는 값: 사람마다 { g: 장면, i, t, pts, f: 색, box, pic }
 // 처음 12장면에 두 사람이 한 번도 같이 안 보이면 단식으로 보고 그만둠. shift = 장면을 고르는 자리(다시 고를 때는 다른 장면을 봄)
 const SIDE = 2.4;  // 옆줄 밖 몇 m까지 내 코트 사람으로 볼지
+// 가까이 선 큰 사람만 보일 때, 멀리 있는 작은 사람을 더 찾음 (2027-01-01: 폰 시험에서 10초 내내 둘이 보이는데 한 사람으로 보고 파트너를 평가했음)
+// 폰이 사람 키 높이라 머리 높이가 거의 같음 → 그 높이를 따라 작은 네모로 훑음
+async function farOnes(look, W, H, E) {
+  const s = Math.trunc(0.3 * H), [bx1, by1, bx2] = A.bodyBbox(E[0].pts), Y = Math.trunc(Math.max(0, Math.min(H - s, by1 - 0.25 * s)));
+  for (let X = 0; X < W - s / 2; X += Math.trunc(0.6 * s)) {
+    const x = Math.min(X, W - s); if (x + s / 2 > bx1 && x + s / 2 < bx2) continue;
+    const res = await look(x, Y, s, s, 512, 512);
+    for (let n = 0; n < res.landmarks.length; n++) {
+      const q = A.poseToArrays(res, n, x, Y, s, s), v = q.pts.reduce((a, p) => a + p[2], 0) / q.pts.length, [x1, y1, x2, y2] = A.bodyBbox(q.pts), h = y2 - y1, c = (x1 + x2) / 2;
+      if (v < 0.8 || h < 0.08 * H || h > 0.7 * E[0].h || (c > bx1 && c < bx2) || E.some((e, k) => k && Math.abs(e.cx - c) < 0.4 * h)) continue;
+      E.push({ pts: q.pts, w: q.w, h, cx: c });
+    }
+  }
+}
 export async function crowd(V, ranges, { n = 36, first = 12, shift = 0.5, alive = () => true, run }) {
   const T = []; { const tot = ranges.reduce((s, [a, b]) => s + b - a, 0); for (let k = 0; k < n; k++) { let x = (k + shift) / n * tot; for (const [a, b] of ranges) { if (x <= b - a) { T.push(a + x); break; } x -= b - a; } } }
   const idx = T.map(t => { let lo = 0, hi = V.n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (V.ts[m] < t) lo = m + 1; else hi = m; } return lo; });
@@ -104,12 +118,14 @@ export async function crowd(V, ranges, { n = 36, first = 12, shift = 0.5, alive 
     for (let k = out.length; k--;) if (out[k].g === item.i) out.splice(k, 1);  // 다시 읽는 장면이면 앞의 것은 버림
     if (lines.size < 5 && !lines.has(item.i)) { const px = item.ctx.getImageData(0, 0, V.W, V.H).data; lines.set(item.i, [linePoints(px, V.W, V.H), grayAndYellow(px, V.W, V.H).gray]); }
     const E = (await A.everyone(look, V.W, V.H, true)).filter(p => p.h > 0.08 * V.H);
+    if (E.length === 1 && E[0].h > 0.22 * V.H) await farOnes(look, V.W, V.H, E);
     if (E.length > 1 && full.size < 12) { fc = fc || document.createElement("canvas"); fc.width = 720; fc.height = Math.round(720 * V.H / V.W); fc.getContext("2d").drawImage(item.canvas || item.frame, 0, 0, fc.width, fc.height); full.set(item.i, fc.toDataURL("image/jpeg", 0.8)); }
     E.forEach(p => { const [x1, y1, x2, y2] = A.bodyBbox(p.pts); out.push({ g: item.i, i: item.i, t: V.ts[item.i], pts: p.pts, w: p.w, h: p.h, box: [x1, y1, x2, y2], f: colorsOf(item, V, p.pts), pic: pic(item, V, [x1, y1, x2, y2]) }); });
   };
   // 내 코트 안의 사람만 셈: 옆 코트 사람·코치가 자주 같이 찍힘(단식 원본 17개 중 5개). 코트 선으로 발 자리를 구하고, 선이 안 보이는 자리면 키로 가림
   const mine = () => {
     if (cam === undefined) { const L = [...lines.values()]; const y = medianY(out.map(p => p.pts), [A.NI.l_an, A.NI.r_an]); feet = [medianY(out.map(p => p.pts), [A.NI.nose]), y]; cam = calibrate(L.map(l => l[0]), L.map(l => l[1]), y, V.W, V.H); for (const l of L) if (!cam) cam = calibrate([l[0]], [l[1], l[1], l[1]], y, V.W, V.H);  // 도중에 폰이 움직인 영상은 여러 장을 합치면 선이 흐려짐 → 한 장씩
+      if (!cam) { const m = med(out.map(p => p.h)), F = out.filter(p => p.h < 0.72 * m); if (F.length >= 3) { const z = medianY(F.map(p => p.pts), [A.NI.l_an, A.NI.r_an]); cam = calibrate(L.map(l => l[0]), L.map(l => l[1]), z, V.W, V.H); if (cam) feet[1] = z; } }  // 가까이 선 사람 발로는 코트 선을 못 찾으면 멀리 있는 사람 발 높이로 (2027-01-01)
       lines.clear(); for (let k = 0; k < 5; k++) lines.set(-1 - k, null); }
     const top = med(out.map(p => p.h));
     for (let k = out.length; k--;) {
@@ -128,27 +144,57 @@ export function pic(item, V, [x1, y1, x2, y2], ph = 220) {
   pc = pc || document.createElement("canvas"); pc.width = Math.round(0.62 * ph); pc.height = ph; pc.getContext("2d").drawImage(item.canvas || item.frame, X, Y, w, h, 0, 0, pc.width, ph); return pc.toDataURL("image/jpeg", 0.8);
 }
 
-// ---- 따라가기 (analysis.js trackFrame 대신). st = { prev, lost, k, good, bad }, read(pts) = 색
-//  0.2초마다 색을 확인. 파트너 쪽으로 3번 이어지면 놓친 것으로 보고 화면 전체에서 나를 다시 찾음. log[i] = 확인한 점수 → 끝난 뒤 clean()이 바뀐 동안을 지움
-export const EVERY = 12, SURE = 0.12;
+// ---- 따라가기 (analysis.js trackFrame 대신). st = { prev, lost, k, bad, me }, read(pts) = 색
+//  0.2초마다, 그리고 몸이 한 장면 만에 튀면(파트너로 옮겨 감) 바로 색을 확인. 파트너면 마지막으로 나였던 자리 둘레에서 나를 찾고, 없으면 3번 이어질 때 놓친 것으로 봄. log[i] = 확인한 점수 → 끝난 뒤 clean()이 바뀐 동안을 지움
+//  (2027-01-01) 전에는 파트너가 나를 가리고 지나가면 1초 넘게 비어서 그 사이 친 샷을 놓치거나 포핸드로만 나왔음(두 영상의 빈 장면 5~20%)
+export const EVERY = 12, FIND = 0.25;  // FIND = 놓친 뒤 '나'로 다시 받아들이는 점수. 숙이거나 뛰는 파트너가 0.08~0.23으로 읽혀 가짜 샷 3개가 나왔음(나는 보통 0.4~0.8)
+const torso = (p) => { const m = (a, b, k) => (p[NI[a]][k] + p[NI[b]][k]) / 2, sx = m("l_sh", "r_sh", 0), sy = m("l_sh", "r_sh", 1), hx = m("l_hip", "r_hip", 0), hy = m("l_hip", "r_hip", 1); return [(sx + hx) / 2, (sy + hy) / 2, Math.hypot(sx - hx, sy - hy), m("l_an", "r_an", 1) - sy]; };
+const jumped = (a, b) => { const p = torso(a), q = torso(b), r = q[3] / p[3]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.6 * Math.max(p[2], 0.25 * p[3]) || !(r > 0.7 && r < 1.43); };
+// 네모 하나를 키워 보고 나를 찾음 (한 번에 두 사람까지 나옴)
+async function inBox(look, W, H, cx, top, s, M, read) {
+  s = Math.trunc(Math.min(H, s)); const X = Math.trunc(Math.max(0, Math.min(W - s, cx - s / 2))), Y = Math.trunc(Math.max(0, Math.min(H - s, top))), res = await look(X, Y, s, s, 512, 512); let best = null;
+  for (let n = 0; n < res.landmarks.length; n++) { const q = A.poseToArrays(res, n, X, Y, s, s), v = q.pts.reduce((a, p) => a + p[2], 0) / q.pts.length; if (v < 0.6) continue; const c = scoreOf(M, read(q.pts)); if (c > FIND && (!best || c > best.s)) best = { pts: q.pts, w: q.w, s: c }; }
+  return best;
+}
+const nearMe = (look, W, H, me, M, read) => { const [x1, y1, x2, y2] = A.bodyBbox(me), s = Math.max(x2 - x1, y2 - y1) * 2.2 + 40; return inBox(look, W, H, (x1 + x2) / 2, (y1 + y2 - s) / 2, s, M, read); };
+// 파트너 바로 옆(왼쪽·오른쪽). 카메라 가까이 크게 선 파트너 옆의 작은 나는 큰 네모에서는 사람으로 안 잡힘: 빈 장면 84곳 중 나를 찾은 곳이 17 → 43 이상
+export async function beside(look, W, H, pt, size, M, read) {
+  const s = size * H; let best = null;
+  for (const cx of [pt[0] - 0.3 * s, pt[2] + 0.3 * s]) { if (cx < 0 || cx > W) continue; const b = await inBox(look, W, H, cx, pt[1] - 0.25 * s, s, M, read); if (b && (!best || b.s > best.s)) best = b; }
+  return best;
+}
 export async function followMe(look, W, H, st, M, read, log, i, every = EVERY) {
   let got = st.prev ? await A.lookNear(look, W, H, st.prev) : null;
   st.k = (st.k || 0) + 1;
-  if (got && (st.bad || st.k % every === 0)) {
-    const s = scoreOf(M, read(got.pts)); if (fin(s)) log[i] = s;
-    if (s < 0) { st.bad = (st.bad || 0) + 1; if (st.bad >= 3) { got = null; st.prev = null; st.lost = 0; } } else if (s >= 0) st.bad = 0;
+  const hop = got && jumped(st.prev, got.pts), found = (b) => { log[i] = b.s; st.bad = 0; st.k = 0; st.me = b.pts; return { pts: b.pts, w: b.w }; };
+  if (got && (st.bad || hop || st.k % every === 0)) {
+    const s = scoreOf(M, read(got.pts));
+    if (s < 0) {
+      st.pt = A.bodyBbox(got.pts);
+      const b = st.me ? await nearMe(look, W, H, st.me, M, read) : null;
+      if (b) { if (!hop) log[i] = s; st.bad = 0; st.me = b.pts; got = { pts: b.pts, w: b.w }; }  // 나를 바로 찾음
+      else if (hop) got = null;                                                                 // 튄 곳은 파트너: 앞 자리를 그대로 두고 다음 장면에서 다시
+      else { log[i] = s; st.bad = (st.bad || 0) + 1; if (st.bad >= 3) { got = null; st.prev = null; st.lost = 0; } }
+    } else if (s >= 0) { log[i] = s; st.bad = 0; if (s >= FIND) st.me = got.pts; }
   }
   if (!got && (!st.prev || st.lost >= 3) && (st.lost === 0 || st.lost % 15 === 3)) {
-    const E = (await A.everyone(look, W, H, true)).map(p => ({ ...p, s: scoreOf(M, read(p.pts)) })).filter(p => p.s > (0)).sort((a, b) => b.s - a.s);
-    if (E.length) { got = { pts: E[0].pts, w: E[0].w }; log[i] = E[0].s; st.bad = 0; st.k = 0; }
+    const E = (await A.everyone(look, W, H, true)).map(p => ({ ...p, s: scoreOf(M, read(p.pts)) })), me = E.filter(p => p.s > FIND).sort((a, b) => b.s - a.s)[0], pt = E.filter(p => p.s < 0).sort((a, b) => b.h - a.h)[0];
+    st.pt = pt ? A.bodyBbox(pt.pts) : null; if (me) got = found(me);
+  }
+  if (!got && st.lost % 5 === 0 && (!st.prev || st.lost >= 3)) {
+    const b = (st.pt && await beside(look, W, H, st.pt, [0.28, 0.22, 0.35][Math.floor(st.lost / 5) % 3], M, read)) || (st.me && st.lost < 90 && await nearMe(look, W, H, st.me, M, read)); if (b) got = found(b);
   }
   if (got) { st.prev = got.pts; st.lost = 0; } else { st.lost += 1; if (st.lost > 30) st.prev = null; }
   return got;
 }
-// 확인한 프레임 사이를 정리: 다음 확인이 파트너였으면(−) 그 앞 마지막 확인(+)부터 그때까지 지움
+// 확인한 프레임 사이를 정리: 다음 확인이 파트너였으면(−) 그 앞 마지막으로 뚜렷한 확인(FIND 이상)부터 그때까지 지움
 export function clean(R, log) {
   const I = Object.keys(log).map(Number).sort((a, b) => a - b); let cut = 0, from = 0;
-  for (const i of I) { if (log[i] < 0) { for (let f = from; f <= i; f++) if (R[f]) { R[f] = null; cut++; } } from = i + 1; }
+  for (const i of I) { if (log[i] < 0) { for (let f = from; f <= i; f++) if (R[f]) { R[f] = null; cut++; } } if (!(log[i] >= 0 && log[i] < FIND)) from = i + 1; }
+  // 놓친 사이에 아주 잠깐(0.25초 미만) 잡힌 조각은 버림: 자리가 튀어 '아주 빠른 스윙'으로 보이고, 진짜 샷이 그 기준에 못 미쳐 빠졌음 (2027-01-01)
+  // 한두 장면짜리와, 앞뒤로 0.4초 넘게 비어 있는 외딴 조각만 (샷 중에 깜빡 놓친 사이의 조각은 진짜 나)
+  const runs = []; for (let a = 0; a < R.length;) { if (!R[a]) { a++; continue; } let b = a; while (b < R.length && R[b]) b++; runs.push([a, b]); a = b; }
+  runs.forEach(([a, b], k) => { if (b - a < 4 || b - a < 15 && a - (k ? runs[k - 1][1] : -99) >= 24 && (k < runs.length - 1 ? runs[k + 1][0] : R.length + 99) - b >= 24) for (let f = a; f < b; f++) { R[f] = null; cut++; } });
   return cut;
 }
 
