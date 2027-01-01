@@ -1637,12 +1637,13 @@ function score(s, m) {
   add("reach", svL("reach") + svL("ext")); for (const k of ["toss", "trophy", "sknee", "follow", "tilt", "leap"]) add(k, svL(k));
   const ref = [];
   if (avail < full) ref.push(`${full}점 중 ${avail}점어치 항목만 측정`);
-  // 현재 과제 미달이면 점수가 높아도 등급은 '보통'까지. 과제마다: 백핸드 거리 = 백핸드, 거리·피니시·무릎 = 포·백 모두
+  // 현재 과제 미달이면 점수가 높아도 등급은 '보통'까지. 과제마다: 백핸드 거리 = 백핸드, 거리·피니시·무릎 = 포·백 모두, 뻗기 = 포핸드, 넘기기 = 양손 백핸드 (2027-01-01)
   // 친 공이 네트에 걸리거나 나갔으면 (2026-12-24): 자세 점수에서 RES_LOSS점을 빼고 RES_CAP점('보통')까지만. 들어간 공·모르는 공은 자세 점수 그대로(더 주지 않음)
   const base = Math.round(100 * got / avail), air = m.air && AIR_BAD.includes(m.air.res) ? m.air.res : null, last = air ? Math.max(0, Math.min(RES_CAP, base - RES_LOSS)) : base;
   if (air) add(air, base - last);
   const fh = s.kind === "포핸드", bh = isBH(s.kind), miss = (k) => it[k] != null && !!failed[k], has = (id) => CUR_TASKS.includes(id);
   const taskFail = (bh && has("bhSpace") && miss("space"))
+    || (has("thru") && miss("thru")) || (has("over") && miss("over"))
     || ((fh || bh) && ((has("space") && miss("space")) || (has("finish") && miss("finish")) || (has("knee") && miss("knee"))));
   return { s, score: last, base, air, it, W, keys, avail, got, loss, drill, ref, partial: avail + (!m.vol && lowDone(m) && W.height ? W.height : 0) < full / 2 || (CORE[wkey(s)] && it[CORE[wkey(s)]] == null), noCore: !!(CORE[wkey(s)] && it[CORE[wkey(s)]] == null), taskFail };
 }
@@ -1807,11 +1808,11 @@ function renderSummary() {
         const SVI = ["reach", "ext", "toss", "trophy", "sknee", "follow"];
         const sv = (() => { const s = all.filter(x => x.s.kind === "서브" && x.fb.filter(f => SVI.includes(f.id.replace(/_ok$/, ""))).length >= 3); const a = s.filter(x => !x.fb.some(f => SVI.includes(f.id))).length; return { ok: a, n: s.length, pct: s.length ? Math.round(100 * a / s.length) : null }; })();
         const rn = (want) => { const g = all.filter(x => isGround(x.s) && x.m.run != null && ran(x.m) === want && x.fb.some(f => ["space_ok", "close", "far"].includes(f.id))), a = g.filter(x => x.fb.some(f => f.id === "space_ok")).length; return { ok: a, n: g.length, pct: g.length ? Math.round(100 * a / g.length) : null }; };  // 거리 성공률을 뛰어가서 친 공과 아닌 공으로 (2026-12-26)
-        return { run: rn(true), stay: rn(false), space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), head: r("head_ok", "head"), turn: r("turn_ok", "turn"), ret: r("retlow_ok", "retlow"), serve: sv,
+        return { run: rn(true), stay: rn(false), space: sp, finish: r("finish_ok", "finish"), knee: r("knee_ok", "knee"), thru: r("thru_ok", "thru"), over: r("over_ok", "over"), head: r("head_ok", "head"), turn: r("turn_ok", "turn"), ret: r("retlow_ok", "retlow"), serve: sv,
           land: (() => { const g = all.filter(x => x.m.air && x.m.air.res), a = g.filter(x => x.m.air.res === "in").length; return { ok: a, n: g.length, pct: g.length ? Math.round(100 * a / g.length) : null }; })() };
       })(),
       // 과제 항목마다 잃은 점수의 합 (첫 과제 고르기용, 2026-12-24): 점수 낸 포·백·슬라이스 n구에서. 거리 = 가까움 + 멂
-      lost: (() => { const g = scored.filter(x => isGround(x.s)), sum = (...ids) => +g.reduce((a, x) => a + ids.reduce((b, id) => b + (x.sc.drill[id] || 0), 0), 0).toFixed(1); return { n: g.length, space: sum("close", "far"), finish: sum("finish"), knee: sum("knee"), head: sum("head") }; })(),
+      lost: (() => { const g = scored.filter(x => isGround(x.s)), sum = (...ids) => +g.reduce((a, x) => a + ids.reduce((b, id) => b + (x.sc.drill[id] || 0), 0), 0).toFixed(1); return { n: g.length, space: sum("close", "far"), finish: sum("finish"), knee: sum("knee"), thru: sum("thru"), over: sum("over"), head: sum("head") }; })(),
       top: top.map(b => {
         const d = DRILLS[b.id];
         const now = `${b.d}구 중 ${b.n}구에서 점수를 잃음, 샷당 −${b.avg.toFixed(1)}점`;

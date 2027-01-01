@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=56ef4ace";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=56ef4ace";
+import { clocks } from "./flight.js?v=d06481c7";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=d06481c7";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -110,6 +110,8 @@ export const TASKS = {
   finish: { label: "어깨 위까지 끝까지 휘두르기", unit: "그라운드 샷", okTxt: "어깨 위까지 마무리", desc: "공을 친 뒤 라켓이 어깨 위까지 올라간 샷이 70% 이상" },
   knee: { label: "공 높이에 맞게 무릎 굽히기", unit: "그라운드 샷", okTxt: "공 높이에 맞게 굽힘", desc: "낮은 공은 깊이, 허리 높이 공은 살짝 무릎을 굽힌 샷이 70% 이상 (가슴 높이로 온 공은 빼고 세요)" },
   space: { label: "공과 몸 사이 거리 (포·백)", unit: "그라운드 샷", okTxt: "알맞은 거리", desc: "포핸드·백핸드에서 공과 몸 사이 거리가 알맞은 샷이 70% 이상" },
+  thru: { label: "포핸드 공 쪽으로 길게 뻗기", unit: "포핸드", okTxt: "길게 뻗음", desc: "맞힌 뒤 라켓 손이 공 쪽으로 길게 나간 포핸드가 70% 이상" },  // 아래 over와 함께 2027-01-01
+  over: { label: "양손 백핸드 어깨 너머로 넘기기", unit: "양손 백핸드", okTxt: "어깨 너머까지 넘김", desc: "맞힌 뒤 두 손이 반대쪽 어깨 너머까지 간 양손 백핸드가 70% 이상" },
   head: { label: "치는 순간 머리 고정", unit: "그라운드 샷", okTxt: "머리를 고정", desc: "공을 친 뒤 0.2초 동안 머리가 거의 안 움직인 샷이 70% 이상 · 큐 \"맞는 자리를 끝까지 본다\"" },
   serve: { label: "서브 기본 자세", unit: "서브", okTxt: "고칠 점 없음", desc: "토스 팔·트로피 자세·무릎·타점 높이·팔 펴짐·마무리에서 고칠 점이 없는 서브가 70% 이상" },
 };
@@ -123,11 +125,12 @@ const NO = ["①", "②"];
 // 중급(머리 고정·서브)은 2026-12-20 사용자 요청('상급 코칭도 추가')으로 자동 채점 과제가 됨(기준은 추정, 검증 전).
 // 단계 다시 나눔 (2026-12-20 밤, 사용자 '스플릿 스텝은 상급 전에 연습해야 하지 않나?'): 기초 동작은 앞 단계로, 세기·구질은 뒤로(코칭 관례, 추정).
 //  스플릿 스텝 상급 → 초급(움직이며 치기의 바탕), 서브 기본 자세 중급 → 초급(경기마다 필요, 버릇이 굳기 전에), 몸통 회전과 체중 이동 상급 → 중급. 상급 = 래깅·서브 구질.
+//  2027-01-01: 길게 뻗기(포핸드)는 입문 끝에, 어깨 너머로 넘기기(양손 백핸드)는 초급에 넣음(순서는 추정).
 // 🔒 항목 = 아직 자동으로 못 재는 것: 코칭 내용(큐·이유·훈련·스스로 확인하는 법)만 보여 주고 과제로는 안 씀. '앱:' = 못 재는 이유·필요한 것.
 const G = (name, cue, why, drill, self, app) => ({ name, cue, why, drill, self, app });
 export const LEVELS = [
-  { name: "입문", from: 0, desc: "시작 ~ 6개월: 공까지 거리·끝까지 휘두르기", steps: ["space", "finish"] },
-  { name: "초급", from: 6, desc: "6개월 ~ 2년: 낮은 자세·발(스플릿 스텝, 움직이며 치기)·서브 기본", steps: ["knee", "bhSpace", "serve"],
+  { name: "입문", from: 0, desc: "시작 ~ 6개월: 공까지 거리·끝까지 휘두르기·길게 뻗기", steps: ["space", "finish", "thru"] },
+  { name: "초급", from: 6, desc: "6개월 ~ 2년: 낮은 자세·백핸드 마무리·발(스플릿 스텝, 움직이며 치기)·서브 기본", steps: ["knee", "over", "bhSpace", "serve"],
     soon: [G("스플릿 스텝", "상대가 치는 순간 살짝 점프", "두 발로 가볍게 착지하면서 공 방향을 보면 첫발이 0.2초쯤 빨라져요. 좌우로 뛰어가야 하는 공을 따라가려면 첫발이 빨라야 해서, 움직이며 치기(백핸드 거리)보다 먼저 익혀요.",
         ["제자리에서 '탁' 소리에 맞춰 스플릿 → 좌우로 한 발 10회 × 3세트", "랠리 중 상대 타구음과 내 착지를 맞추기 20번"],
         "영상에서 상대가 공을 칠 때 내 두 발이 막 땅에 닿고 있으면 성공", "상대 타구 시각(소리)과 내 발목 높이로 잴 수 있을지 검토 중이에요.")] },
@@ -194,10 +197,22 @@ const FIRST_N = 15;
 function firstTasks(H) {
   if (levelInfo()) { const nx = nextRoad({ cur: [], done: [] }); if (nx) return { ids: [nx], n: null }; }  // 단계를 정했으면 로드맵 첫 과제 1개
   const R = comparable(H).filter(e => e.lost && e.lost.n), n = R.reduce((a, e) => a + e.lost.n, 0);
-  const all = ["space", "finish", "knee"].map(id => { const c = R.map(e => ckOf(e)[id]), k = c.reduce((a, x) => a + x.n, 0); return { id, lost: R.reduce((a, e) => a + (e.lost[id] || 0), 0), n: k, pct: k ? 100 * c.reduce((a, x) => a + okOf(x), 0) / k : null }; }).filter(x => x.n);
+  const all = ["space", "finish", "knee", "thru", "over"].map(id => { const c = R.map(e => ckOf(e)[id]), k = c.reduce((a, x) => a + x.n, 0); return { id, lost: R.reduce((a, e) => a + (e.lost[id] || 0), 0), n: k, pct: k ? 100 * c.reduce((a, x) => a + okOf(x), 0) / k : null }; }).filter(x => x.n);
   const bad = all.filter(x => x.lost > 0).sort((p, q) => q.lost - p.lost), low = bad.filter(x => x.pct < GOAL);
   const pick = low.length ? low.slice(0, 2) : bad.length ? bad.slice(0, 1) : all.filter(x => x.n >= 3).sort((p, q) => p.pct - q.pct).slice(0, 1);
   return { ids: pick.map(x => x.id), n };
+}
+// 과제로 권할 것 (2027-01-01): 최근 30구쯤에서 지금 과제들보다 점수를 1.5배 넘게 잃는 항목 하나. 과제를 몰래 바꾸지 않고 물어보기만 함(1.5배·15구는 추정)
+function betterTask(st, H) {
+  if (!st.cur.length || st.trial) return null;
+  const R = []; let n = 0; for (const e of [...comparable(H)].reverse()) { if (!e.lost || !e.lost.n) continue; R.push(e); n += e.lost.n; if (n >= 30) break; }
+  if (n < FIRST_N) return null;
+  const lost = (id) => R.reduce((a, e) => a + (e.lost[id === "bhSpace" ? "space" : id] || 0), 0) / n, top = Math.max(...st.cur.map(lost));
+  const best = ["space", "finish", "knee", "thru", "over"].filter(id => !st.cur.includes(id) && !(id === "space" && st.cur.includes("bhSpace")) && !isDone(id, st)).map(id => { const c = R.map(e => ckOf(e)[id]), k = c.reduce((a, x) => a + x.n, 0); return { id, lost: lost(id), n: k, pct: k ? Math.round(100 * c.reduce((a, x) => a + okOf(x), 0) / k) : null }; })
+    .filter(x => x.n >= 5 && x.pct < GOAL && x.lost >= 1 && x.lost > 1.5 * top).sort((a, b) => b.lost - a.lost)[0];
+  if (!best) return null;
+  const keep = st.cur.length > 1 ? [...st.cur].sort((a, b) => lost(b) - lost(a))[0] : st.cur[0];  // 두 개면 점수를 덜 잃는 쪽을 뺌
+  return { ...best, cur: [best.id, keep], out: st.cur.find(id => id !== keep) || null };
 }
 // ---------- 성장 (2026-12-22, 사용자 '코칭으로 실력이 점차 느는 경험, 성취감'): 계산은 growth.js, 여기는 그리기 ----------
 const isDone = (id, st = taskState()) => st.done.some(d => d.id === id);
@@ -286,7 +301,7 @@ const ckOne = (c) => c ? { pct: c.pct ?? null, n: c.n || 0, ok: c.ok || 0 } : { 
 export function checksOf(S) {
   const c = S.checks || {};
   return { bhSpace: ckOne({ pct: S.bhSpacing.pct, n: S.bhSpacing.n, ok: S.bhSpacing.ok }),
-    finish: ckOne(c.finish), knee: ckOne(c.knee), space: ckOne(c.space || { pct: S.spacing.pct, n: S.spacing.n, ok: S.spacing.ok }), head: ckOne(c.head), serve: ckOne(c.serve), run: ckOne(c.run), stay: ckOne(c.stay) };  // run·stay = 거리를 뛰어가서 친 공과 아닌 공으로 (2026-12-26)
+    finish: ckOne(c.finish), knee: ckOne(c.knee), thru: ckOne(c.thru), over: ckOne(c.over), space: ckOne(c.space || { pct: S.spacing.pct, n: S.spacing.n, ok: S.spacing.ok }), head: ckOne(c.head), serve: ckOne(c.serve), run: ckOne(c.run), stay: ckOne(c.stay) };  // run·stay = 거리를 뛰어가서 친 공과 아닌 공으로 (2026-12-26)
 }
 // 예전 기록(ck 없음)은 있는 값만
 const ckOf = (e) => ({ ...Object.fromEntries(Object.keys(TASKS).map(id => [id, ckOne(null)])), ...(e.ck || { bhSpace: ckOne({ pct: e.bh.pct, n: e.bh.n, ok: e.bh.ok }), space: ckOne({ pct: e.sp.pct, n: e.sp.n }) }) });
@@ -389,6 +404,7 @@ export function renderSession(sess, hooks) {
     sess.gradUndo = sess.gradUndo || before; setTaskState(st); renderHomeTasks();
   }
   // 집중할 것 하나로 맞춤 (2026-12-22): 지금 과제가 목표 미만이면 그 훈련, 다 넘었으면 점수를 가장 많이 잃는 것. 홈·음성 코칭도 같은 순서
+  const bt = latest ? betterTask(st, H) : null;
   const { task: ft, id: fid } = focusOf(makeEntry(sess), st.cur);
   const top = ft ? { ...((S.drills || {})[fid] || {}), id: fid, task: ft, ...(S.top.find(d => d.id === fid) || {}) } : S.top[0];
   sess.focus = top || null; sess.won = null;
@@ -434,6 +450,7 @@ export function renderSession(sess, hooks) {
     ${sess.gradUndo ? `<button class="btn sm" id="gradUndo" style="margin:4px 0 8px">졸업 되돌리기 (예전 과제 계속)</button>` : ""}
     ${(latest ? [] : grads).map(id => { const nx = (roadOn() && nextRoad(st, H, [id, ...st.cur])) || nextTask(st, ck); return `<div class="grad"><b>🎓 과제 졸업! ${esc(TASKS[id].label)}</b><span>${GRAD_N}번 연속 ${GOAL}%를 넘었어요. 이제 몸에 익었어요.</span>
       ${nx ? `<button class="btn pri sm" data-grad="${id}:${nx}">다음 과제로: ${esc(TASKS[nx].label)}${ck[nx].pct != null ? ` (이번 ${ck[nx].pct}%)` : ""}</button>` : `<span>남은 과제가 없어요. 지금 실력을 유지해요!</span>`}</div>`; }).join("")}
+    ${bt ? `<div class="grad"><b>요즘 점수를 가장 많이 잃는 것</b><span>${esc(TASKS[bt.id].label)} · 지금 ${bt.pct}%</span><button class="btn pri sm" id="tBetter">${bt.out ? "이것으로 바꾸기" : "이것도 과제로 하기"}</button>${bt.out ? `<span>'${esc(TASKS[bt.out].label)}' 대신 들어가요</span>` : ""}</div>` : ""}
     <details class="tpick" data-fold="tpick"${st.cur.length ? "" : " open"}><summary>${st.cur.length ? "과제 바꾸기" : "과제 직접 고르기"}</summary><p class="hint" style="margin:6px 0">1~2개만 골라요.</p>
       ${Object.keys(TASKS).map(id => `<label><input type="checkbox" name="tsel" value="${id}"${st.cur.includes(id) ? " checked" : ""}><span>${esc(TASKS[id].label)}</span><em>${ck[id].pct == null ? "판정 못 함" : `이번 ${ck[id].pct}%`}${st.done.some(d => d.id === id) ? " · 졸업" : ""}</em></label>`).join("")}
       <button class="btn sm" id="tSave">이 과제로 정하기</button></details></div>
@@ -458,6 +475,7 @@ export function renderSession(sess, hooks) {
     s.done = s.done.filter(d => d.id !== from).concat([{ id: from, date: sess.date }]); s.cur = s.cur.map(id => id === from ? to : id);
     setTaskState(s); renderSession(sess, hooks);
   });
+  if ($("tBetter")) $("tBetter").onclick = () => { setTaskState({ ...taskState(), cur: bt.cur }); sess.firstPick = null; renderHomeTasks(); renderSession(sess, hooks); };
   if ($("gradUndo")) $("gradUndo").onclick = () => { const u = sess.gradUndo; u.keep = [...new Set([...(u.keep || []), ...sess.gradAuto.map(g => g.from)])]; setTaskState(u); renderHomeTasks(); sess.gradUndo = null; sess.gradAuto = null; sess.gradKept = true; renderSession(sess, hooks); };
   $("tSave").onclick = () => {
     const sel = [...body.querySelectorAll("input[name=tsel]:checked")].map(i => i.value);

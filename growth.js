@@ -7,6 +7,7 @@ export const GOAL = 70, MIN_N = 5, STAGE_N = 10, WIN = 30;  // WIN = 성공률�
 export const TASK_FB = {
   bhSpace: { ok: ["space_ok"], bad: ["close", "far"] }, space: { ok: ["space_ok"], bad: ["close", "far"] },
   finish: { ok: ["finish_ok"], bad: ["finish"] }, knee: { ok: ["knee_ok"], bad: ["knee"] }, head: { ok: ["head_ok"], bad: ["head"] },
+  thru: { ok: ["thru_ok"], bad: ["thru"] }, over: { ok: ["over_ok"], bad: ["over"] },  // 2027-01-01
   serve: { ok: [], bad: ["toss", "reach", "trophy", "sknee", "follow", "ext"] },
 };
 // 단계: 최근 약 30구 성공률에서 오차를 뺀 값(하한)이 넘은 가장 높은 곳. '목표 도달'은 30구, '절반 성공'은 20구, 그 아래는 10구를 모아야. 마지막은 졸업. 경계값은 추정.
@@ -150,7 +151,7 @@ export function starOf(id, H, ck, saved = null) {
 }
 // 이번에 좋아진 점 한 가지 (새로 이룬 것이 없는 날에도 하나는 보여 줌): 지난번보다 는 항목 → 없으면 오늘 가장 잘 된 항목
 export function brightOf(e, prev, ck) {
-  const c = ck(e), p = prev ? ck(prev) : {}, ids = ["space", "finish", "knee", "head", "serve"].filter(id => c[id] && c[id].n >= 3 && c[id].pct != null);
+  const c = ck(e), p = prev ? ck(prev) : {}, ids = ["space", "finish", "knee", "thru", "over", "head", "serve"].filter(id => c[id] && c[id].n >= 3 && c[id].pct != null);
   const up = ids.filter(id => p[id] && p[id].pct != null && /^up/.test(cmpRate({ n: p[id].n, ok: okN(p[id]) }, { n: c[id].n, ok: okN(c[id]) }))).sort((a, b) => (c[b].pct - p[b].pct) - (c[a].pct - p[a].pct))[0];
   if (up) return { id: up, pct: c[up].pct, before: p[up].pct, sure: cmpRate({ n: p[up].n, ok: okN(p[up]) }, { n: c[up].n, ok: okN(c[up]) }) === "up" };
   const top = ids.filter(id => c[id].n >= MIN_N && c[id].pct >= GOAL).sort((a, b) => c[b].pct - c[a].pct)[0];

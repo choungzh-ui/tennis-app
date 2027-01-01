@@ -25,7 +25,7 @@ const gunzip = async (b) => b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(awai
 const here = (f) => new URL(f, import.meta.url).href;
 // lm = 관절 모델(바이트). 그래픽 장치를 새로 만들어 두 모델을 올리고, 값이 맞는지 확인한 뒤 돌려줌. 안 되면 오류 → 예전 방식으로
 export async function openPoser(lm) {
-  if (!core) core = (async () => { const M = await import("./litert.js?v=56ef4ace"); return { M, rt: await M.loadLiteRt(here("litert_wasm_internal.js")) }; })();
+  if (!core) core = (async () => { const M = await import("./litert.js?v=d06481c7"); return { M, rt: await M.loadLiteRt(here("litert_wasm_internal.js")) }; })();
   const { M, rt } = await core.catch(e => { core = null; throw e; });
   if (!detBytes) { const q = await fetch(here("pose_detector_dense.tflite.gz")); if (!q.ok) throw new Error("모델을 못 받음 " + q.status); detBytes = await gunzip(new Uint8Array(await q.arrayBuffer())); }
   const { loadAndCompile, Tensor } = M;
