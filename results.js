@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=d06481c7";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=d06481c7";
+import { clocks } from "./flight.js?v=b4b50d4b";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=b4b50d4b";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -249,12 +249,19 @@ export function focusOf(e, cur) {
 }
 // 이번 훈련 단계. 그 과제가 확실히 떨어졌으면(cmp down) 1단계로 — 화면의 '1단계로 돌아가 봐요'와 같게
 const stepNow = (id, nSteps, task, H) => task && skillOf(task, H).cmp === "down" ? 0 : stepOf(id, nSteps, practice(), today());
+// 연습에서는 이미 되는데(70% 이상) 게임에서 확실히 떨어지는 과제 → 섀도 스윙 대신 게임처럼 연습 (2027-01-01).
+//  이유: 포핸드 뻗기는 자리·공·준비가 같아도 게임에서만 짧았음(CLAUDE.md). 게임처럼 하면 나아진다는 것은 추정
+function gameStep(task, H, id) {
+  task = task || (TASKS[id] ? id : ["close", "far"].includes(id) ? "space" : null); if (!task) return null;  // 과제가 아니어도 훈련으로 나온 항목이면 같이 봄
+  const s = skillOf(task, H), g = s.both ? gaps([s])[0] : null;
+  return g && g.prac.pct >= GOAL ? ["게임처럼 연습하기", [`연습 ${g.prac.pct}%, 게임 ${g.game.pct}%예요. 동작은 되니까 이제 점수를 세면서 해 봐요.`, "상대와 10점 먼저 내기로 랠리해요.", "이기는 것보다 이것 하나만 떠올려요. 한 점이 끝날 때마다 됐는지 스스로 말해 봐요."]] : null;
+}
 // 오늘의 훈련: 집중할 훈련의 이번 단계 하나만
 function todayDrill(H = growHistory()) {
   const st = taskState(); if (!st.cur.length || !H.length) return null;
   const { id, task } = focusOf(H[H.length - 1], st.cur), d = drills()[id]; if (!d) return null;
-  const k = stepNow(id, d.steps.length, task, H);
-  return { id, ...d, k, step: d.steps[k] };
+  const k = stepNow(id, d.steps.length, task, H), gs = gameStep(task, H, id);
+  return { id, ...d, k, step: gs || d.steps[k] };
 }
 // 홈 화면: 지금 연습 과제(단계·성장) + 오늘의 훈련 + 이번 주
 export function renderHomeTasks() {
@@ -422,7 +429,7 @@ export function renderSession(sess, hooks) {
   //  뺀 것: 자세한 리포트 페이지, 잘한 점·고칠 점 목록, 종류별 점수, 그다음 훈련. 연습·게임 비교와 선수와 비교는 기록 탭에.
   const best = bestShot(scored);
   const card = (x) => `<button class="shotc ${clsOf(x.score)}" data-shot="${x.ci}:${x.i}" aria-label="${esc(x.kind)} ${x.score == null ? "점수 없음" : x.score + "점"}">${img(hooks.shotImg(x.ci, x.i), x.kind)}<div><b>${x.score == null ? "–" : x.score}</b><span>${esc(x.kind)}${x.m.air ? `<br>${x.m.air.kmh}km/h` : ""}</span></div></button>`;
-  const steps = (d) => { const done = didToday(d.id); return `<div class="drill"><details class="steps" data-fold="drill"><summary>훈련 방법</summary>${d.steps.map(([ti, l], j) => `<details${j === stepNow(d.id, d.steps.length, d.task, H) ? " open" : ""}><summary>${esc(ti)}</summary><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></details>`).join("")}
+  const steps = (d) => { const done = didToday(d.id), gs = gameStep(d.task, H, d.id); return `<div class="drill"><details class="steps" data-fold="drill"><summary>훈련 방법</summary>${(gs ? [gs, ...d.steps] : d.steps).map(([ti, l], j) => `<details${j === (gs ? 0 : stepNow(d.id, d.steps.length, d.task, H)) ? " open" : ""}><summary>${esc(ti)}</summary><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></details>`).join("")}
       <button class="btn${done ? "" : " pri"}" data-practice="${d.id}" data-title="${esc(d.title)}" style="width:100%;margin-top:10px">${done ? "✓ 오늘 했어요 (다시 누르면 취소)" : "오늘 이 훈련 했어요"}</button></details></div>`; };
   const off = offShots(sess);
   sess.won = fresh.find(m => /[🎓🌟🎯⭐🏅🌿]/u.test(m.icon)) || null;  // 공유 카드에 넣을 성취
@@ -970,7 +977,7 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
     <div class="card"><div class="spread"><h2 style="margin:0">분석 기록</h2><button class="btn sm" id="hCsv">CSV 저장</button></div>
       <ul class="list hist">${rows.slice(0, SHOW).join("")}</ul>${rows.length > SHOW ? `<details class="hmore"><summary>이전 기록 ${rows.length - SHOW}개 더 보기</summary><ul class="list hist">${rows.slice(SHOW).join("")}</ul></details>` : ""}
       <p class="hint">기록과 분석 결과는 이 폰 브라우저에만 저장돼요. '결과 보기'로 그때 결과와 영상을 다시 볼 수 있어요. 영상이 지워졌으면 한 번만 다시 골라 주면 돼요.</p></div>
-    ${GP.length ? `<div class="card"><div class="eyebrow">연습과 게임</div><p class="grsum">${worst ? `연습보다 게임에서 가장 많이 떨어지는 것은 <b>${esc(TASKS[worst.id].label)}</b>예요. 다음 게임에서는 이것 하나만 떠올려 봐요.` : "게임에서 확실히 떨어지는 것은 아직 없어요. 샷이 더 모이면 분명해져요."}</p>
+    ${GP.length ? `<div class="card"><div class="eyebrow">연습과 게임</div><p class="grsum">${worst ? `연습보다 게임에서 가장 많이 떨어지는 것은 <b>${esc(TASKS[worst.id].label)}</b>예요. ${worst.prac.pct >= GOAL ? "연습에서는 이미 되니까, 점수를 세면서 연습해 봐요." : "다음 게임에서는 이것 하나만 떠올려 봐요."}` : "게임에서 확실히 떨어지는 것은 아직 없어요. 샷이 더 모이면 분명해져요."}</p>
       <table class="pg"><thead><tr><th></th><th>연습</th><th>게임</th></tr></thead><tbody>${GP.map(s => `<tr${worst && worst.id === s.id ? ' class="on"' : ""}><th>${esc(TASKS[s.id].label)}</th><td>${s.by.prac.now.pct}%</td><td>${s.by.game.now.pct}%</td></tr>`).join("")}</tbody></table>
       <p class="hint" style="margin:8px 0 0">게임은 공이 더 까다로워서 연습보다 낮게 나오기 쉬워요.</p></div>` : ""}
     ${RG ? `<div class="card"><div class="eyebrow">공과 몸 사이 거리 · 언제 떨어지나</div>${runHTML(RG)}</div>` : ""}

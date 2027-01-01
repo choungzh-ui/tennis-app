@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=d06481c7";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=d06481c7";
+import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=b4b50d4b";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=b4b50d4b";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -127,6 +127,7 @@ const PAIR = {
   volnetknee: ["낮은 발리였죠? 앉아서 앞으로 밀어 봐요.", "걸렸네요, 무릎부터 굽히고 받아 볼까요?"], volfloat: ["떴네요, 휘두르지 말고 짧게 막아 볼까요?"], vollong: ["길었네요, 휘두르지 말고 막기만 해 봐요."],
   closedoff: ["반대 손이 앞에 남았죠? 뒤로 펴면 덜 열려요.", "몸이 열렸네요, 반대 팔을 뒤로 펴 볼까요?", "반대 팔이 뒤로 가면 가슴이 덜 돌아요."], floatclosed: ["몸이 열리면서 떴네요, 옆으로 버텨 봐요.", "떴죠? 옆으로 선 채로 낮게 밀어 볼까요?"], longclosed: ["길었네요, 옆으로 선 채로 밀어 볼까요?"], netkneesl: ["걸렸네요, 낮게 앉은 채로 밀어 볼까요?"],
   netknee: ["걸렸네요, 다리로 같이 올려 줘 볼까요?", "네트에 걸렸죠? 앉았다 올라오며 쳐 봐요."], netfinish: ["걸렸네요, 끝까지 휘둘러서 띄워 볼까요?", "낮게 갔죠? 스윙을 끝까지 해 봐요."], airclose: ["공에 붙어서 쳤네요, 비켜서 쳐 볼까요?", "공이 너무 가까웠죠? 공간부터 만들어 봐요."], airfar: ["멀리서 친 공이네요, 조금 더 다가가 봐요.", "공이 멀었죠? 발부터 공 옆으로 가 봐요."],
+  thruclose: ["공이 붙었죠? 비켜서면 길게 나가기 쉬워요.", "붙어서 쳤네요, 비켜선 다음 길게 보내 봐요."], thruturn: ["어깨가 덜 돌았죠? 돌린 다음 길게 쳐 봐요.", "어깨부터 돌려야 라켓이 길게 나가기 쉬워요."],  // 2027-01-01
   run: ["뛰면서 쳤네요, 잠깐 멈췄다 쳐 볼까요?", "뛰어간 공은 멈추고 치면 훨씬 편해요."], leapsknee: ["먼저 앉아야 뜰 수 있어요, 앉았다 위로요.", "무릎을 굽혔다가 위로 올라가 볼까요?"], finishlow: ["낮은 공은 앉아서 끝까지 넘겨 봐요.", "공이 낮았죠? 앉은 채로 끝까지 가 봐요."] };
 // 짚은 점을 고쳤을 때
 const FIXED = { vready: ["이번엔 라켓을 들고 있었네요!", "네, 라켓은 그렇게 가슴 앞이요!"], vshort: ["이번엔 짧게 잘 끊었네요!", "네, 그렇게 막으면 돼요!", "스윙이 확 짧아졌네요."], vstep: ["이번엔 앞으로 잘 갔네요!", "네, 그렇게 들어가면 돼요!"], lift: ["이번엔 라켓을 잘 들었네요!", "네, 거기서 내려오면 돼요!"], arm: ["이번엔 팔이 제때 펴졌네요!", "네, 팔은 그렇게 미리요!"], off: ["이번엔 반대 팔도 뒤로 갔네요!", "네, 반대 팔은 그렇게요!"], closed: ["이번엔 몸이 안 열렸네요!", "네, 옆으로 잘 버텼어요!", "치고도 잘 서 있네요, 좋아요!"], float: ["이번엔 낮게 깔렸네요!", "네, 낮게는 그렇게요!"],
@@ -248,6 +249,8 @@ function pairOf(id, lvs, m, sl) {
   if (sl && id === "net" && L("knee")) return ["netkneesl", "knee"];
   if (id === "net" && L("finish") > 1) return ["netfinish", "finish"];
   if (id === "net" && L("knee")) return ["netknee", "knee"];
+  if (id === "thru" && L("close")) return ["thruclose", "close"];
+  if (id === "thru" && L("turn")) return ["thruturn", "turn"];
   if (id === "leap" && L("sknee")) return ["leapsknee", "sknee"];
   if (id === "finish" && L("knee") && m.kneeZone === "low") return ["finishlow", "knee"];
   return null;
@@ -285,7 +288,7 @@ function planCoaching(shots, top, mem = saidMem(), fixed = null, heard = []) {
     // 설명 한 번 = 한두 마디. 앞과 이어 주는 말은 짧을 때만 붙임. 새로 할 말이 없으면 말하지 않음(첫 설명은 꼭)
     const talk = (id, lead) => {
       const q = S(id), again = q.told > 0, b = W(id), f = fbOf(id), pair = again ? null : pairOf(id, lvs, x.m, g === "슬라이스");
-      let t = pair && pick("p" + pair[0], PAIR[pair[0]]), w = t ? pair[1] : null; if (!t) t = fixText(pick, id, lvs[id], x.kind, id === "arm" ? (x.m.cut && x.m.cut.late ? "late" : "") : id === "close" ? (x.m.vol && x.m.vol.side === "백핸드" ? "bh" : "") : x.m.kneeZone, !again);
+      let t = pair && !(id === "thru" && s.talks.some(z => z.id === pair[1])) && pick("p" + pair[0], PAIR[pair[0]]), w = t ? pair[1] : null; if (!t) t = fixText(pick, id, lvs[id], x.kind, id === "arm" ? (x.m.cut && x.m.cut.late ? "late" : "") : id === "close" ? (x.m.vol && x.m.vol.side === "백핸드" ? "bh" : "") : x.m.kneeZone, !again);
       if (!t) return false;
       const lk = !again ? lead : !AIR_IDS.includes(id) && b.lv > lvs[id] ? "better" : b.ok >= 2 ? "back" : "again", pre = !lk ? "" : LINK[lk] ? t.length <= 25 && pick("l" + lk, LINK[lk].filter(l => !clash(l, t))) : t.length <= 30 && !clash(BUT[lk], t) && pick("but" + lk, [BUT[lk]]);
       const ref = !again && f.ref && f.ref.say && !cited.has(f.ref.say) ? f.ref.say : ""; if (ref) cited.add(ref);  // 선수 이야기는 화면에 작은 글씨로만 (말이 길어지지 않게)
