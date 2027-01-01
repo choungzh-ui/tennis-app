@@ -1,5 +1,5 @@
-import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=c39483a5";
-import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=c39483a5";
+import { taskState, checksOf, TASKS, makeEntry, airWhy, focusOf } from "./results.js?v=7779e5bc";
+import { TASK_FB, cmpRate, cmpAvg } from "./growth.js?v=7779e5bc";
 // 코칭 보며 재생 (2026-12-19, 사용자 요청): 분석한 영상을 재생하면서 샷마다 그 순간에 코칭을 보여 주고(원하면 읽어 줌).
 // 새로 재는 것은 없음: 점수·판정·준비 자세 구간·공 위치는 리포트(report_template.html)가 계산해 summary로 보낸 값 그대로.
 // 화면 위 팔 선·각도 숫자만 그 프레임의 관절 위치로 그림(판정은 리포트의 중앙값 기준).
@@ -38,6 +38,7 @@ const GOOD = {
   height_ok: ["치기 편한 높이에서 잘 맞혔어요.", "타점 높이도 좋았어요."],
   finish_ok: ["마무리가 아주 시원하네요!", "끝까지 잘 휘둘렀어요.", "피니시 멋있는데요.", "어깨 위까지 잘 넘어갔네요.", "스윙을 끝까지 잘 써 줬어요.", "마무리까지 깔끔했어요.", "그렇게 시원하게 넘기면 돼요!"],
   knee_ok: ["무릎 쓰는 거 좋네요.", "다리로 잘 받쳐 줬어요.", "자세가 낮아서 안정적이에요.", "하체가 든든한데요.", "딱 좋을 만큼 앉았어요.", "무릎을 참 잘 썼어요."],
+  thru_ok: ["라켓이 공 쪽으로 쭉 나갔네요.", "맞히고 길게 잘 뻗었어요.", "공을 끝까지 밀어 줬네요!", "스윙이 앞으로 시원하게 나가네요."],
   head_ok: ["머리가 안 흔들려서 좋아요.", "고개를 끝까지 잘 남겨 뒀네요.", "맞는 자리를 잘 보고 있어요.", "머리가 가만히 있으니까 좋죠?", "시선 처리가 아주 좋은데요.", "고개가 안 따라가네요, 좋아요."],
   front_ok: ["몸 앞에서 잘 맞혔네요.", "타점이 앞에 있어서 좋아요."],
   reach_ok: ["높은 데서 잘 맞혔어요.", "타점이 높아서 좋네요.", "위로 쭉 뻗어서 쳤네요.", "지금 이 타점, 좋은데요."],
@@ -77,6 +78,7 @@ const FIX = {
   far: { 1: ["살짝 멀었네요, 잔걸음 하나만 더요.", "반 걸음만 더 다가가 볼까요?", "조금 멀었죠? 발로 맞춰 봐요.", "공 쪽으로 한 뼘만 더 가 봐요."], 2: ["공이 멀었네요, 한 걸음 더 가 볼까요?", "팔을 뻗기보다 발로 다가가 봐요.", "멀리서 쳤네요, 잔걸음으로 붙어 봐요."], 3: ["많이 멀었네요, 일단 공까지 뛰어가 봐요.", "겨우 닿았죠? 첫발을 조금 더 빨리요."] },
   front: { 1: ["타점을 살짝만 앞으로 당겨 볼까요?"], 2: ["조금 늦었네요, 몸 앞에서 맞혀 봐요.", "한 박자만 빨리 휘둘러 볼까요?"], 3: ["많이 늦었네요, 준비를 먼저 끝내 놔요."] },
   finish: { 1: ["마무리를 조금만 더 높게 해 볼까요?", "거의 다 갔는데, 어깨 위까지만 더요.", "피니시가 살짝 낮네요, 조금 더 넘겨 봐요.", "라켓을 한 뼘만 더 올려 봐요."], 2: ["마무리가 짧네요, 어깨 위로 넘겨 봐요.", "스윙이 일찍 끝났죠? 끝까지 가 볼까요?", "라켓을 반대쪽 어깨 위로 보내 봐요."], 3: ["치고 바로 멈췄네요, 끝까지 휘둘러 봐요.", "가슴 앞에서 끝났죠? 어깨 위까지 가 봐요."] },
+  thru: { 1: ["맞히고 나서 라켓을 조금만 더 길게 보내요.", "거의 다 갔는데, 공 쪽으로 한 뼘만 더요.", "공을 조금만 더 따라가 볼까요?"], 2: ["라켓이 짧게 나갔네요, 공 쪽으로 뻗어 볼까요?", "스윙이 금방 끝났죠? 앞으로 먼저 보내 봐요.", "공 세 개를 지나가듯 길게 쳐 봐요."], 3: ["맞히자마자 멈췄네요, 네트 쪽으로 쭉 가 봐요.", "톡 치고 끝났죠? 라켓을 공 따라 보내 봐요."] },
   knee: { 1: ["무릎만 살짝 더 굽혀 볼까요?", "치기 전에 조금만 더 앉아 봐요.", "한 뼘만 더 낮으면 좋겠어요.", "무릎을 조금만 더 부드럽게 써 봐요."], 2: ["여기서 서 있죠? 살짝 앉아 볼까요?", "무릎이 펴져 있죠? 앉았다 올라오며 쳐 봐요.", "몸이 좀 높네요, 치기 전에 낮춰 봐요.", "라켓 뺄 때 같이 앉아 볼까요?"], 3: ["다리가 쭉 펴졌네요, 의자에 앉듯이 해 봐요.", "거의 서 있었죠? 무릎부터 굽혀 볼까요?"] },
   kneelow: { 1: ["공이 낮았죠? 조금만 더 앉아 봐요.", "낮은 공이니까 무릎을 살짝만 더요."], 2: ["낮은 공은 허리 말고 무릎으로 내려가 봐요.", "공이 낮게 왔네요, 무릎으로 따라가 볼까요?", "낮은 공이죠? 공 높이까지 앉아 봐요."], 3: ["낮은 공인데 서서 쳤네요, 푹 앉아 볼까요?"] },
   head: { 1: ["머리만 조금 더 남겨 볼까요?", "고개가 살짝 들렸네요, 조금만 더 봐요.", "맞는 자리를 조금만 더 보고 있어요.", "치고 나서 반 박자만 더 봐 줘요."], 2: ["고개가 먼저 들렸네요, 맞는 자리를 봐요.", "머리가 공을 따라갔죠? 그대로 둬 볼까요?"], 3: ["머리가 많이 움직였네요, 턱을 가만히 둬 봐요."] },
@@ -127,13 +129,14 @@ const PAIR = {
 // 짚은 점을 고쳤을 때
 const FIXED = { vready: ["이번엔 라켓을 들고 있었네요!", "네, 라켓은 그렇게 가슴 앞이요!"], vshort: ["이번엔 짧게 잘 끊었네요!", "네, 그렇게 막으면 돼요!", "스윙이 확 짧아졌네요."], vstep: ["이번엔 앞으로 잘 갔네요!", "네, 그렇게 들어가면 돼요!"], lift: ["이번엔 라켓을 잘 들었네요!", "네, 거기서 내려오면 돼요!"], arm: ["이번엔 팔이 제때 펴졌네요!", "네, 팔은 그렇게 미리요!"], off: ["이번엔 반대 팔도 뒤로 갔네요!", "네, 반대 팔은 그렇게요!"], closed: ["이번엔 몸이 안 열렸네요!", "네, 옆으로 잘 버텼어요!", "치고도 잘 서 있네요, 좋아요!"], float: ["이번엔 낮게 깔렸네요!", "네, 낮게는 그렇게요!"],
   close: ["이번엔 공간이 생겼네요!", "네, 거리 바로 고쳤네요!", "간격이 넉넉해졌어요.", "이제 안 붙네요, 좋아요!"], far: ["이번엔 잘 다가갔어요!", "거리 바로 맞췄네요!", "이번엔 멀지 않았어요.", "간격이 훨씬 편해졌네요.", "네, 이번 거리 좋아요."],
-  turn: ["이번엔 어깨가 잘 돌았어요!", "어깨 바로 고쳤네요!", "네, 그렇게 돌리면 돼요!"], front: ["이번엔 앞에서 잘 맞혔어요!"], finish: ["이번엔 끝까지 갔네요!", "마무리 바로 좋아졌네요!", "스윙이 시원하게 길어졌어요.", "네, 그렇게 넘기면 돼요!", "이번 마무리는 좋은데요."],
+  turn: ["이번엔 어깨가 잘 돌았어요!", "어깨 바로 고쳤네요!", "네, 그렇게 돌리면 돼요!"], front: ["이번엔 앞에서 잘 맞혔어요!"], thru: ["이번엔 라켓이 쭉 나갔네요!", "네, 그렇게 쭉 보내면 돼요!", "이번엔 공을 끝까지 밀었네요!"], finish: ["이번엔 끝까지 갔네요!", "마무리 바로 좋아졌네요!", "스윙이 시원하게 길어졌어요.", "네, 그렇게 넘기면 돼요!", "이번 마무리는 좋은데요."],
   knee: ["이번엔 잘 앉아서 쳤네요!", "무릎 바로 고쳤는데요!", "네, 무릎은 그렇게요!", "자세가 한결 낮아졌어요.", "이번엔 다리로 잘 버텼어요.", "무릎이 한결 부드러워졌네요.", "이번 무릎은 좋은데요.", "봐요, 앉으니까 좋죠?"], head: ["이번엔 머리가 잘 남아 있었어요!", "네, 머리는 그렇게 두면 돼요!", "보는 게 한결 좋아졌네요.", "이번엔 끝까지 잘 봤어요."], high: ["이번엔 편한 높이에서 쳤네요!"], retlow: ["이번엔 낮게 잘 기다렸네요!"],
   toss: ["이번엔 토스 팔이 잘 올라갔어요!", "토스 팔 바로 좋아졌네요!", "네, 토스 손은 그렇게요!"], trophy: ["이번엔 팔꿈치가 잘 올라왔네요!"], tilt: ["이번엔 어깨가 잘 기울었네요!", "네, 어깨는 그렇게 기울이면 돼요!"], sknee: ["이번엔 무릎을 잘 썼네요!", "다리 쓰는 게 좋아졌어요."], leap: ["이번엔 잘 떴네요!", "네, 그렇게 올라가면 돼요!", "이번엔 다리로 잘 밀었어요!"],
   reach: ["타점이 한결 높아졌네요!"], ext: ["이번엔 팔이 쭉 펴졌네요!"], follow: ["이번엔 끝까지 잘 내려왔어요!"], net: ["이번엔 잘 넘겼어요!", "네, 그 높이면 충분해요!", "네트 위로 편하게 넘어갔네요.", "여유 있게 잘 넘어갔어요."], long: ["이번엔 잘 들어갔네요!", "길이 바로 맞췄는데요!", "네, 이 정도 길이면 좋아요.", "깊이가 딱 좋았어요."], wide: ["이번엔 안쪽으로 잘 갔어요!", "방향 바로 고쳤네요!"] };
 // 이미 말한 점을 또 놓쳤을 때 한 마디
 const SHORT = { vready: ["라켓은 가슴 앞이요!", "라켓이 또 내려갔네요.", "먼저 들고 있어요."], vshort: ["짧게요!", "또 휘둘렀네요.", "막기만 해요.", "맞히고 멈춰요."], vstep: ["앞으로요!", "또 물러났네요."], lift: ["라켓을 먼저 들고요.", "라켓이 또 낮았네요.", "어깨 옆에서 출발이요!"], arm: ["팔을 먼저 펴요!", "편 채로 맞혀요.", "팔꿈치 말고 어깨로요."], off: ["반대 팔은 뒤로요!", "반대 손이 또 앞이네요."], closed: ["옆으로 버텨요!", "몸이 또 먼저 열렸네요.", "가슴은 그대로요.", "라켓만 앞으로요."], float: ["낮게 밀어요.", "또 조금 떴네요.", "공 뒤를 밀어 줘요."],
   turn: ["어깨 먼저요!", "어깨가 또 덜 돌았네요.", "옆으로 서서요!"], retlow: ["조금 더 낮게 기다려 봐요.", "기다릴 때도 무릎이요."], close: ["한 발만 비켜서요.", "또 살짝 붙었네요.", "공간 먼저 만들고요.", "반 발만 옆으로요.", "옆으로 한 뼘만요.", "팔 펼 자리를 남겨 둬요.", "조금만 떨어져 봐요."], far: ["한 걸음만 더요.", "또 조금 멀었네요.", "잔걸음 하나만 더요.", "발부터 가 볼까요?", "조금만 더 붙어 봐요.", "발로 찾아가 봐요.", "첫발을 빨리요!"], front: ["조금 더 앞에서요.", "반 박자만 빨리요."],
+  thru: ["공 쪽으로 길게요!", "이번에도 짧게 나갔네요.", "앞으로 쭉 보내 봐요.", "라켓이 공을 따라가게요."],
   finish: ["끝까지요!", "마무리가 또 짧았네요.", "어깨 위로 넘겨 줘요.", "조금 더 넘겨도 돼요.", "멈추지 말고 쭉 가요.", "라켓을 어깨에 걸쳐 봐요.", "등 뒤까지 보내 볼까요?", "라켓을 다 넘겨 봐요."], knee: ["무릎이요!", "또 조금 서 있었네요.", "살짝만 앉아서요.", "조금만 더 낮게요.", "다리로 버텨 봐요.", "앉으면서 쳐 봐요.", "무릎 한 번만 더요.", "중심을 낮춰 볼까요?", "엉덩이를 살짝 내려 봐요.", "다리로 받쳐 줘요.", "의자에 앉듯이요.", "하체부터 낮추고요."], kneelow: ["낮은 공은 무릎이에요.", "허리 말고 무릎이요.", "공 높이까지 내려가 봐요.", "앉아서 받아 볼까요?", "공 밑으로 앉아 봐요.", "눈높이를 공 쪽으로요.", "조금 더 낮게 앉아 봐요."],
   head: ["머리는 그대로요.", "고개가 또 들렸네요.", "맞는 자리를 봐요.", "시선은 남겨 둬요.", "턱은 가만히요.", "고개는 천천히 들어요.", "맞을 때까지 봐 줘요.", "눈은 그 자리에 두고요."], high: ["한 발만 뒤로요.", "내려올 때 쳐 봐요."], low: ["무릎으로 내려가요."],
   toss: ["토스 팔은 하늘로요.", "토스 팔이 또 낮았네요.", "토스 손을 더 들어 줘요.", "조금만 더 버텨 봐요."], trophy: ["팔꿈치 높이요!", "팔꿈치가 또 처졌네요."], tilt: ["어깨를 기울여 봐요.", "토스 쪽 어깨를 위로요.", "어깨가 또 평평했네요.", "하늘 보듯이요."], sknee: ["무릎부터요!", "토스랑 무릎을 같이요.", "다리가 또 아쉽네요.", "앉았다가 위로요.", "무릎을 더 깊게요."], leap: ["위로 올라가요!", "바닥을 밀어 줘요.", "발이 또 붙어 있었네요.", "같이 떠올라 봐요.", "땅을 밀어내요!", "하늘 쪽으로 올라가요."],
@@ -142,19 +145,19 @@ const SHORT_SL = { net: ["앞으로 밀어 줘요.", "슬라이스가 또 걸렸
 const SHORT_VOL = { turn: ["어깨도 같이요.", "어깨가 또 그대로네요."], close: ["반 발만 비켜 봐요.", "또 몸에 붙었네요."], knee: ["앉아서 받아요.", "또 서서 받았네요."], kneelow: ["낮으면 앉아요!", "무릎이 먼저요."], net: ["네트 위로요.", "발리가 또 걸렸네요."], long: ["더 짧게 막아요.", "발리가 또 길었네요."], wide: ["가운데로요."], float: ["낮게 밀어요.", "발리가 또 떴네요."] };
 const SHORT_SV = { net: ["위로 쳐 올려 줘요.", "서브가 또 걸렸네요.", "더 높이 뻗어 봐요."], long: ["토스를 더 앞에요.", "서브가 또 길었네요.", "끝까지 휘둘러 내려요."] };
 // 좋은 샷의 작은 점 (LEAD 뒤에 이어 붙임: '좋아요, 무릎만 조금 더 쓰면 돼요.')
-const TWEAK = { vready: ["라켓만 조금 더 들고 기다려요."], vshort: ["스윙만 조금 더 짧으면 돼요."], vstep: ["반 발만 앞에서 맞히면 돼요."], lift: ["라켓만 조금 더 높이 들어 봐요."], arm: ["팔만 조금 더 펴고 맞히면 돼요.", "팔만 반 박자 먼저 펴 봐요."], off: ["반대 팔만 뒤로 가면 딱이에요.", "반대 손만 살짝 뒤로 보내 봐요."], closed: ["반 박자만 더 옆으로 서 있어요.", "가슴만 조금 더 잡아 줘요."], float: ["조금만 더 낮으면 딱이에요.", "높이만 조금 더 낮게요."], turn: ["어깨만 조금 더 돌리면 돼요.", "어깨만 살짝 더 넣어 봐요."], close: ["반 발만 떨어지면 딱이에요.", "간격만 조금 더 넓게요."], far: ["반 발만 더 가면 딱이에요.", "간격만 조금 더 좁게요.", "살짝만 더 붙어도 돼요."], front: ["반 박자만 더 빨리요."], finish: ["마무리만 조금 더 가 봐요.", "피니시만 살짝 더 높게요.", "라켓만 조금 더 넘기면 돼요."],
+const TWEAK = { vready: ["라켓만 조금 더 들고 기다려요."], vshort: ["스윙만 조금 더 짧으면 돼요."], vstep: ["반 발만 앞에서 맞히면 돼요."], lift: ["라켓만 조금 더 높이 들어 봐요."], arm: ["팔만 조금 더 펴고 맞히면 돼요.", "팔만 반 박자 먼저 펴 봐요."], off: ["반대 팔만 뒤로 가면 딱이에요.", "반대 손만 살짝 뒤로 보내 봐요."], closed: ["반 박자만 더 옆으로 서 있어요.", "가슴만 조금 더 잡아 줘요."], float: ["조금만 더 낮으면 딱이에요.", "높이만 조금 더 낮게요."], turn: ["어깨만 조금 더 돌리면 돼요.", "어깨만 살짝 더 넣어 봐요."], close: ["반 발만 떨어지면 딱이에요.", "간격만 조금 더 넓게요."], far: ["반 발만 더 가면 딱이에요.", "간격만 조금 더 좁게요.", "살짝만 더 붙어도 돼요."], front: ["반 박자만 더 빨리요."], thru: ["라켓만 조금 더 길게 보내요.", "앞으로 한 뼘만 더 뻗으면 딱이에요."], finish: ["마무리만 조금 더 가 봐요.", "피니시만 살짝 더 높게요.", "라켓만 조금 더 넘기면 돼요."],
   knee: ["무릎만 조금 더 쓰면 돼요.", "살짝만 더 낮으면 딱이에요.", "무릎만 한 뼘 더 굽혀 봐요.", "다리만 조금 더 써 볼까요?"], head: ["머리만 조금 더 남겨 봐요.", "시선만 조금 더 두고요.", "고개만 조금 천천히 들어요."], high: ["반 발만 뒤에서 쳐도 좋고요."], low: ["조금만 더 앉아 봐요."], retlow: ["기다릴 때만 조금 더 낮게요."],
   toss: ["토스 팔만 조금 더 들어 봐요.", "토스 손만 살짝 더 높게요."], trophy: ["팔꿈치만 조금 더 올려 봐요."], tilt: ["토스 쪽 어깨만 조금 더 들어요.", "기울기만 살짝 더 줘 봐요."], sknee: ["무릎만 살짝 더 깊게요.", "다리만 조금 더 쓰면 돼요."], leap: ["살짝만 더 뜨면 딱이에요.", "위로 조금만 더 올라가 봐요."], reach: ["타점만 살짝 더 높게요."], ext: ["팔만 조금 더 펴 봐요."], follow: ["끝만 조금 더 가 봐요."] };
 const LEAD = ["좋아요,", "잘 쳤어요,", "좋은 샷이에요,", "지금 좋았어요,"];
 // 앞 이야기와 이어 주는 말 (사실일 때만, 한 번 볼 때 한 번씩)
 const LINK = { better: ["아까보다 나아졌어요.", "조금씩 좋아지고 있어요."], back: ["잘 되다가 이번엔 놓쳤어요.", "아까는 더 잘 됐어요."], again: ["아까 얘기한 그거예요.", "아까랑 비슷한 장면이에요."], form: ["폼은 참 좋았는데,", "자세는 좋았어요.", "스윙은 좋았는데,", "폼은 잘 나왔어요."] };
-const BUT = { vready: "라켓 준비는 됐고요,", vshort: "짧게 치는 건 됐고요,", vstep: "들어가는 건 됐고요,", lift: "라켓 높이는 됐고요,", arm: "팔은 됐고요,", off: "반대 팔은 됐고요,", closed: "몸은 잘 잡았고요,", float: "낮게 가는 건 됐고요,", turn: "어깨는 됐고요,", close: "거리는 됐고요,", far: "거리는 됐고요,", front: "타점은 됐고요,", finish: "마무리는 됐고요,", knee: "무릎은 됐고요,", head: "머리는 됐고요,", toss: "토스 팔은 됐고요,", trophy: "팔꿈치는 됐고요,", tilt: "기울기는 됐고요,", sknee: "무릎은 됐고요,", leap: "점프는 됐고요,", reach: "타점은 됐고요,", ext: "팔 펴는 건 됐고요,", follow: "끝은 됐고요," };
+const BUT = { vready: "라켓 준비는 됐고요,", vshort: "짧게 치는 건 됐고요,", vstep: "들어가는 건 됐고요,", lift: "라켓 높이는 됐고요,", arm: "팔은 됐고요,", off: "반대 팔은 됐고요,", closed: "몸은 잘 잡았고요,", float: "낮게 가는 건 됐고요,", turn: "어깨는 됐고요,", close: "거리는 됐고요,", far: "거리는 됐고요,", front: "타점은 됐고요,", thru: "뻗는 건 됐고요,", finish: "마무리는 됐고요,", knee: "무릎은 됐고요,", head: "머리는 됐고요,", toss: "토스 팔은 됐고요,", trophy: "팔꿈치는 됐고요,", tilt: "기울기는 됐고요,", sknee: "무릎은 됐고요,", leap: "점프는 됐고요,", reach: "타점은 됐고요,", ext: "팔 펴는 건 됐고요,", follow: "끝은 됐고요," };
 // 앞말과 설명을 이어 붙이기 (2027-01-01, 사용자 '자세는 괜찮았는데, 거의 넘어갔는데 아깝네요'처럼 겹치는 말 고침)
 //  안 붙이는 경우: '-는데'가 두 번, '-는데,' 뒤에 무엇이 아쉬운지가 없음, 같은 부위를 두 번 말함(몸은 됐고요, 공이 몸에…). 쉼표가 줄줄이 이어지지 않게 '-네요,'에서 한 번 끊음.
 const PARTS = ["어깨", "팔", "무릎", "다리", "라켓", "몸", "머리", "마무리", "스윙", "거리", "타점", "높이", "토스", "기울", "낮", "좋"];
 const clash = (pre, t) => { const c = pre.endsWith("는데,"); return c && (/는데/.test(t) || !/네요|죠\?/.test(t)) || PARTS.some(w => pre.includes(w) && t.includes(w)); };
 const joinSay = (pre, t) => !pre ? t : pre + " " + (pre.endsWith(",") ? t.replace(/^아, /, "").replace("네요, ", "네요. ") : t);
-const SETTLE = { vready: "라켓 준비는 이제 자리 잡았네요!", vshort: "짧게 치는 게 이제 자리 잡았네요!", vstep: "이제 안 물러나네요!", lift: "라켓 드는 건 이제 자리 잡았네요!", arm: "팔 펴는 때가 이제 자리 잡았네요!", off: "반대 팔은 이제 자리 잡았네요!", closed: "이제 몸이 먼저 안 열리네요!", float: "이제 공이 안 뜨네요!", turn: "어깨는 이제 자리 잡았네요!", close: "거리는 이제 자리 잡았네요!", far: "이제 거리가 자리 잡았네요!", front: "타점이 이제 자리 잡았네요!", finish: "마무리는 이제 자리 잡았네요!", knee: "무릎은 이제 걱정 없겠는데요!", head: "머리가 이제 안 흔들리네요!", toss: "토스 팔은 이제 자리 잡았네요!", trophy: "팔꿈치는 이제 자리 잡았네요!", tilt: "어깨 기울기도 자리 잡았네요!", sknee: "이제 다리를 잘 쓰네요!", leap: "이제 위로 잘 올라가네요!", reach: "이제 높은 데서 잘 치네요!", ext: "이제 팔이 잘 펴지네요!", follow: "서브 마무리도 자리 잡았네요!", net: "이제 네트는 잘 넘기네요!", long: "이제 길이가 잘 맞네요!", wide: "이제 안쪽으로 잘 가네요!" };
+const SETTLE = { vready: "라켓 준비는 이제 자리 잡았네요!", vshort: "짧게 치는 게 이제 자리 잡았네요!", vstep: "이제 안 물러나네요!", lift: "라켓 드는 건 이제 자리 잡았네요!", arm: "팔 펴는 때가 이제 자리 잡았네요!", off: "반대 팔은 이제 자리 잡았네요!", closed: "이제 몸이 먼저 안 열리네요!", float: "이제 공이 안 뜨네요!", turn: "어깨는 이제 자리 잡았네요!", close: "거리는 이제 자리 잡았네요!", far: "이제 거리가 자리 잡았네요!", front: "타점이 이제 자리 잡았네요!", thru: "라켓 뻗는 게 이제 자리 잡았네요!", finish: "마무리는 이제 자리 잡았네요!", knee: "무릎은 이제 걱정 없겠는데요!", head: "머리가 이제 안 흔들리네요!", toss: "토스 팔은 이제 자리 잡았네요!", trophy: "팔꿈치는 이제 자리 잡았네요!", tilt: "어깨 기울기도 자리 잡았네요!", sknee: "이제 다리를 잘 쓰네요!", leap: "이제 위로 잘 올라가네요!", reach: "이제 높은 데서 잘 치네요!", ext: "이제 팔이 잘 펴지네요!", follow: "서브 마무리도 자리 잡았네요!", net: "이제 네트는 잘 넘기네요!", long: "이제 길이가 잘 맞네요!", wide: "이제 안쪽으로 잘 가네요!" };
 const END = { best: ["이번엔 {x} 제일 좋았어요.", "{x} 참 좋았어요."], up: ["{x} 갈수록 좋아졌고요."], one: ["다음엔 이거 하나만 생각해 봐요.", "하나만 기억하고 가요."], two: ["다음엔 두 가지만 생각해 봐요.", "이 두 가지만 챙겨 봐요."], none: ["고칠 게 거의 없네요, 이대로 가요!", "아주 좋아요, 이대로만 계속해요!"] };
 
 // ---------- 이름·순서 ----------
@@ -167,25 +170,25 @@ const SL_CUE = { lift: "라켓은 공보다 높은 데서 출발", arm: "내려�
 const VOL_NAME = { vready: "라켓 들고 기다리기", vshort: "짧게 끊어 치기", vstep: "앞으로 들어가기", turn: "어깨 살짝 돌리기", close: "몸에 붙은 공 비키기", float: "낮게 보내기" };
 const VOL_CUE = { vready: "라켓은 가슴 앞, 두 손으로", vshort: "휘두르지 말고 막기", vstep: "공 반대쪽 발을 앞으로", turn: "팔 말고 어깨를 살짝 옆으로", close: "몸에 오는 공은 백핸드로", knee: "낮은 발리는 무릎으로", float: "라켓은 짧게, 앞으로" };
 const AIR_IDS = ["net", "long", "wide"], LANDS = [...AIR_IDS, "float", "float_ok", "in_ok"];  // LANDS = 공이 네트를 넘거나 떨어진 다음에 할 이야기
-const FH_NAME = { close: "공과 거리 두기", far: "공에 다가가기", turn: "어깨 돌리기", front: "몸 앞에서 맞히기", knee: "무릎 굽히기", finish: "끝까지 휘두르기", head: "머리 고정", low: "낮은 공에 내려가기", high: "높은 공 피하기", retlow: "리턴 낮게 기다리기" };
-const FH_CUE = { close: "공이 오면 먼저 한 발 비켜서기", far: "마지막 두세 걸음은 잘게", turn: "라켓보다 어깨 먼저", front: "한 박자 빨리, 몸 앞에서", knee: "공이 낮을수록 무릎을 더", finish: "라켓을 반대쪽 어깨 위까지", head: "맞는 자리를 끝까지 보기", low: "허리 말고 무릎으로 내려가기", high: "한 발 물러서서 허리 높이로", retlow: "상대가 토스하면 무릎 굽히기" };
+const FH_NAME = { close: "공과 거리 두기", far: "공에 다가가기", turn: "어깨 돌리기", front: "몸 앞에서 맞히기", knee: "무릎 굽히기", thru: "공 쪽으로 길게 뻗기", finish: "끝까지 휘두르기", head: "머리 고정", low: "낮은 공에 내려가기", high: "높은 공 피하기", retlow: "리턴 낮게 기다리기" };
+const FH_CUE = { close: "공이 오면 먼저 한 발 비켜서기", far: "마지막 두세 걸음은 잘게", turn: "라켓보다 어깨 먼저", front: "한 박자 빨리, 몸 앞에서", knee: "공이 낮을수록 무릎을 더", thru: "맞히고 나서 라켓을 공 따라 길게", finish: "라켓을 반대쪽 어깨 위까지", head: "맞는 자리를 끝까지 보기", low: "허리 말고 무릎으로 내려가기", high: "한 발 물러서서 허리 높이로", retlow: "상대가 토스하면 무릎 굽히기" };
 const okOf = (id) => AIR_IDS.includes(id) ? "in_ok" : ["close", "far"].includes(id) ? "space_ok" : ["low", "high"].includes(id) ? "height_ok" : id + "_ok";
-const BEST_OF = [["vready_ok", ["vready"]], ["vshort_ok", ["vshort"]], ["vstep_ok", ["vstep"]], ["turn_ok", ["turn"]], ["space_ok", ["close", "far"]], ["finish_ok", ["finish"]], ["knee_ok", ["knee"]], ["head_ok", ["head"]], ["in_ok", ["net", "long", "wide"]], ["toss_ok", ["toss"]], ["trophy_ok", ["trophy"]], ["tilt_ok", ["tilt"]], ["sknee_ok", ["sknee"]], ["leap_ok", ["leap"]], ["reach_ok", ["reach"]], ["ext_ok", ["ext"]], ["follow_ok", ["follow"]], ["lift_ok", ["lift"]], ["arm_ok", ["arm"]], ["off_ok", ["off"]], ["closed_ok", ["closed"]], ["float_ok", ["float"]]];
-const GOOD_NAME = { vready_ok: "라켓 준비", vshort_ok: "짧은 스윙", vstep_ok: "들어가는 발", turn_ok: "어깨", retlow_ok: "기다리는 자세", space_ok: "거리", early: "빠른 준비", height_ok: "타점 높이", finish_ok: "마무리", knee_ok: "무릎", head_ok: "머리 고정", front_ok: "앞 타점", reach_ok: "타점", toss_ok: "토스 팔", trophy_ok: "트로피 자세", sknee_ok: "무릎", ext_ok: "팔 펴기", follow_ok: "마무리", tilt_ok: "어깨 기울기", leap_ok: "뛰어오르기", in_ok: "들어간 공", lift_ok: "라켓 들기", arm_ok: "팔 펴기", off_ok: "반대 팔", closed_ok: "몸 안 열기", float_ok: "낮게 깔기", spin_ok: "깎인 회전" };
-const BEST_NAME = { vready_ok: "라켓 준비가", vshort_ok: "짧게 치는 게", vstep_ok: "앞으로 들어가는 게", turn_ok: "어깨 돌리기가", space_ok: "공과의 거리가", finish_ok: "마무리가", knee_ok: "무릎 쓰는 게", head_ok: "머리 고정이", in_ok: "공을 넣는 게", toss_ok: "토스 팔이", trophy_ok: "트로피 자세가", tilt_ok: "어깨 기울기가", sknee_ok: "무릎 쓰는 게", leap_ok: "뛰어오르기가", reach_ok: "타점이", ext_ok: "팔 펴기가", follow_ok: "마무리가", lift_ok: "라켓 드는 게", arm_ok: "팔 펴는 게", off_ok: "반대 팔 쓰는 게", closed_ok: "몸을 잡아 두는 게", float_ok: "낮게 깔리는 게" };
+const BEST_OF = [["vready_ok", ["vready"]], ["vshort_ok", ["vshort"]], ["vstep_ok", ["vstep"]], ["turn_ok", ["turn"]], ["space_ok", ["close", "far"]], ["thru_ok", ["thru"]], ["finish_ok", ["finish"]], ["knee_ok", ["knee"]], ["head_ok", ["head"]], ["in_ok", ["net", "long", "wide"]], ["toss_ok", ["toss"]], ["trophy_ok", ["trophy"]], ["tilt_ok", ["tilt"]], ["sknee_ok", ["sknee"]], ["leap_ok", ["leap"]], ["reach_ok", ["reach"]], ["ext_ok", ["ext"]], ["follow_ok", ["follow"]], ["lift_ok", ["lift"]], ["arm_ok", ["arm"]], ["off_ok", ["off"]], ["closed_ok", ["closed"]], ["float_ok", ["float"]]];
+const GOOD_NAME = { vready_ok: "라켓 준비", vshort_ok: "짧은 스윙", vstep_ok: "들어가는 발", turn_ok: "어깨", retlow_ok: "기다리는 자세", space_ok: "거리", early: "빠른 준비", height_ok: "타점 높이", thru_ok: "뻗는 스윙", finish_ok: "마무리", knee_ok: "무릎", head_ok: "머리 고정", front_ok: "앞 타점", reach_ok: "타점", toss_ok: "토스 팔", trophy_ok: "트로피 자세", sknee_ok: "무릎", ext_ok: "팔 펴기", follow_ok: "마무리", tilt_ok: "어깨 기울기", leap_ok: "뛰어오르기", in_ok: "들어간 공", lift_ok: "라켓 들기", arm_ok: "팔 펴기", off_ok: "반대 팔", closed_ok: "몸 안 열기", float_ok: "낮게 깔기", spin_ok: "깎인 회전" };
+const BEST_NAME = { vready_ok: "라켓 준비가", vshort_ok: "짧게 치는 게", vstep_ok: "앞으로 들어가는 게", turn_ok: "어깨 돌리기가", space_ok: "공과의 거리가", thru_ok: "공 쪽으로 뻗는 게", finish_ok: "마무리가", knee_ok: "무릎 쓰는 게", head_ok: "머리 고정이", in_ok: "공을 넣는 게", toss_ok: "토스 팔이", trophy_ok: "트로피 자세가", tilt_ok: "어깨 기울기가", sknee_ok: "무릎 쓰는 게", leap_ok: "뛰어오르기가", reach_ok: "타점이", ext_ok: "팔 펴기가", follow_ok: "마무리가", lift_ok: "라켓 드는 게", arm_ok: "팔 펴는 게", off_ok: "반대 팔 쓰는 게", closed_ok: "몸을 잡아 두는 게", float_ok: "낮게 깔리는 게" };
 const AIR_NC = { name: { net: "네트 넘기기", long: "길이 맞추기", wide: "옆줄 안에 넣기" }, cue: { net: "네트 위로 라켓 하나 높이", long: "위로 쓸어 올려 회전 걸기", wide: "옆줄 1m 안쪽 보기" } };
 // 종류마다 점의 이름과 기억할 말(cue)
 const sideOf = (name, cue) => ({ name: { ...name, ...AIR_NC.name }, cue: { ...cue, ...AIR_NC.cue } });
 const FH = sideOf(FH_NAME, FH_CUE), SIDE = { "포핸드": FH, "슬라이스": sideOf({ ...FH_NAME, ...SL_NAME }, { ...FH_CUE, ...SL_CUE }), "발리": sideOf({ ...FH_NAME, ...VOL_NAME }, { ...FH_CUE, ...VOL_CUE }), "서브": sideOf(SV_NAME, SV_CUE), "백핸드": sideOf({ ...FH_NAME, ...BH_NAME }, { ...FH_CUE, ...BH_CUE }) };
 SIDE["서브"].cue.long = "토스는 조금 더 앞으로"; Object.assign(SIDE["슬라이스"].cue, { net: "네트 위를 보고 앞으로 밀기", long: "라켓면을 조금 세워 낮게" }); Object.assign(SIDE["발리"].cue, { net: "네트 위를 보고 앞으로 밀기", long: "휘두르지 말고 막기", wide: "가운데를 보고 막기" });
 // 끝에 말로 할 때 (화면에는 위의 cue 그대로)
-const CUE_SAY = { close: "공이 오면 한 발 먼저 비켜서 보세요.", far: "마지막 두세 걸음은 잘게 밟아 보세요.", turn: "라켓보다 어깨를 먼저 돌려 보세요.", front: "한 박자 빨리, 몸 앞에서 맞혀 보세요.", knee: "공이 낮을수록 무릎을 더 굽혀 보세요.", finish: "라켓을 반대쪽 어깨 위까지 넘겨 보세요.", head: "맞는 자리를 끝까지 봐 보세요.", low: "허리 말고 무릎으로 내려가 보세요.", high: "한 발 물러서서 허리 높이에서 쳐 보세요.", retlow: "상대가 토스하면 무릎을 굽혀 보세요.",
+const CUE_SAY = { close: "공이 오면 한 발 먼저 비켜서 보세요.", far: "마지막 두세 걸음은 잘게 밟아 보세요.", turn: "라켓보다 어깨를 먼저 돌려 보세요.", front: "한 박자 빨리, 몸 앞에서 맞혀 보세요.", knee: "공이 낮을수록 무릎을 더 굽혀 보세요.", thru: "맞히고 나서 라켓을 공 따라 길게 보내 보세요.", finish: "라켓을 반대쪽 어깨 위까지 넘겨 보세요.", head: "맞는 자리를 끝까지 봐 보세요.", low: "허리 말고 무릎으로 내려가 보세요.", high: "한 발 물러서서 허리 높이에서 쳐 보세요.", retlow: "상대가 토스하면 무릎을 굽혀 보세요.",
   net: "네트 위로 라켓 하나쯤 높게 보내 보세요.", long: "위로 쓸어 올려서 회전을 걸어 보세요.", wide: "옆줄보다 조금 안쪽을 보고 쳐 보세요.", toss: "토스한 손은 하늘을 가리키고 있어 보세요.", reach: "가장 높은 곳에서 쭉 뻗어 쳐 보세요.", sknee: "무릎을 굽혔다가 위로 밀어 올려 보세요.", trophy: "팔꿈치를 어깨 높이로 들어 보세요.", ext: "팔을 끝까지 펴서 맞혀 보세요.", follow: "끝까지 휘둘러 내려와 보세요.", tilt: "토스 쪽 어깨를 위로 들어 보세요.", leap: "무릎을 굽혔다가 공 쪽으로 올라가 보세요." };
 const CUE_SAY_OF = { "발리": { vready: "라켓을 가슴 앞에 들고 기다려 보세요.", vshort: "휘두르지 말고 막듯이 짧게 쳐 보세요.", vstep: "한 발 앞으로 내디디며 맞혀 보세요.", turn: "팔 말고 어깨를 살짝 돌려 보세요.", close: "몸에 오는 공은 백핸드로 받아 보세요.", knee: "낮은 발리는 무릎으로 내려가 보세요.", float: "라켓을 짧게 앞으로 밀어 보세요.", net: "네트 위를 보고 앞으로 밀어 보세요.", long: "힘을 빼고 막기만 해 보세요.", wide: "가운데를 보고 막아 보세요." }, "슬라이스": { lift: "라켓을 공보다 높은 데서 출발시켜 보세요.", arm: "공에 닿기 전에 팔을 펴 두세요.", off: "치면서 반대 팔을 뒤로 펴 보세요.", closed: "가슴은 옆에 두고 라켓만 앞으로 보내 보세요.", float: "공 뒤를 앞으로 길게 밀어 보세요.", turn: "등이 보일 만큼 돌아서 보세요.", net: "네트 위를 보고 앞으로 밀어 보세요.", long: "라켓면을 조금 세워서 낮게 보내 보세요." }, "백핸드": { close: "공은 몸 앞, 팔 하나 거리로 두세요.", far: "잔걸음으로 공 옆까지 가 보세요.", turn: "라켓 쪽 어깨를 턱 밑까지 넣어 보세요.", knee: "공이 낮을수록 앞 무릎을 더 굽혀 보세요.", finish: "끝까지 휘둘러서 어깨 위로 넘겨 보세요." }, "서브": { long: "토스를 조금 더 앞으로 올려 보세요.", net: "위로 쳐 올린다는 느낌으로 해 보세요.", wide: "서비스 박스 안쪽을 보고 쳐 보세요." } };
 const cueSay = (g, id) => (CUE_SAY_OF[g] || {})[id] || CUE_SAY[id];
 export const pointName = (kind, id) => SIDE[grpOf(kind)].name[id];  // 샷 골라 보기에서도 같은 이름 (reel.js)
-const GOOD_ORDER = ["retlow_ok", "float_ok", "vshort_ok", "vstep_ok", "vready_ok", "closed_ok", "off_ok", "arm_ok", "turn_ok", "lift_ok", "spin_ok", "space_ok", "front_ok", "finish_ok", "knee_ok", "head_ok", "early", "height_ok", "reach_ok", "toss_ok", "trophy_ok", "tilt_ok", "sknee_ok", "leap_ok", "ext_ok", "follow_ok", "in_ok"],
-  FIX_ORDER = ["retlow", "vready", "lift", "turn", "arm", "closed", "off", "vstep", "vshort", "close", "far", "front", "finish", "knee", "head", "high", "low", "toss", "trophy", "tilt", "sknee", "leap", "reach", "ext", "follow", "float", "net", "long", "wide"];
+const GOOD_ORDER = ["retlow_ok", "float_ok", "vshort_ok", "vstep_ok", "vready_ok", "closed_ok", "off_ok", "arm_ok", "turn_ok", "lift_ok", "spin_ok", "space_ok", "front_ok", "thru_ok", "finish_ok", "knee_ok", "head_ok", "early", "height_ok", "reach_ok", "toss_ok", "trophy_ok", "tilt_ok", "sknee_ok", "leap_ok", "ext_ok", "follow_ok", "in_ok"],
+  FIX_ORDER = ["retlow", "vready", "lift", "turn", "arm", "closed", "off", "vstep", "vshort", "close", "far", "front", "thru", "finish", "knee", "head", "high", "low", "toss", "trophy", "tilt", "sknee", "leap", "reach", "ext", "follow", "float", "net", "long", "wide"];
 
 // ---------- 이 영상에서 필요한 코칭 (2026-12-31 다시 만듦, 사용자 '샷 정보에 맞게, 불필요하게 반복 없이, 실제 코치한테 받는 느낌으로') ----------
 // 전에는 같은 점을 두 번 설명한 뒤로 '무릎 굽혀요!' ↔ '이번엔 무릎을 굽혔어요!'만 되풀이했고, 볼 점 3가지에 안 들면 크게 틀린 샷에도 칭찬하거나 조용했고, 아주 좋은 샷에서도 작은 점으로 멈췄음.
@@ -230,7 +233,7 @@ function goodText(pick, id, lv, kind, zone) {
 }
 // 같이 놓친 점으로 만든 설명. with = 이 말에 들어 있는 점
 // 그 점이 보이는 차례: 0 = 치기 전, 1 = 맞는 순간, 2 = 친 직후, 3 = 공이 떨어질 때. 아직 안 일어난 일을 먼저 말하지 않게
-const STEP = { knee: 0, vready: 0, vshort: 2, lift: 0, closed: 2, off: 2, float: 3, turn: 0, toss: 0, trophy: 0, sknee: 0, tilt: 0, retlow: 0, head: 2, finish: 2, follow: 2, net: 3, long: 3, wide: 3 }, stepOf = (id, x) => id === "knee" && x && x.m.kneeF === x.contact ? 1 : STEP[id] ?? 1;  // 무릎: 선수처럼 치기 직전 가장 낮은 순간에서 봄 (발리만 맞는 순간)
+const STEP = { knee: 0, vready: 0, vshort: 2, lift: 0, closed: 2, off: 2, float: 3, turn: 0, toss: 0, trophy: 0, sknee: 0, tilt: 0, retlow: 0, head: 2, thru: 2, finish: 2, follow: 2, net: 3, long: 3, wide: 3 }, stepOf = (id, x) => id === "knee" && x && x.m.kneeF === x.contact ? 1 : STEP[id] ?? 1;  // 무릎: 선수처럼 치기 직전 가장 낮은 순간에서 봄 (발리만 맞는 순간)
 function pairOf(id, lvs, m, sl) {
   const L = (k) => lvs[k] || 0, air = AIR_IDS.includes(id);
   if (m.vol) return id === "net" && L("knee") && m.kneeZone === "low" ? ["volnetknee", "knee"] : id === "float" && L("vshort") ? ["volfloat", "vshort"] : id === "long" && L("vshort") ? ["vollong", "vshort"] : null;
@@ -249,8 +252,9 @@ function pairOf(id, lvs, m, sl) {
 function planCoaching(shots, top, mem = saidMem(), fixed = null, heard = []) {
   const pick0 = phraser(mem, new Map(heard.flatMap(t => [t, ...bits(t)]).map((b, k) => [b, k - 9999]))), cited = new Set(), out = new Map(), need = fixed || {}, scored = shots.filter(x => isScoredK(x.kind));
   const rankTop = (id) => { const k = (top || []).findIndex(d => d.id === id || d.id === "reach" && id === "ext"); return k < 0 ? 99 : k; };
-  // 낮은 공인데 무릎도 덜 굽혔으면 같은 이야기 → 무릎 하나로
-  const flawsOf = (x) => { const L = x.fb.filter(f => FIX_ORDER.includes(f.id)); return L.some(f => f.id === "knee") ? L.filter(f => f.id !== "low") : L; };
+  // 낮은 공인데 무릎도 덜 굽혔으면 같은 이야기 → 무릎 하나로. 뻗기와 마무리가 둘 다 모자라도 같은 이야기(스윙이 일찍 끝남) → 더 많이 벗어난 쪽 하나로
+  const flawsOf = (x) => { const L = x.fb.filter(f => FIX_ORDER.includes(f.id)), lv = (id) => { const f = L.find(q => q.id === id); return f ? f.lv || 2 : 0; }, drop = lv("thru") && lv("finish") ? (lv("finish") > lv("thru") ? "thru" : "finish") : "";
+    return L.filter(f => f.id !== drop && !(f.id === "low" && lv("knee"))); };
   if (!fixed) for (const g of ["포핸드", "백핸드", "서브", "슬라이스", "발리"]) {
     const w = {}; for (const x of scored) if (grpOf(x.kind) === g) for (const f of flawsOf(x)) w[f.id] = (w[f.id] || 0) + (f.lv || 2);
     const ids = Object.keys(w).sort((a, b) => rankTop(a) - rankTop(b) || w[b] - w[a] || FIX_ORDER.indexOf(a) - FIX_ORDER.indexOf(b)), big = ids.filter(id => w[id] >= 2);
@@ -265,7 +269,7 @@ function planCoaching(shots, top, mem = saidMem(), fixed = null, heard = []) {
     const i = nOf[g] = (nOf[g] || 0) + 1, S = (id) => st(g + id), later = scored.slice(k + 1).filter(y => grpOf(y.kind) === g);
     const lowBig = lvs.knee && (fbOf("low").lv || 0) >= 2, major = (id) => lvs[id] >= 2 || AIR_IDS.includes(id) || id === "knee" && lowBig, pro = x.score == null || x.score < 85;
     const was = Object.fromEntries(Object.keys(P).filter(q => q.startsWith(g)).map(q => [q.slice(g.length), { ...P[q] }])), W = (id) => was[id] || { told: 0, seen: 0, bad: 0, ok: 0 };
-    for (const id of FIX_ORDER) if (id in lvs) { const q = S(id); q.seen++; q.bad++; q.ok = 0; } else if (P[g + id] && ids.has(okOf(id))) { const q = S(id); q.ok++; q.bad = 0; }
+    for (const id of FIX_ORDER) if (id in lvs) { const q = S(id); q.seen++; q.bad++; q.ok = 0; } else if (P[g + id] && ids.has(id)) { const q = S(id); q.bad++; q.ok = 0; } else if (P[g + id] && ids.has(okOf(id))) { const q = S(id); q.ok++; q.bad = 0; }
     const list = Object.keys(lvs).sort((a, b) => { const v = (id) => lvs[id] + (AIR_IDS.includes(id) ? 1 : 0) + (need[g].includes(id) ? 0.5 : 0) + (rankTop(id) < 3 ? 0.3 : 0) + (S(id).told ? 0 : 0.8); return v(b) - v(a) || FIX_ORDER.indexOf(a) - FIX_ORDER.indexOf(b); });
     // 앞에서 짚은 점이 이번에 됐는지. 낮은 공은 공이 높게 온 것뿐일 수 있어 뺌
     const fx = FIX_ORDER.find(id => id !== "low" && (!AIR_IDS.includes(id) || i - W(id).at <= 2) && W(id).at > -99 && W(id).bad && !(id in lvs) && ids.has(okOf(id)) && i - S(id).fixAt >= 6);
@@ -475,7 +479,7 @@ export function openCoach(sess, clip, start = null) {
     // 고칠 점마다 그 점이 보이는 시각. 같은 순간(0.12초 안, 같은 차례)의 이야기는 한 번만 멈춰 같이 말함
     const at = (x, f) => {
       const sf = x.m.sv && x.m.sv.f;
-      return sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "finish" ? topAt(D, x) : f === "lift" && x.m.cut && x.m.cut.liftF != null ? D.ts[x.m.cut.liftF] : f === "vready" && x.m.vol && x.m.vol.readyF != null ? D.ts[x.m.vol.readyF] : f === "vshort" && x.m.vol && x.m.vol.swF != null ? D.ts[x.m.vol.swF] : (f === "closed" || f === "off") && x.m.cut ? D.ts[Math.min(D.n - 1, x.m.cut.closedF)] : LANDS.includes(f) && x.m.air ? Math.min(outAt(x, f), lastAt(x, dur, shots)) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : x.tc + 0.2) : f === "knee" && x.m.kneeF != null ? D.ts[x.m.kneeF] : f === "retlow" && x.m.ret ? x.tc - x.m.ret.gap - 0.35 : f === "turn" ? (x.m.turnF != null ? D.ts[x.m.turnF] : x.tc - 0.4) : x.tc;
+      return sf && sf[f] != null ? D.ts[sf[f]] : sf && f === "ext" && sf.reach != null ? D.ts[sf.reach] : f === "finish" ? topAt(D, x) : f === "thru" && x.m.thruF != null ? D.ts[x.m.thruF] : f === "lift" && x.m.cut && x.m.cut.liftF != null ? D.ts[x.m.cut.liftF] : f === "vready" && x.m.vol && x.m.vol.readyF != null ? D.ts[x.m.vol.readyF] : f === "vshort" && x.m.vol && x.m.vol.swF != null ? D.ts[x.m.vol.swF] : (f === "closed" || f === "off") && x.m.cut ? D.ts[Math.min(D.n - 1, x.m.cut.closedF)] : LANDS.includes(f) && x.m.air ? Math.min(outAt(x, f), lastAt(x, dur, shots)) : f === "head" ? (x.m.headF != null ? D.ts[x.m.headF] : x.tc + 0.2) : f === "knee" && x.m.kneeF != null ? D.ts[x.m.kneeF] : f === "retlow" && x.m.ret ? x.tc - x.m.ret.gap - 0.35 : f === "turn" ? (x.m.turnF != null ? D.ts[x.m.turnF] : x.tc - 0.4) : x.tc;
     };
     const stops = [];
     for (const x of shots) {
@@ -548,7 +552,7 @@ export function openCoach(sess, clip, start = null) {
   v.onplay = () => { $("cPlay").textContent = "❚❚"; $("cBig").hidden = true; loop(); };
   v.onpause = () => { const w = hold || gate; $("cPlay").textContent = w ? "❚❚" : "▶"; $("cBig").hidden = !!w; };
   // 고칠 점 장면: 천천히 다가가 멈추고, 음성(또는 읽을 시간)이 끝나면 이어서 재생. 화면을 누르면 바로 넘어감
-  const WHERE = { vready: "공을 기다리는 자세", vshort: "친 직후", lift: "라켓을 든 순간", closed: "친 직후", off: "친 직후", float: "친 공", net: "친 공", long: "친 공", wide: "친 공", turn: "어깨가 가장 많이 돈 순간", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간", tilt: "트로피 자세" };
+  const WHERE = { vready: "공을 기다리는 자세", vshort: "친 직후", thru: "친 직후", lift: "라켓을 든 순간", closed: "친 직후", off: "친 직후", float: "친 공", net: "친 공", long: "친 공", wide: "친 공", turn: "어깨가 가장 많이 돈 순간", finish: "마무리", follow: "마무리", head: "친 직후", retlow: "리턴 기다리는 자세", toss: "토스", trophy: "트로피 자세", sknee: "무릎 굽히는 순간", tilt: "트로피 자세" };
   function startHold(q) {
     const x = q.x, G = SIDE[grpOf(x.kind)], me = hold = { x, ids: new Set(q.items.map(p => p.id)), timer: 0 };
     fired.add(q); q.items.forEach(p => heard.add(grpOf(x.kind) + p.id)); prevRel = q.at; v.pause(); if (!q.air) v.currentTime = C.t0 + q.at + 0.4 / C.D.fps;  // 장면 가운데로: 시작 시각에 딱 맞추면 앞 장면이 나오는 영상이 있음
@@ -721,6 +725,10 @@ export function openCoach(sess, clip, start = null) {
       const h0 = C.D.hand || "r", h = fid === "off" ? (h0 === "l" ? "r" : "l") : h0, q = (fid === "closed" ? ["l_sh", "r_sh"] : [h + "_sh", h + "_el", h + "_wr"]).map(k => pt(f, k));
       if (fid === "lift" || fid === "vready") { const V = fid === "vready", l = pt(f, V ? "l_hip" : "l_sh"), r = pt(f, V ? "r_hip" : "r_sh"); if (l && r) { const y = X([0, (l[1] + r[1]) / 2])[1], cx = X([(l[0] + r[0]) / 2, 0])[0]; ctx.setLineDash([8, 6]); ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(cx - 90, y); ctx.lineTo(cx + 90, y); ctx.stroke(); ctx.setLineDash([]); label([cx + 90, y], V ? "골반 높이" : "어깨 높이", "#fff"); } }
       if (q.every(Boolean)) { ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = COL.r; ctx.beginPath(); ctx.moveTo(...X(q[0])); q.slice(1).forEach(p => ctx.lineTo(...X(p))); ctx.stroke(); if (fid !== "arm" && fid !== "vshort") label([X(q[q.length - 1])[0], X(q[q.length - 1])[1] + 26], { lift: "라켓 손", vready: "라켓 손", off: "반대 팔" }[fid] || "어깨", COL.r); }  // 팔은 거리 글자와 겹쳐서 선만
+    }
+    if (inHold("thru")) {  // 맞는 순간부터 라켓 손이 지나간 길
+      const P = []; for (let k = x.contact; k <= f; k++) { const w = pt(k, (C.D.hand || "r") + "_wr"); if (w) P.push(X(w)); }
+      if (P.length > 1) { ctx.lineWidth = 5; ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = COL.r; ctx.beginPath(); ctx.moveTo(...P[0]); P.slice(1).forEach(q => ctx.lineTo(...q)); ctx.stroke(); ctx.beginPath(); ctx.arc(...P[P.length - 1], 8, 0, 7); ctx.fillStyle = COL.r; ctx.fill(); }
     }
     if (inHold("finish") || inHold("knee") || inHold("retlow") || inHold("low")) {
       const h = C.D.hand || "r";

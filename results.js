@@ -1,13 +1,15 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=c39483a5";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=c39483a5";
+import { clocks } from "./flight.js?v=7779e5bc";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=7779e5bc";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 // ---------- 리포트 계산을 보이지 않는 화면에서 돌려 요약 받기 ----------
 // srcdoc(같은 출처)로 열어 blob 주소를 막는 브라우저도 피함. 오류는 그대로 알려 줌.
+// 오늘의 베스트 (2027-01-01): 점수가 가장 높은 샷. 친 뒤의 스윙을 못 잰 정면 포핸드는 어색한 샷이어도 점수가 높을 수 있어 다른 샷이 없을 때만
+const bestShot = (L) => { const blind = (x) => x.kind === "포핸드" && !x.m.spHold && x.m.thru == null ? 1 : 0; return L.filter(x => x.score != null).sort((a, b) => blind(a) - blind(b) || b.score - a.score || (b.m.air ? b.m.air.kmh : 0) - (a.m.air ? a.m.air.kmh : 0))[0]; };
 export function reportSummary(html, timeout = 30000) {
   return new Promise((res, rej) => {
     const f = document.createElement("iframe");
@@ -402,7 +404,7 @@ export function renderSession(sess, hooks) {
   const scored = S.shots.filter(x => x.score != null).sort((a, b) => b.score - a.score);
   // 결과 화면 (2026-12-31, 사용자 '글은 줄이고 직관적이고 재미있게'): 점수 → 새로 이룬 것 → 베스트 샷 영상 → 고칠 1가지 → 과제 → 친 공 → 샷 사진 줄 → 공유.
   //  뺀 것: 자세한 리포트 페이지, 잘한 점·고칠 점 목록, 종류별 점수, 그다음 훈련. 연습·게임 비교와 선수와 비교는 기록 탭에.
-  const best = [...scored].sort((a, b) => b.score - a.score || (b.m.air ? b.m.air.kmh : 0) - (a.m.air ? a.m.air.kmh : 0))[0];
+  const best = bestShot(scored);
   const card = (x) => `<button class="shotc ${clsOf(x.score)}" data-shot="${x.ci}:${x.i}" aria-label="${esc(x.kind)} ${x.score == null ? "점수 없음" : x.score + "점"}">${img(hooks.shotImg(x.ci, x.i), x.kind)}<div><b>${x.score == null ? "–" : x.score}</b><span>${esc(x.kind)}${x.m.air ? `<br>${x.m.air.kmh}km/h` : ""}</span></div></button>`;
   const steps = (d) => { const done = didToday(d.id); return `<div class="drill"><details class="steps" data-fold="drill"><summary>훈련 방법</summary>${d.steps.map(([ti, l], j) => `<details${j === stepNow(d.id, d.steps.length, d.task, H) ? " open" : ""}><summary>${esc(ti)}</summary><ol>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ol></details>`).join("")}
       <button class="btn${done ? "" : " pri"}" data-practice="${d.id}" data-title="${esc(d.title)}" style="width:100%;margin-top:10px">${done ? "✓ 오늘 했어요 (다시 누르면 취소)" : "오늘 이 훈련 했어요"}</button></details></div>`; };
@@ -790,7 +792,7 @@ async function drawCard(sess, hooks, withPhoto) {
   else if (S.grade) { c.fillStyle = "#d4f03c"; c.font = `800 34px ${FONT}`; c.fillText(S.grade, cx, cy + 230); }
   c.textAlign = "left"; c.fillStyle = "#fff";
   // 사진
-  const best = S.shots.filter(x => x.score != null).sort((a, b) => b.score - a.score)[0];
+  const best = bestShot(S.shots);
   const ph = withPhoto && best ? await loadImg(hooks.shotImg(best.ci, best.i)) : null;
   if (ph) {
     const x = 500, y = 250, s = 500;
