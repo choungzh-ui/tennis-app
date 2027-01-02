@@ -184,7 +184,7 @@ export function milestones(H, P, skills, done, labelOf, stars = [], ck = null) {
   for (const d of done) add(d.date, d.key || null, "🎓", `${labelOf(d.id)} 졸업`, d.note || "3번 연속 목표 달성");
   for (const s of stars) add(s.date, s.key, "🌟", `${labelOf(s.id)} · 게임 별`, "게임에서도 2번 연속 목표 달성");
   // 항목 최고 기록 (2026-12-26): 10구 이상 판정한 같은 종류·같은 자리 기록끼리, 앞 기록이 2개 이상 있을 때 5%p 넘게 새로 쓴 것. 한 기록에 하나만(가장 크게 넘은 것)
-  if (ck) { const T = {}; for (const e of comparable(H)) { let w = null; for (const s of skills) { const c = ck(e)[s.id]; if (s.id === "bhSpace" || !c || c.n < STAGE_N || c.pct == null) continue; const k = s.id + kin(e), b = T[k] || (T[k] = { v: 0, n: 0 }), d = c.pct - b.v; if (b.n >= 2 && d >= 5 && (!w || d > w.d)) w = { id: s.id, d, pct: c.pct, v: b.v }; b.v = Math.max(b.v, c.pct); b.n++; } if (w) add(e.date, e.key, "🏅", `${labelOf(w.id)} 최고 기록 ${w.pct}%`, `이전 최고 ${w.v}%`); } }
+  if (ck) { const T = {}, two = bothModes(comparable(H)); for (const e of comparable(H)) { let w = null; for (const s of skills) { const c = ck(e)[s.id]; if (s.id === "bhSpace" || !c || c.n < STAGE_N || c.pct == null) continue; const k = s.id + kin(e), b = T[k] || (T[k] = { v: 0, n: 0 }), d = c.pct - b.v; if (b.n >= 2 && d >= 5 && (!w || d > w.d)) w = { id: s.id, d, pct: c.pct, v: b.v }; b.v = Math.max(b.v, c.pct); b.n++; } if (w) add(e.date, e.key, "🏅", `${labelOf(w.id)} ${two ? MODES[modeOf(e)] + " " : ""}최고 기록 ${w.pct}%`, `이전 최고 ${w.v}%`); } }
   // 최고 점수: 5구 이상 점수 낸 기록끼리, 앞 기록이 2개 이상 있을 때 3점 넘게 새로 쓴 것
   // 연습은 연습끼리, 게임은 게임끼리, 찍은 자리도 같은 것끼리 (2026-12-26)
   const B = {}, two = bothModes(comparable(H));

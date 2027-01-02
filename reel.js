@@ -1,10 +1,10 @@
 // 샷 골라 보기 · 하이라이트 저장 (2026-12-25). 새 측정 없음: 결과 요약(sess.summary.shots)에 이미 있는 종류·점수·고칠 점·친 공 값으로 고름.
 // 미리보기와 저장한 영상은 같은 함수(paint)로 그려서 보이는 그대로 저장됨. 저장 = 프레임을 풀어(video.js) 그리고 H.264로 압축, 소리는 원본 그대로 이어 붙임(다시 압축 안 함).
-import { frames } from "./video.js?v=b4b50d4b";
-import { ascRaw } from "./rally.js?v=b4b50d4b";
-import { makeMp4 } from "./mp4.js?v=b4b50d4b";
-import { grpOf, pointName } from "./coach.js?v=b4b50d4b";
-import { stamp } from "./growth.js?v=b4b50d4b";
+import { frames } from "./video.js?v=5f4d99a2";
+import { ascRaw } from "./rally.js?v=5f4d99a2";
+import { makeMp4 } from "./mp4.js?v=5f4d99a2";
+import { grpOf, pointName } from "./coach.js?v=5f4d99a2";
+import { stamp } from "./growth.js?v=5f4d99a2";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -215,10 +215,14 @@ export function openReel(sess, clip, toast = () => {}) {
   }
   function mark() { const c = cl[k], t = v.currentTime - (c.D.t0 || 0); let s = c.shots[0]; for (const q of c.shots) if (t >= q.tc - PRE * 0.7) s = q; [...$("rList").children].forEach((li, i) => li.classList.toggle("now", list[i] === s.x)); }
   // 장면 n으로 옮김. at = 그 영상 안 시각(없으면 장면 처음)
+  // 옮기는 중에 또 옮기면 앞의 기다림은 바로 풀어 줌 (2027-01-02, 샷이 넘어가는 순간 다른 것을 누르면 moving이 안 풀려 그림이 굳었음)
+  let drop = null;
   function seek(n, at = null) {
+    if (drop) drop();
     k = n; const c = cl[n], u = clip(c.ci).url, t = (c.D.t0 || 0) + (at ?? c.a);
     return new Promise((res) => {
-      const go = () => { v.onloadedmetadata = null; v.onseeked = () => { v.onseeked = null; draw(); res(); }; v.currentTime = t + 0.001; };
+      const end = drop = () => { if (drop === end) drop = null; res(); };
+      const go = () => { v.onloadedmetadata = null; v.onseeked = () => { v.onseeked = null; draw(); end(); }; v.currentTime = t + 0.001; };
       if (v.getAttribute("src") !== u) { v.onloadedmetadata = go; v.src = u; v.load(); } else go();
     });
   }

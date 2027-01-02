@@ -1,7 +1,7 @@
 // 모바일 결과 화면 · 친구 공유 카드 · 과제 추이 기록 (2026-12-19).
 // 점수·판정·피드백·훈련법은 모두 report_template.html의 JS가 계산해서 넘겨 준 요약(summary)을 그대로 보여 준다. 여기서 새로 계산하지 않는다.
-import { clocks } from "./flight.js?v=b4b50d4b";
-import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=b4b50d4b";
+import { clocks } from "./flight.js?v=5f4d99a2";
+import { GOAL, MIN_N, STAGE_N as STAGE_MIN, MODES, STAGES, TASK_FB, WEEK_GOAL, GRAD, bothModes, brightOf, cmpRate, cmpAvg, comparable, gaps, gradOf, runGap, once, overlap, placeOf, starOf, modeInfo, modeOf, skill, week, milestones, drillOf, stepOf, sinceVideo, stamp } from "./growth.js?v=5f4d99a2";
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -727,7 +727,7 @@ function bindLabels(el, x, hooks) {
   el.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => {
     const [g, v] = b.dataset.lab.split(":");
     if (g === "air") { if (setAir(x, v)) { sheet(el, false); hooks.refresh && hooks.refresh(); return; } said("저장했어요. 고마워요!"); }
-    else if (g === "kind") { setKind(x.kindAuto); x.kindLabel = x.kindAuto; said("저장했어요. 고마워요!"); }
+    else if (g === "kind") { setKind(x.kindAuto); x.kindLabel = x.kindAuto; if (x.kind !== x.kindAuto) { sheet(el, false); hooks.refresh && hooks.refresh(); return; } said("저장했어요. 고마워요!"); }  // 다른 종류로 고쳐 뒀던 샷이면 되돌려 다시 채점
     else {
       const all = loadL(), L = all[key] || { contact: x.contact };
       L[g] = { auto: spAuto(x), v: Math.round(x.m.sp * 1000) / 1000, truth: v };
@@ -958,12 +958,13 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
   const nameOf = (s) => `${esc(TASKS[s.id].label)}${s.both ? ` [${MODES[s.m]}]` : ""}`, GP = two ? SK.filter(s => s.both && s.id !== "bhSpace" && s.by.prac.n >= STAGE_MIN && s.by.game.n >= STAGE_MIN && s.by.prac.place === s.by.game.place) : [], worst = gaps(GP)[0], RG = runGap(H, ckOf);
   const cut = ach.length > 6 ? 5 : 6;
   // 기록 탭 순서 (2026-12-31): 내 성장(지금 과제만 펼침) → 분석 기록(최근 3개) → 나머지. 전에는 '결과 보기'가 3화면 넘게 아래였음
+  const was = new Set([...box.querySelectorAll("details[data-h][open]")].map(d => d.dataset.h));  // 다시 그려도 펼친 칸 그대로 (연습·게임 바꾸기, 지우기)
   const SHOW = 3, rest = SK.filter(s => !st.cur.includes(s.id)), skHTML = (s) => `<div class="sk"><div class="head"><span class="lab">${st.cur.includes(s.id) ? "▶ " : ""}${esc(TASKS[s.id].label)}${isDone(s.id, st) ? " 🎓" : ""}${hasStar(s.id, H) ? " 🌟" : ""}</span><span class="v">${nowTwo(s)}</span></div>${stageBar(s)}<div class="sub"><b>${s.need > 0 ? `단계까지 ${s.need}구` : (s.below ? "최고 기록: " : "") + STAGES[s.stage].name}</b> · ${growTxt(s, true)}${s.both ? `<br>${growTxt(s, true, s.mode === "prac" ? "game" : "prac")}` : ""}</div></div>`;
   // 목록 한 줄. 이름에 든 날짜·시각은 '오후 4:22'처럼 (파일 이름 그대로는 읽기 어려움)
   const rows = [...all].reverse().map(e => `<li><div class="grow"><div class="t"><span>${md(e.date)} · ${esc(niceTitle(e.title))}</span>${modeBtns(e.key, modeOf(e))}</div>
         <div class="s">평균 ${e.avg ?? "–"}점 · ${st.cur.map((id, k) => `${NO[k]} ${ckOf(e)[id].pct ?? "–"}% (${ckOf(e)[id].n}구) · `).join("")}샷 ${e.shots}개${H.includes(e) ? "" : `<br>같은 영상이 든 기록이 또 있어서 성장에는 한 번만 셌어요`}</div></div>
         ${lib && lib.has(e.key) ? `<button class="btn sm pri" data-open="${esc(e.key)}">결과 보기</button>` : ""}
-        <details><summary>그날 피드백 · 지우기</summary>${e.top.length ? `<p style="margin:6px 0">이번 주 훈련: <b>${esc(e.top[0].title)}</b> (샷당 −${e.top[0].avg}점)</p>` : ""}${e.goods.length ? `<p style="margin:4px 0">✓ ${e.goods.map(esc).join(" · ")}</p>` : ""}${e.bads.length ? `<p style="margin:4px 0">! ${e.bads.map(esc).join(" · ")}</p>` : ""}<button class="btn sm" data-del="${esc(e.key)}" style="margin-top:6px">이 기록 지우기</button></details></li>`);
+        <details data-h="d:${esc(e.key)}"><summary>그날 피드백 · 지우기</summary>${e.top.length ? `<p style="margin:6px 0">이번 주 훈련: <b>${esc(e.top[0].title)}</b> (샷당 −${e.top[0].avg}점)</p>` : ""}${e.goods.length ? `<p style="margin:4px 0">✓ ${e.goods.map(esc).join(" · ")}</p>` : ""}${e.bads.length ? `<p style="margin:4px 0">! ${e.bads.map(esc).join(" · ")}</p>` : ""}<button class="btn sm" data-del="${esc(e.key)}" style="margin-top:6px">이 기록 지우기</button></details></li>`);
   box.innerHTML = `
     <div class="tiles">
       <div class="tile"><div class="l">분석한 샷</div><div class="v">${H.reduce((a, e) => a + (e.shots || 0), 0)}구</div><div class="s">${md(H[0].date)} 부터</div></div>
@@ -972,22 +973,23 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
     </div>
     <div class="card"><div class="eyebrow">내 성장 · 처음과 지금</div>
       <p class="grsum">${ups.length ? `<b>${ups.map(nameOf).join(", ")}</b> 확실히 늘었어요!` : ups2.length ? `<b>${ups2.map(nameOf).join(", ")}</b> 늘고 있는 것 같아요. 샷이 더 모이면 확실해져요.` : SK.some(s => Object.values(s.by).some(p => p.cmp !== "none")) ? "꾸준히 쌓는 중이에요. 우연이 아니라고 볼 만큼 달라지면 여기에 알려 드려요." : "다른 날 찍은 영상을 하나 더 분석하면 처음과 지금을 비교해 드려요."}</p>
-      ${SK.filter(s => st.cur.includes(s.id)).map(skHTML).join("")}${rest.length ? (rest.length === SK.length ? rest.map(skHTML).join("") : `<details class="hmore"><summary>다른 항목 ${rest.length}개 더 보기</summary>${rest.map(skHTML).join("")}</details>`) : ""}
+      ${SK.filter(s => st.cur.includes(s.id)).map(skHTML).join("")}${rest.length ? (rest.length === SK.length ? rest.map(skHTML).join("") : `<details class="hmore" data-h="sk"><summary>다른 항목 ${rest.length}개 더 보기</summary>${rest.map(skHTML).join("")}</details>`) : ""}
       <p class="hint" style="margin:8px 0 0">%는 최근 약 30구를 모은 성공률이에요. 30구보다 적으면 운에 따라 크게 달라져요. 막대는 지금까지 오른 최고 단계예요. 🎓 = 졸업, 🌟 = 게임에서도 성공.${two ? " 연습은 연습끼리, 게임은 게임끼리 비교해요." : ""}${nSide ? ` 찍은 자리가 다른 기록 ${nSide}개는 비교와 그래프에서 뺐어요.` : ""}${nOld ? ` 저장된 결과가 없는 예전 기록 ${nOld}개는 채점 기준이 달라서 비교에서 뺐어요.` : ""}</p></div>
     <div class="card"><div class="spread"><h2 style="margin:0">분석 기록</h2><button class="btn sm" id="hCsv">CSV 저장</button></div>
-      <ul class="list hist">${rows.slice(0, SHOW).join("")}</ul>${rows.length > SHOW ? `<details class="hmore"><summary>이전 기록 ${rows.length - SHOW}개 더 보기</summary><ul class="list hist">${rows.slice(SHOW).join("")}</ul></details>` : ""}
+      <ul class="list hist">${rows.slice(0, SHOW).join("")}</ul>${rows.length > SHOW ? `<details class="hmore" data-h="rec"><summary>이전 기록 ${rows.length - SHOW}개 더 보기</summary><ul class="list hist">${rows.slice(SHOW).join("")}</ul></details>` : ""}
       <p class="hint">기록과 분석 결과는 이 폰 브라우저에만 저장돼요. '결과 보기'로 그때 결과와 영상을 다시 볼 수 있어요. 영상이 지워졌으면 한 번만 다시 골라 주면 돼요.</p></div>
     ${GP.length ? `<div class="card"><div class="eyebrow">연습과 게임</div><p class="grsum">${worst ? `연습보다 게임에서 가장 많이 떨어지는 것은 <b>${esc(TASKS[worst.id].label)}</b>예요. ${worst.prac.pct >= GOAL ? "연습에서는 이미 되니까, 점수를 세면서 연습해 봐요." : "다음 게임에서는 이것 하나만 떠올려 봐요."}` : "게임에서 확실히 떨어지는 것은 아직 없어요. 샷이 더 모이면 분명해져요."}</p>
       <table class="pg"><thead><tr><th></th><th>연습</th><th>게임</th></tr></thead><tbody>${GP.map(s => `<tr${worst && worst.id === s.id ? ' class="on"' : ""}><th>${esc(TASKS[s.id].label)}</th><td>${s.by.prac.now.pct}%</td><td>${s.by.game.now.pct}%</td></tr>`).join("")}</tbody></table>
       <p class="hint" style="margin:8px 0 0">게임은 공이 더 까다로워서 연습보다 낮게 나오기 쉬워요.</p></div>` : ""}
     ${RG ? `<div class="card"><div class="eyebrow">공과 몸 사이 거리 · 언제 떨어지나</div>${runHTML(RG)}</div>` : ""}
     <div id="thenNow"></div>
-    ${(() => { const e = [...H].reverse().find(x => x.pro && x.pro.length); if (!e) return ""; let basis = null; try { basis = JSON.parse(localStorage.getItem(B_KEY)); } catch (err) {} return `<details class="card fold"><summary><b>선수와 비교</b><span>${md(e.date)} 영상</span></summary><div>${proHTML({ pro: e.pro, basis })}</div></details>`; })()}
-    <div class="card"><div class="eyebrow">이룬 것 ${ach.length}</div>${ach.slice(0, cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}${ach.length > cut ? `<details><summary class="hint">이전 것 ${ach.length - cut}개 더 보기</summary>${ach.slice(cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}</details>` : ""}</div>
+    ${(() => { const e = [...H].reverse().find(x => x.pro && x.pro.length); if (!e) return ""; let basis = null; try { basis = JSON.parse(localStorage.getItem(B_KEY)); } catch (err) {} return `<details class="card fold" data-h="pro"><summary><b>선수와 비교</b><span>${md(e.date)} 영상</span></summary><div>${proHTML({ pro: e.pro, basis })}</div></details>`; })()}
+    <div class="card"><div class="eyebrow">이룬 것 ${ach.length}</div>${ach.slice(0, cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}${ach.length > cut ? `<details data-h="ach"><summary class="hint">이전 것 ${ach.length - cut}개 더 보기</summary>${ach.slice(cut).map(m => mileHTML({ ...m, s: `${md(m.date)} · ${m.s}` })).join("")}</details>` : ""}</div>
     ${st.cur.map((id, k) => lineChart("chTask" + k, `과제 ${NO[k]} ${TASKS[id].label} %`, series[k], { goal: GOAL })).join("")}
     ${lineChart("chSc", "평균 샷 점수", sc, { unit: "점" })}
     ${backupHTML(true)}
     ${P.length ? `<div class="card"><h2>훈련 기록</h2><ul class="list">${[...P].reverse().slice(0, 14).map(p => `<li><div class="grow"><div class="t">${md(p.date)}</div><div class="s">${esc(p.title)}</div></div></li>`).join("")}</ul></div>` : ""}`;
+  box.querySelectorAll("details[data-h]").forEach(d => { if (was.has(d.dataset.h)) d.open = true; });
   const pair = (p, f) => `${md(p.date)} · ${[["연습", p], ["게임", p.g]].filter(x => x[1].v != null).map(([t, q]) => `${t} ${f(q)}`).join(" · ") || "판정 못 함"}`;
   st.cur.forEach((id, k) => bindChart("chTask" + k, series[k], (p) => p.g ? pair(p, q => `${q.v}% (${q.n}구)`) : p.v == null ? `${md(p.date)} · 판정 못 함` : `${md(p.date)} · ${p.v}% (${TASKS[id].unit} ${p.n}구 중 ${p.ok}구)`));
   bindChart("chSc", sc, (p) => p.g ? pair(p, q => `${q.v}점 (${q.n}구)`) : p.v == null ? `${md(p.date)} · 점수 없음` : `${md(p.date)} · ${p.v}점 (점수 낸 샷 ${p.n}구)`);
@@ -1000,8 +1002,9 @@ export function renderHistory(onChange = () => {}, lib = null) {  // lib = {has(
   box.querySelectorAll("[data-open]").forEach(b => b.onclick = () => lib.open(b.dataset.open));
   bindBackup(onChange, lib);
   $("hCsv").onclick = () => {
-    const rows = [["date", "title", "clips", "shots", "scored", "avg_score", "bh_ok_pct", "bh_n", "spacing_all_pct", "spacing_n", "finish_pct", "finish_n", "knee_pct", "knee_n", "top_drill", "yaw_median", "mode"]]
-      .concat(H.map(e => { const c = ckOf(e); return [e.date, `"${String(e.title || "").replace(/"/g, '""')}"`, e.clips, e.shots, e.scored, e.avg ?? "", e.bh.pct ?? "", e.bh.n, e.sp.pct ?? "", e.sp.n, c.finish.pct ?? "", c.finish.n, c.knee.pct ?? "", c.knee.n, `"${e.top[0] ? e.top[0].title : ""}"`, e.yaw ?? "", modeOf(e)]; }));
+    const MORE = ["thru", "over", "head", "serve"];
+    const rows = [["date", "title", "clips", "shots", "scored", "avg_score", "bh_ok_pct", "bh_n", "spacing_all_pct", "spacing_n", "finish_pct", "finish_n", "knee_pct", "knee_n", "top_drill", "yaw_median", "mode", ...MORE.flatMap(id => [id + "_pct", id + "_n"])]]
+      .concat(H.map(e => { const c = ckOf(e); return [e.date, `"${String(e.title || "").replace(/"/g, '""')}"`, e.clips, e.shots, e.scored, e.avg ?? "", e.bh.pct ?? "", e.bh.n, e.sp.pct ?? "", e.sp.n, c.finish.pct ?? "", c.finish.n, c.knee.pct ?? "", c.knee.n, `"${e.top[0] ? e.top[0].title : ""}"`, e.yaw ?? "", modeOf(e), ...MORE.flatMap(id => [c[id].pct ?? "", c[id].n])]; }));
     download(new File(["﻿" + rows.map(r => r.join(",")).join("\n")], "테니스_과제기록.csv", { type: "text/csv" }));
   };
 }

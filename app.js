@@ -1,12 +1,12 @@
 // 폰 앱 화면. 분석은 pipeline.js, 랠리 찾기는 rally.js. 측정 계산은 여기서 하지 않는다.
-import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, nearer, viewOf, DUO } from "./pipeline.js?v=b4b50d4b";
-import { findRallies, clock } from "./rally.js?v=b4b50d4b";
-import { findByVideo, combine, ruleOf } from "./rally_vision.js?v=b4b50d4b";
-import { openCoach } from "./coach.js?v=b4b50d4b";
-import { openReel } from "./reel.js?v=b4b50d4b";
-import { stamp } from "./growth.js?v=b4b50d4b";
-import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=b4b50d4b";
-import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=b4b50d4b";
+import { retryGpu, analyze, reportHTML, combinedHTML, slim, ruleId, openVideo, segment, urlSource, compareWithPC, quickView, people, learn, scoreOf, nearer, viewOf, DUO } from "./pipeline.js?v=5f4d99a2";
+import { findRallies, clock } from "./rally.js?v=5f4d99a2";
+import { findByVideo, combine, ruleOf } from "./rally_vision.js?v=5f4d99a2";
+import { openCoach } from "./coach.js?v=5f4d99a2";
+import { openReel } from "./reel.js?v=5f4d99a2";
+import { stamp } from "./growth.js?v=5f4d99a2";
+import { keepFiles, kept, keptNow, cantRead, readMsg, isReadErr, fileId, openDB as lastDB, saveVideo, loadVideos, hasVideo, holdVideos, videoInfo, clearVideos, adoptVideos } from "./keep.js?v=5f4d99a2";
+import { reportSummary, renderSession, openShare, renderHistory, makeEntry, saveEntry, prevEntry, videoDate, curTasks, renderHomeTasks, fillClipKeys, levelInfo, applyRoadmap, TASKS, labelStats, labelCSV, loadHistory, saveDrills, airOld, offPlayer } from "./results.js?v=5f4d99a2";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -32,7 +32,7 @@ function bindSettings() {
     const nx = levelInfo(settings) ? applyRoadmap() : null;
     $("setSaved").textContent = nx ? `저장했어요. 지금 과제: ${TASKS[nx].label}` : "저장했어요.";
   };
-  $("setStart").value = settings.start || ""; $("setStart").max = new Date().toISOString().slice(0, 7); lvTxt();
+  $("setStart").value = settings.start || ""; $("setStart").max = videoDate("", Date.now()).slice(0, 7); lvTxt();
   $("setStart").onchange = () => {
     settings.start = $("setStart").value || null; localStorage.setItem(SET_KEY, JSON.stringify(settings)); lvTxt();
     const nx = settings.start ? applyRoadmap() : null;
@@ -74,11 +74,11 @@ function homeCards() { $("first").hidden = hasHistory(); }
 function welcome() {
   if (localStorage.getItem(ONB_KEY) || localStorage.getItem(SET_KEY) || hasHistory() || Q.get("src") || Q.get("match")) return;
   const w = $("welcome"); w.hidden = false; document.body.style.overflow = "hidden";
-  $("wStart").max = new Date().toISOString().slice(0, 7);
+  $("wStart").max = videoDate("", Date.now()).slice(0, 7);
   $("wStart").onchange = () => { const L = levelInfo({ start: $("wStart").value || null }); $("wLevel").textContent = L ? `구력 ${L.months}개월 · ${L.level.name} 단계부터 시작해요.` : "넣으면 실력에 맞춰 고칠 것을 하나씩 차례대로 정해 드려요. 몰라도 괜찮아요."; };
   const close = (save) => {
     if (save) {
-      const h = +$("wHeight").value;
+      const h = +$("wHeight").value; if (h && !(h >= 120 && h <= 220) && !$("wHeight").reportValidity()) return;  // 범위를 벗어난 키를 말없이 버리지 않게
       settings.hand = (document.querySelector("input[name=wHand]:checked") || {}).value || "r";
       settings.start = $("wStart").value || null; settings.heightCm = h >= 120 && h <= 220 ? h : null;
       localStorage.setItem(SET_KEY, JSON.stringify(settings));
@@ -371,7 +371,7 @@ function bgProgress(p) {
 }
 function bgEnd(done) {
   if (!bgOn) return; bgOn = false;
-  try { bgAudio.pause(); if ("mediaSession" in navigator) navigator.mediaSession.metadata = null; } catch (e) {}
+  try { bgAudio.pause(); if ("mediaSession" in navigator) { navigator.mediaSession.metadata = null; for (const a of ["pause", "stop"]) navigator.mediaSession.setActionHandler(a, null); } } catch (e) {}
   if (done && document.visibilityState === "hidden") {  // 화면을 끈 채 끝나면 짧은 '딩동' + 진동
     try { new Audio(wavURL(0.7, (s) => (s < 0.3 ? Math.sin(2 * Math.PI * 880 * s) : Math.sin(2 * Math.PI * 660 * s)) * 0.4 * Math.exp(-4 * (s % 0.35)), 16000)).play().catch(() => {}); } catch (e) {}
     try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
@@ -695,7 +695,7 @@ async function makeCut(m, sel, one) {
   cutUrls.forEach(u => URL.revokeObjectURL(u)); cutUrls = [];
   el.innerHTML = "<b>영상 자르는 중…</b>"; await new Promise(r => setTimeout(r, 30));
   try {
-    const { cutVideo } = await import("./cut.js?v=b4b50d4b");
+    const { cutVideo } = await import("./cut.js?v=5f4d99a2");
     const jobs = one ? [[sel.map(s => [s.a, s.b]), `${m.stem}_랠리모음_${stamp()}`]] : sel.map(s => [[[s.a, s.b]], `${m.stem}_랠리${String(s.no).padStart(2, "0")}`]);
     let mute = false;
     for (const [ranges, name] of jobs) { const r = await cutVideo(m.V, ranges); mute = mute || !r.sound; files.push(new File([r.blob], `${name}.${r.ext}`, { type: r.blob.type })); }
@@ -978,7 +978,12 @@ async function showHistory() {
       const im = s.imgs || {}, v = im[s.contact] || im[s.contact_auto] || Object.values(im)[0];
       return v ? "data:image/jpeg;base64," + v : null;
     },
-    del: (k) => { const s = byKey.get(k); if (s) libDel("sessions", [k]).catch(() => {}); },  // 영상별 결과는 남김(같은 영상을 고르면 바로 열림)
+    del: (k) => {
+      const s = byKey.get(k); if (s) libDel("sessions", [k]).catch(() => {});
+      // 지운 기록이 '지난 분석'이나 홈의 결과를 다시 열 때 되살아나지 않게 (2027-01-02). 중간에 멈춘 분석은 이어서 할 수 있게 둠
+      if (lastRec && lastRec.sessKey === k && !lastRec.partial) { lastRec = null; $("lastCard").hidden = true; libDel("last", ["sess"]).catch(() => {}); }
+      if (sessKey === k && !busy && items.length) { items = []; showResults(); }
+    },  // 영상별 결과는 남김(같은 영상을 고르면 바로 열림)
   });
 }
 async function lastPut(v) { const db = await lastDB(); return new Promise((ok, no) => { const tx = db.transaction("last", "readwrite"); tx.objectStore("last").put(v, "sess"); tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); }); }
